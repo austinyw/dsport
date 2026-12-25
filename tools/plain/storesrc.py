@@ -36,10 +36,11 @@ DEFAULTS = {'sell_markup': 100, 'buy_markup': 50, 'buys': list(range(ITEM_TYPES)
 
 
 def dump(path, name, oid, title, stock, drinks=(), rumours='', id_price=0, identify_only=False, rooms=(),
-         cures=(), cures_only=False):
+         cures=(), cures_only=False, buy_markup=None):
     out = [f'# {name}: store source (tools/plain/storesrc.py), DS merchant object {oid}',
            f'name: {_json(name)}', f'merchant: {oid}', f'title: {_json(title)}']
-    out += [f'{k}: {_json([] if (identify_only or cures_only) and k == "buys" else v)}' for k, v in DEFAULTS.items()]
+    out += [f'{k}: {_json([] if (identify_only or cures_only) and k == "buys" else v)}' 
+            for k, v in dict(DEFAULTS, **({'buy_markup': buy_markup} if buy_markup else {})).items()]
     if id_price:
         out.append(f'id_price: {id_price}')
     if identify_only:

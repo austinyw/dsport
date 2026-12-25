@@ -4,11 +4,13 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 """
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from translate import arith
 from translate import core as C
-from translate import submaps
+from translate import ds2req, movelatch, submaps, toggles
 import fli2mve
 import areaproj
 import gplir
+import objid
 import paths
 import rules
 import spells
@@ -87,6 +89,22 @@ F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 F49_SCRATCH = (7, 25, 33)
 
 
+# UNBLOCK_CELL of the cell its own creature stands on, by (chunk, address): why that cell is free already. DS1 GPL
+# 120@0x026c runs for object 8 as it becomes 1258: 8 comes from 2237, which the ETAB of region 28 puts on the free
+# cell (52, 50), and only walks from there; no script of the region blocks a cell (REQUEST 10 is in GPL 2, 71, 89, 137,
+# 149, 195 and MAS 42 only). GPL 149@0x0371 gets here with the sand pile 1262 on none of the four cells its IFs just
+# asked for, the only ones where that chunk makes a pile and blocks the cell: it is the pile the ETAB of region 23
+# places on (59, 74), a cell its GMAP leaves free.
+OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script of region 28 blocks one',
+                 (149, 0x0371): 'the pile region 23 places stands on a free cell, no script blocks it'}
+
+
+# SET_DOOR of an object that is in no region, by (chunk, object id). DS2 GPL 94@0x02f8 opens 2410, 2412 and 2414 by
+# counting: the ETAB of region 3A has the leaves 2411-2414 (cells 49-55, 24-27), no ETAB of the game has 2410, and no
+# chunk names it but this one, so nothing makes it.
+NO_SUCH_DOOR = {(94, 2410): 'object 2410 is placed in no region and nothing creates it'}
+
+
 def cell_offset(ctx, dx, dy):
     """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
     a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
@@ -116,17 +134,92 @@ PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
 PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
 
 
+def view_vars(ctx, chunk):
+    """The variables `chunk` views a cell in (VIEW_CELL, DS2 REQUEST 38), and the ones it copies into them (GPL
+    21@0x032d: lnum[1] = gnum[24]). bafbuild.dialog_seed gives a dialog their values: GPL 30@0x0171 looks at lnum[9],
+    lnum[10], or where these are 0 at the cell its TELEPORT sent the party to."""
+    cache = ctx.__dict__.setdefault('_view_vars', {})
+    if chunk not in cache:
+        ins = ctx.chunk(chunk).ins
+        out = {C.var_key(C.unwrap(a), chunk) for i in ins if i.name == 'REQUEST' and C.static(i.args[0], {}, chunk) == 38
+               for a in i.args[2:4] if C.unwrap(a)[0] == 'var' and C.unwrap(a)[1] != 'gname'} if C.GAME == 'ds2' else set()
+        for i in ins:
+            if i.name == 'SET' and len(i.args) == 2 and C.unwrap(i.args[0])[0] == 'var' \
+                    and C.var_key(C.unwrap(i.args[0]), chunk) in out:
+                v = C.unwrap(i.args[1])
+                if v[0] == 'var' and v[1] != 'gname':
+                    out = out | {C.var_key(v, chunk)}
+        cache[chunk] = frozenset(out)
+    return cache[chunk]
+
+
+def view_key(key):
+    return f'_view{key}'
+
+
+def keep_view(tgt, val, env, chunk, ctx):
+    """`v = gname[1|2]` for a variable VIEW_CELL reads (GPL 74@0x038b): whose cell it is, for the rule of code 38.
+    True when that and tests of `v == 0` are all that ever read v: the number itself is then needed nowhere."""
+    key = C.var_key(tgt, chunk)
+    env.pop(view_key(key), None)
+    if val not in CELL or not _getxy(env) or key not in view_vars(ctx, chunk):
+        return False
+    env[view_key(key)] = (CELL.index(val), _getxy(env))
+    for i in ctx.chunk(chunk).ins:
+        read = i.args[1:] if i.name == 'SET' else i.args
+        if tgt in C._vars_in(tuple(read)) and not (i.name == 'REQUEST' and C.static(i.args[0], {}, chunk) == 38) \
+                and not (i.name == 'ACCUM' and C.unwrap(i.args[0]) == ('bin', (tgt, '==', ('num', 0)))):
+            return False
+    return True
+
+
+def other1_cell(chunk, addr, ctx):
+    """Is the instruction at `addr` a VIEW_CELL of gname[1], gname[2] right after GETXY(gname[12]) (GPL 8@0x0043, 145@0x00de,
+    246@0x0e59)?"""
+    if chunk >= 1000 or ctx.game != 'ds2':
+        return False
+    ch = ctx.chunk(chunk)
+    k = ch.index(addr)
+    if not k or ch.ins[k].name != 'REQUEST' or C.static(ch.ins[k].args[0], {}, chunk) != 38:
+        return False
+    return ch.ins[k - 1].name == 'GETXY' and C.unwrap(ch.ins[k - 1].args[0])[:3] == ('var', 'gname', C.REG_OTHER1)
+
+
+def view_region(ins, chunk, ctx):
+    """The region a VIEW_CELL looks at: where the party's TELEPORT in the same run of code just sent it (GPL
+    313@0x062e to region 52, then its view of the cell), else the script's own."""
+    if chunk < 1000:                        # no master script (bafbuild.InitBuilder.cid)
+        ch = ctx.chunk(chunk)
+        for i in reversed(ch.ins[:ch.index(ins.addr)]):
+            if i.name in ('LOCAL_RET', 'END_FUNCTION', 'EXIT_GPL', 'ELSE', 'JUMP', 'IFCOMPARE', 'ORELSE'):
+                break
+            if i.name == 'TELEPORT' and C.unwrap(i.args[0]) == ('num', 32766):
+                r = C.static(i.args[1], {}, chunk)
+                return r if type(r) is int else ctx.region
+    return ctx.region
+
+
 def ds2_request(code, ins, env, chunk, ctx):
     """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
     if code in DS2_EMPTY_REQ or code in DS2_NOOP_REQ:
         # 29/30 keep the caller's locals across a CALL_GLOBAL (DS2 shares one local area); IE locals are per chunk
         # (core.var_name), so a callee never clobbers them
         return [], None
+    if code in (31, 32):                    # SET_CELL_FLAG / CLEAR_CELL_FLAG(who, x, y)
+        # DSUN.EXE 0x1ad47 / 0x1ad78 (REQUEST 10-13's routines too) take a cell x, y and return at once unless
+        # x < 128 and y < 98. The scripts pass x*1000+y and width*1000+height (16046, 5001), so DS2 sets nothing
+        a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        name, what = DS2_REQ[code]
+        if isinstance(a, int) and a >= 128 or isinstance(b, int) and b >= 98:
+            return [], f'{name}: {what}; no effect: the original ignores a cell outside its 128x98 map'
+        return [], f'{name}: {what}'
+    r = ds2req.request(code, ins, env, chunk, ctx)
+    if r is not None:
+        return r
     if code == 27:                          # SHAKE(who, amp*10 + axis, steps): ovr35+0x1f06 -> ovr35+0x0
         a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(a, int) and isinstance(b, int) and a > 0 and b > 0:
-            amp, axis = 2 * (a // 10), a % 10      # DS pixels on its 320x200 screen; GemRB's view is ~2x
-            x, y = (0, amp) if axis == 1 else (amp, 0) if axis == 2 else (amp, amp)
+            x, y = ds2req.shake_steps(a)
             return [f'ScreenShake([{x}.{y}],{b})'], None       # one step a frame; Duration is in AI ticks
         return [], 'SHAKE with a computed amplitude or length'
     if code == 37:                          # FADE(who, a, b)
@@ -140,10 +233,23 @@ def ds2_request(code, ins, env, chunk, ctx):
         if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.point(ctx.region, x, y)
+        region = view_region(ins, chunk, ctx)
+        if isinstance(x, int) and isinstance(y, int) and ctx.has_region(region):
+            _, px, py = ctx.point(region, x, y)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
-        return [], 'VIEW_CELL at a computed cell'
+        kept = [env.get(view_key(C.var_key(C.unwrap(a), chunk))) if C.unwrap(a)[0] == 'var' else None
+                for a in ins.args[2:4]]
+        if kept[0] and kept[1] and (kept[0][0], kept[1][0]) == (0, 1) and kept[0][1] == kept[1][1]:
+            return [f'MoveViewObject({kept[0][1]},0)'], None        # its cell, kept in two variables (keep_view)
+        if _getxy(env) and not (isinstance(x, int) or isinstance(y, int)) and \
+                _axis_offset(ins.args[2], 0, env, chunk) == 0 and _axis_offset(ins.args[3], 1, env, chunk) == 0:
+            return [f'MoveViewObject({_getxy(env)},0)'], None
+        if (ins.args[2], ins.args[3]) == CELL and other1_cell(chunk, ins.addr, ctx):
+            from translate import runtime
+            return runtime.view_other1(ctx), None       # who it is, the game knows (core.OTHER1_GLOBAL)
+        from translate import runtime
+        acts = runtime.orders(ins.args[2], ins.args[3], ['MoveViewPoint([@],0)'], env, chunk, ctx)
+        return (acts, None) if acts else ([], 'VIEW_CELL at a computed cell')
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
         if isinstance(n, int) and 0 < n < 1000:
@@ -155,10 +261,22 @@ def ds2_request(code, ins, env, chunk, ctx):
         if form and (row := C.amount_name((form[0], form[1], form[2] - 1))):
             # the quantity of the item just made (GPL 76, vouchers for the ore): one is there, here are the others
             return _who_actions(to, f'CreateItemNumGlobal("GLOBAL{row}","{C.VOUCHER[0]}")'), None
+        amount = C.unwrap(ins.args[3])
+        name = C.var_name(amount[1], amount[2], chunk) if to and amount[0] == 'var' and C.static(ins.args[2], env, chunk) == 1 else None
+        if name:                                # the game worked the number out into this variable
+            return ['SetGlobal("DSVOUCH","GLOBAL",-1)', f'AddGlobals("DSVOUCH","{name}")',
+                    *_who_actions(to, f'CreateItemNumGlobal("GLOBALDSVOUCH","{C.VOUCHER[0]}")')], None
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        from translate import fields
+        base = fields.base_of(ins.args[1]) if isinstance(f, int) else None
+        computed = lambda: base and fields.write(('field', base, (f,)), ins.args[3], env, chunk, ctx,
+                                                 C.STALE if '_door' in env else C.OPAQUE)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
         if not who and not (f == 7 and item):   # an item has no IE object
+            acts = computed()
+            if acts:
+                return acts, None
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -171,19 +289,26 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is None:
                 n = C.name_value(v)
             if n is not None:
-                return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+                return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}', _stamp(abs(n), who)], None
             return [], 'SET_FIELD 0 (id) to a computed id'
-        if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
-            ref = ('field', _field_base(ins.args[1]), (f,))
+        if f == ds2req.F49_VALUE and chunk == ds2req.ROBBERY:
+            return [], None                 # the purse's worth: the robber carries it (ds2req.robbery)
+        if f in F49_SCRATCH or f == ds2req.F49_VALUE:   # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
+            ref = ('field', _field_base(ins.args[1]), (gplir.REQUEST_FIELD3 if f == ds2req.F49_VALUE else f,))
             named = C.scratch_var(ref, env) is not None
             unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
             acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
-            if acts is None and item:
+            if acts is None and (item or f == ds2req.F49_VALUE):
                 acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
+            if acts is None:
+                acts = computed()
             if acts is not None:
                 return acts, None
             return [], (f'SET_FIELD {f} to a computed value' if named else
                         f'SET_FIELD {f} of an object the translator cannot name')
+        acts = computed()
+        if acts:
+            return acts, None
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
@@ -191,13 +316,20 @@ def ds2_request(code, ins, env, chunk, ctx):
         a = C.static(ins.args[2], env, chunk)
         ctx.missile_to = (chunk, ctx.point(ctx.region, a // 1000, a % 1000)[1:]) \
             if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region) else (chunk, None)
+        if not isinstance(a, int):          # cell a is known only in the game: into a global for the MISSILE
+            from translate import runtime
+            acts = runtime.keep_code(MISSILE_POINT, ins.args[2], env, chunk, ctx)
+            if acts:
+                ctx.missile_to = (chunk, MISSILE_POINT)
+                return acts, None
         return [], None if ctx.missile_to[1] else 'PROJECTILE_TARGET at a computed cell'
     if code == 46:
         return ds2_missile(ins, env, chunk, ctx)
     if code in (23, 40):
         return ds2_condition(code, ins, env, chunk)
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
-        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
+        site = ('GPL', chunk, ins.addr) if chunk < 1000 else ('MAS', chunk - 1000, ins.addr)     # bafbuild.cid
+        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]), site)
         return [], why and f'{DS2_REQ[code][0]}: {why}'
     if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
         return [], None
@@ -233,7 +365,11 @@ def ds2_condition(code, ins, env, chunk):
 # A MISSILE of a healing record from a creature at its own cell is the spell cast on itself: the drink from the Cup
 # of Life (GPL 165@0x045c Raise Dead, 0x048c Heal) and the mushroom 30029 (GPL 26@0x01e4 Cure Critical Wounds) heal
 # with nothing else. Record n is spell n + 1; the raise is REST_RAISE's, without Raise Dead's lost Constitution
-DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+# GPL 182@0x0bf3, the healer of the font ("Shall I heal you now?"): Cure Serious Wounds on every party member
+DS2_MISSILE_HEALS = {170: spells.resref(171), 194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+
+
+MISSILE_POINT = 'DSMISS'        # global: the point of a computed PROJECTILE_TARGET
 
 
 def ds2_missile(ins, env, chunk, ctx):
@@ -249,7 +385,9 @@ def ds2_missile(ins, env, chunk, ctx):
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
     healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
-    if healed:
+    if b % 1000 in DS2_MISSILE_HEALS and C.party_member_reg(ins.args[1], env):       # in a GETPARTY loop: all of them
+        acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
+    elif healed:
         acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
     if cast:
         if C.static(ins.args[1], env, chunk) == 9999:
@@ -257,13 +395,23 @@ def ds2_missile(ins, env, chunk, ctx):
             if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
                 acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
+            elif not isinstance(a, int):
+                from translate import runtime
+                kept = runtime.keep_code(MISSILE_POINT + 'S', ins.args[2], env, chunk, ctx)
+                if kept is None:
+                    return [], f'MISSILE of spell {b % 1000}: from a computed cell'
+                acts += kept + runtime.orders_at(MISSILE_POINT + 'S', [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
         else:
             who = C.obj_ref(ins.args[1], env, chunk)
             if who:
                 acts.append(f'CreateVisualEffectObject("{ctx.effect(cast)}",{who})')
     if tgt and (missile or cast):
         fx = ctx.missile(missile) if missile else ctx.effect(cast)
-        acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
+        if tgt == MISSILE_POINT:
+            from translate import runtime
+            acts += runtime.orders_at(tgt, [f'CreateVisualEffect("{fx}",[@])'], ctx)
+        else:
+            acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
     if not acts:
         return [], f'MISSILE of spell {b % 1000}: ' + ('no target cell' if not tgt else 'no effect objects')
     return acts, None
@@ -398,6 +546,8 @@ def owner_id(e, ctx, env=None):
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
+        if env and (env.get(f'_reg{e[2]}') or '').startswith('Player'):      # the party member who set the handler off
+            return None
         if ctx.owner is not None:
             return ctx.owner
         ref = C.GNAME_OBJECT.get(e[2])                     # script dialog started by actor/sensor: "DS<oid>"/"TN<oid>"
@@ -528,10 +678,27 @@ def _axis_offset(e, k, env, chunk):
 
 def _at_player(x, y, env, chunk):
     """The player whose own cell (x, y) is (GETXY of them, or the event cell), else None."""
-    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0:
+    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0 and not env.get(C.CELL_OF):
         who = _getxy(env) or 'Player1'
         return who if who in ('Player1', 'LastTalkedToBy') else None
     return None
+
+
+def new_copy_cell(ins, chunk, ctx):
+    """`CLONE(obj, 1, x, y, ..); GETXY(gname[8]); <ins>` with a constant cell: gname[1]/[2] at `ins` are (x, y) (DS2
+    GPL 220@0x0cfc blocks the cell of each rock of its cave-in). Else None."""
+    if chunk >= 1000:                       # a master script (bafbuild.InitBuilder.cid)
+        return None
+    ch = ctx.chunk(chunk)
+    k = ch.index(ins.addr)
+    if k is None or k < 2:
+        return None
+    clone, getxy = ch.ins[k - 2:k]
+    if clone.name != 'CLONE' or getxy.name != 'GETXY' or \
+            C.unwrap(getxy.args[0])[:3] != ('var', 'gname', C.REG_OTHER) or C.static(clone.args[1], {}, chunk) != 1:
+        return None
+    at = tuple(C.static(a, {}, chunk) for a in clone.args[2:4])
+    return at if all(type(v) is int for v in at) else None
 
 
 def _create_at(cre, x, y, env, chunk, ctx):
@@ -546,9 +713,17 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # Adjusted outward instead, it can land on the party member who talked (freed prisoner 319 on
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
+        if env.get(C.CELL_OF) == 7 and env.get('_click_host') is not None:
+            from translate import runtime
+            acts = runtime.create(cre, x, y, env, chunk, ctx)
+            if acts is not None:
+                return acts, None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
         ox, oy = cell_offset(ctx, dx, dy)
-        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
+        # a cell nobody can read (GETXY) still gets its creature, beside the player who set the script off, and a TODO: DS2 GPL
+        # 16@0x05ae, the occupant of the sarcophagus just used
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], \
+            'placed by the player, not at the cell of a computed object' if env.get(C.CELL_OF) else None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if not isinstance(tx, int):
         rb = C.rand_bounds(x, env, chunk)
@@ -561,7 +736,9 @@ def _create_at(cre, x, y, env, chunk, ctx):
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
         return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
-    return [], 'creature placed at a computed cell'
+    from translate import runtime
+    acts = runtime.create(cre, x, y, env, chunk, ctx)
+    return (acts, None) if acts is not None else ([], 'creature placed at a computed cell')
 
 
 def changed_in_place(env, key):
@@ -575,7 +752,7 @@ def changed_in_place(env, key):
         env[key] = C.OPAQUE
 
 
-def _inc(ins, env, chunk, delta):
+def _inc(ins, env, chunk, delta, ctx=None):
     v = ins.args[0]
     _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
@@ -597,6 +774,12 @@ def _inc(ins, env, chunk, delta):
             env[key] = C.STALE
         step = -delta if init_c > 0 else delta
         return [f'IncrementGlobal("{name}","GLOBAL",{step})'], None
+    if v[0] == 'field':
+        from translate import fields
+        acts = fields.write(v, ('bin', (v, '+', ('num', delta))), env, chunk, ctx,
+                            C.STALE if '_door' in env else C.OPAQUE)
+        if acts is not None:
+            return acts, None
     return [], 'increment target not a variable'
 
 
@@ -615,8 +798,29 @@ def _cell_shift(env, v, chunk, d):
         env['_cellvar'] = cv
 
 
+def _computed_step(ins, op, env, chunk, ctx):
+    """`v op= amt` computed by Python in the game (runtime.step), from what is known before the step."""
+    from translate import runtime
+    v, amt = ins.args
+    if ctx is None or v[0] != 'var' or op in ('+', '-') and isinstance(C.static(amt, env, chunk), int):
+        return None
+    got = runtime.step(v, op, amt, env, chunk, ctx)
+    return got[0] if got else None
+
+
+def _computed_done(v, env, chunk):
+    """`v` now holds a computed value: later tests wait for its global (scripts) or read it on the next page."""
+    key = C.var_key(v, chunk)
+    C.forget_bits(env, key); C.forget(env, key); C.forget_copies(env, key)
+    env.pop(key, None); env.pop(f'_cases{key}', None); env.pop(f'_sum{key}', None)
+    if '_door' in env:
+        env[key] = C.STALE
+
+
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    computed = _computed_step(ins, '+' if sign == 1 else '-', env, chunk, ctx)
+    before = dict(env)                                # what was known of v (arith.step)
     m = C.unwrap(amt)
     if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
         # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
@@ -657,6 +861,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 env[key] += sign * a
             elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
                 env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
+            if env.get(key) is C.OPAQUE and arith.held(v, before, chunk) and f'_randx{key}' not in env:
+                env[f'_sum{key}'] = True      # still the number in its global (GPL 68@0x0a58: flags known on this path)
             return [f'IncrementGlobal("{name}","GLOBAL",{sign * a})'], None
     if v[0] == 'var' and sign == 1:
         rl = C.rand_linear(amt, env, chunk)
@@ -664,6 +870,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if rl and name and rl[1] >= 0:
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
+            if arith.held(v, before, chunk):
+                env[f'_sum{C.var_key(v, chunk)}'] = True
             if rolled:
                 env[f'_callv{vk}'], env[f'_copyu{vk}'] = rolled, was
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
@@ -694,6 +902,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
+    acts = arith.step(ins, before, chunk, ctx)
+    if acts is not None:                              # `gnum[31] -= RAND(9)`, `lnum[0] += u + 2 * w`
+        env.clear(); env.update(before)
+        return acts, None
+    if computed is not None:
+        _computed_done(v, env, chunk)
+        return computed, None
     return [], 'arithmetic assignment not expressible'
 
 
@@ -914,7 +1129,10 @@ XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the P
 XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
 
 
-def _award(ins, env, chunk):
+XP_TMP = 'DSXPV'                 # scratch global: a computed AWARD
+
+
+def _award(ins, env, chunk, ctx=None):
     """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
     only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
     gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
@@ -935,11 +1153,16 @@ def _award(ins, env, chunk):
         return [f'AddXP2DA("XP{v}")'], None
     x = _unwrap(ins.args[1])
     name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+    pre = []
     if not name:
-        return [], 'xp award not static'
+        from translate import runtime
+        got = runtime.store(XP_TMP, x, env, chunk, ctx)
+        if got is None:
+            return [], 'xp award not static'
+        pre, name = got[0], XP_TMP
     if party:
-        return [f'AddGlobals("{XP_PARTY}","{name}")'], None
-    return [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
+        return pre + [f'AddGlobals("{XP_PARTY}","{name}")'], None
+    return pre + [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
 
 
 def award_blocks():
@@ -1090,6 +1313,12 @@ def _give(ins, env, chunk, ctx):
         # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
         # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
         return [], None
+    if c == ALL and C.static(item, env, chunk) == ALL and (left := _obj_ref(frm, env, chunk, ctx)):
+        # DS2 GPL 126@0x008a: all that creature 2 has goes to the Body 5158 just made at his cell (he is stored next). A
+        # body is scenery, without a pack in the port: his things lie where it does
+        body = C.obj_id(to, env, chunk)
+        if body is not None and C.MINDS and abs(body) not in C.MINDS:
+            return _who_actions(left, 'DropInventory()'), None
     oid, res = _item(item, env, chunk)
     if res is None:
         # GPL 185 stocks merchants with item and receiver swapped: GIVE(n, gname[7], name(-item), 9999)
@@ -1104,7 +1333,8 @@ def _give(ins, env, chunk, ctx):
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
-        return [], f'GIVE of object {oid}, which is no converted item'
+        return [], f'GIVE of object {oid}, which is no converted item' + (
+            f'; no effect: no item record has the id {oid}, so there is nothing to give' if oid != ALL and C._no_such_item(oid) else '')
     if C.static(to, env, chunk) == NEW:
         if _is_party(frm, env, chunk):
             return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * max(1, c)), None
@@ -1113,6 +1343,11 @@ def _give(ins, env, chunk, ctx):
             return [], 'GIVE from a computed object'
         return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else max(1, c)), None
     tgt = _obj_ref(to, env, chunk, ctx)
+    if C.GAME == 'ds2' and C.static(frm, env, chunk) == NEW and not new_here:
+        from translate import fields
+        acts = fields.lay_on_scenery(oid, max(1, c), to, env, chunk, ctx)
+        if acts:
+            return acts, None
     if tgt is None:
         return [], 'GIVE to a computed object'
     if env.get('_dead') is not None and C.obj_id(to, env, chunk) == env['_dead']:
@@ -1149,7 +1384,8 @@ def _take(ins, env, chunk, ctx):
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:
-        return [], f'TAKE of object {oid}, which is no converted item'
+        return [], f'TAKE of object {oid}, which is no converted item' + (
+            f'; no effect: no item record has the id {oid}, so nobody ever carries one' if C._no_such_item(oid) else '')
     t = C.static(to, env, chunk)
     if _is_party(frm, env, chunk):
         if t == NEW:
@@ -1171,9 +1407,17 @@ def _take(ins, env, chunk, ctx):
 
 
 def _drop(ins, env, chunk, ctx):
-    """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
+    """DROP(count, item, who): 'everything' (32767, 32767) is DropInventory. Else that many lie at the feet of who has
+    them (7372:0370, 04E4 puts them at his place): DS1 GPL 8@0x11b3 lays the cooked vulture down that GIVE has just put
+    into his pack."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
+        oid = _item(item, env, chunk)[0]
+        if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
+            return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
+        c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
+        if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
+            return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
@@ -1230,6 +1474,12 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'call' and x[1].name == 'GIVE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[0], env, chunk)
+            if not why and not isinstance(c, int):
+                from translate import fields
+                a = fields.item_actions(x[1], env, chunk, ctx)
+                if a is not None:
+                    acts.extend(a)
+                    return x[1].args[0]
             if why or not isinstance(c, int):
                 whys.append(why or 'GIVE of a computed count')
                 return x
@@ -1238,10 +1488,13 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'call' and x[1].name == 'CLONE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[1], env, chunk)
-            if why or not isinstance(c, int):
+            if why and not a:
                 return x
+            if why:                          # made, but not in its place (_create_at)
+                whys.append(why)
             acts.extend(a)
-            return ('num', c)
+            # a computed count (GPL 123@0x043c): made too, and the test asks how many
+            return ('num', c) if isinstance(c, int) else x[1].args[1]
         if x[0] == 'bin':
             return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
         return x
@@ -1452,17 +1705,23 @@ def cull_overrides(actions, who, acts):
     return out
 
 
+def stores_field(val, env, chunk):
+    """Is `val` a call of DS2 SET_FIELD on a scratch field?"""
+    e = C.unwrap(val)
+    return C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
+        and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH
+
+
 def set_call(val, env, chunk, ctx):
-    """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
-    tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    """SET v = CLONE(..): the copies are made (their actions, gname[8] = the copy) and v = how many (GPL 47 tests
+    `lnum[1] > 0` after it).
     SET v = GIVE(n, ..): the items are given and v = n, since GIVE never fails in the port (accum_effects), so a
     `v != n` branch that CLONEs the rest at the taker's feet folds away (GPL 229@0x15ae, Xarax's potions).
     -> (static value, actions, todo reason) or None when `val` is no such call."""
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
-    if C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
-            and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH:
+    if stores_field(e, env, chunk):
         # GPL 68@0x0a81 `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store, v = the objects it found
         acts, why = map_action(e[1], env, chunk, ctx)
         return (None if why else 1), acts, why
@@ -1470,8 +1729,12 @@ def set_call(val, env, chunk, ctx):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
     if e[1].name == 'GIVE':
+        if not isinstance(C.static(e[1].args[0], env, chunk), int):
+            return None                       # the count is known only in the game: runtime.assign
         return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
-    return (None if why else 1), acts, why
+    # the copies made (DSUN.EXE DS2 file 0xf279 counts them, 0 for a count of 0 or an object that does not exist)
+    count = C.static(e[1].args[1], env, chunk)
+    return (None if why and not acts or not isinstance(count, int) else max(0, count) if acts else 0), acts, why
 
 
 def ends_handler(ins, env, chunk, ctx) -> bool:
@@ -1511,10 +1774,17 @@ def _damage_amount(e, env, chunk):
 
 
 def _damage_actions(ins, env, chunk, ctx):
-    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
+    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0). gname[6] of a door's
+    USE handler is the member at the door (GPL 138@0x0249 'You hurt your shoulder', as in _award), not the door."""
+    if tuple(ins.args[0][:3]) == ('var', 'gname', 6) and C.MINDS:
+        oid = C.obj_id(ins.args[0], env, chunk)
+        if oid is not None and abs(oid) not in C.MINDS:
+            ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
     amt = _damage_amount(ins.args[1], env, chunk)
     if amt is None:
-        return [], f'{ins.name} of a computed amount'
+        from translate import fields
+        acts = fields.damage_actions(ins, env, chunk, ctx)
+        return (acts, None) if acts else ([], f'{ins.name} of a computed amount')
     if amt <= 0:
         return [], None
     act = (lambda w: f'Kill({w})') if amt >= 1000 else (lambda w: f'ApplyDamage({w},{amt},0)')
@@ -1522,7 +1792,9 @@ def _damage_actions(ins, env, chunk, ctx):
         return [act(f'Player{i}') for i in range(1, 7)], None
     who = _obj_ref(ins.args[0], env, chunk, ctx)
     if not who:
-        return [], f'{ins.name} of a computed object'
+        from translate import fields
+        acts = fields.damage_actions(ins, env, chunk, ctx)
+        return (acts, None) if acts else ([], f'{ins.name} of a computed object')
     return [act(who)], None
 
 
@@ -1532,6 +1804,16 @@ def _installed_flis():
 
 
 def map_action(ins, env, chunk, ctx):
+    acts, why = _map_action(ins, env, chunk, ctx)
+    if why and not acts and '; no effect: ' not in why:
+        from translate import byid
+        done = byid.actions(ins, env, chunk, ctx, _map_action)
+        if done is not None:
+            return done, None
+    return acts, why
+
+
+def _map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
     if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
@@ -1569,6 +1851,9 @@ def map_action(ins, env, chunk, ctx):
             return r
         acts = (C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
                 or C.scratch_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE if '_door' in env else C.OPAQUE))
+        if acts is None:
+            from translate import fields
+            acts = fields.write(ins.args[0], ins.args[1], env, chunk, ctx, C.STALE if '_door' in env else C.OPAQUE)
         if acts is not None:
             return acts, None
     if n == 'SHOP':
@@ -1576,14 +1861,25 @@ def map_action(ins, env, chunk, ctx):
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
         acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        if why:
+            from translate import fields
+            computed = fields.item_actions(ins, env, chunk, ctx)
+            if computed is not None:
+                return computed, None
         C.count_moved(env, acts)
         return acts, why
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
         oid = owner_id(ins.args[0], ctx, env)
-        if oid is None and C.obj_ref(C.unwrap(ins.args[0]), env, chunk) == 'Player1':
-            return [], None                               # a party member runs no sight script
+        who = C.obj_ref(C.unwrap(ins.args[0]), env, chunk) or ''
+        if oid is None and (who.startswith('Player') or who == 'LastTrigger'):      # LastTrigger: bafbuild.gname_maps,
+            #                                 the one who stepped on a move box (GPL 39@0x00c4)
+            return [], None                 # a party member: the port registers no in-sight handler on one
+            #                                 (_party_register: the originals' only clear themselves), so none to clear
+        if oid is None and (C.GAME, chunk, ins.addr) == ('ds1', 176, 0x0505) and not (env.get('_owner') or (0, False))[1]:
+            return [], 'CLEAR_LOS of a computed object; no effect: only the init of region 0B runs it (GPL 177@0x00b1), so ' \
+                       'gname[6] is left from a region whose triggers are gone'
         if oid is None:
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
@@ -1597,7 +1893,14 @@ def map_action(ins, env, chunk, ctx):
         src = C.unwrap(ins.args[0])           # which copy of a placed object: C.scenery_cell_formula
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
-        return [], None if env['getxy'] else 'GETXY of a computed object'
+        if not env['getxy'] and other1_cell(chunk, ins.addr + ins.size, ctx):
+            return [], None                   # read by the VIEW_CELL behind it; any other reader has its own TODO
+        env.pop(C.CELL_OF, None)
+        if not env['getxy']:
+            # An object only the game knows by its id, and nothing tells Python where an actor stands. The statement does
+            # nothing but fill gname[1..3]: each reader of the cell has its own TODO, but GOXY to the object's own cell
+            env[C.CELL_OF] = src[2] if src[0] == 'var' and src[1] == 'gname' else -1
+        return [], None
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
         # TOGGLE_ACCUM, IF: "Enter the passageway?" unless the handler set "x")
@@ -1605,9 +1908,9 @@ def map_action(ins, env, chunk, ctx):
         env.pop('accumv', None)
         return [], None
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
-        return _inc(ins, env, chunk, 1)
+        return _inc(ins, env, chunk, 1, ctx)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
-        return _inc(ins, env, chunk, -1)
+        return _inc(ins, env, chunk, -1, ctx)
     if n in ('BYTE+=', 'WORD+=', 'LONG+='):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
@@ -1624,17 +1927,36 @@ def map_action(ins, env, chunk, ctx):
         # Preserve the original unit price while adding four more copies.
         return ([f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")']
                 + [f'AddGlobals("{name}","{MONEY_TMP}")'] * (factor - 1)), None
+    if n[:4] in ('BYTE', 'WORD', 'LONG') and n[4:] in ('*=', '/=', '&=', '|='):
+        acts = _computed_step(ins, n[4], env, chunk, ctx)
+        if acts is not None:
+            C.clobber_registers(ins.args[1], env)
+            _computed_done(ins.args[0], env, chunk)
+            return acts, None
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)
         if dst[0] == 'var' and dst[1] in ('gstr', 'lstr'):
             env[C.var_key(dst, chunk)] = v if isinstance(v, str) else None
+            if C.is_speaker_name(src):                # DS1 GPL 166@0x0cc0, printed later: the name <CHARNAME> shows
+                env[C.var_key(dst, chunk)] = C.SPEAKER_NAME
+                return [f'SetTokenObject("{C.token_name(dst[1], dst[2], chunk)}",Player1)'], None
             if isinstance(v, str):
                 acts = [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})']
                 if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
                     env.pop(f'_strt{chunk}_{dst[2]}', None)
                     acts.append(f'SetGlobal("{var}","GLOBAL",{C.string_test_value(dst[2], chunk, v)})')
                 return acts, None
+            u = _unwrap(src)
+            if u[0] == 'field' and C.fpath(u) == (C.PLAYER_NAME_FIELD,):     # the name of an object
+                from translate import fields
+                who = fields.ref_of_base(u[1], env, chunk)
+                if who:
+                    acts = [f'SetTokenObject("{C.token_name(dst[1], dst[2], chunk)}",{who})']
+                    if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
+                        env.pop(f'_strt{chunk}_{dst[2]}', None)
+                        acts.append(f'SetGlobal("{var}","GLOBAL",0)')
+                    return acts, None
             return [], 'string copy from a computed source'
         return [], 'string copy into a non-string target'
     if n == 'CHANGE_MONEY':
@@ -1643,11 +1965,17 @@ def map_action(ins, env, chunk, ctx):
             # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
             # NPC) gives at most that actor's own gold, and our CREs carry none.
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
+        if (acts := ds2req.robbery(env, chunk)) is not None:
+            return acts, None
         row = C.amount_var(ins.args[0], env, chunk)
         acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
+        if not acts:
+            from translate import runtime
+            got = runtime.store(MONEY_TMP, ins.args[0], env, chunk, ctx)
+            acts = got and got[0] + _money_global(MONEY_TMP)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
-        return _award(ins, env, chunk)
+        return _award(ins, env, chunk, ctx)
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)
         if who:
@@ -1663,8 +1991,11 @@ def map_action(ins, env, chunk, ctx):
     if n == 'TELEPORT':
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
+        if r is C.UNKNOWN and C.unwrap(reg)[:3] == ('var', 'gname', C.REG_REGION) and isinstance(tx, int) \
+                and isinstance(ty, int):
+            r = ctx.region                        # "this region": GPL 301@0x0756, the gate guard's place in his own
         w = C.obj_ref(who, env, chunk)
-        slab = C.slab_of(w or f'"DS{_static_object_id(who, env, chunk)}"') if r == 255 else None
+        slab =C.slab_of(w or f'"DS{_static_object_id(who, env, chunk)}"') if r == 255 else None
         if slab is not None:                      # GPL 189@0x0147: the stone is in lnum[0]
             return slab_actions(slab, False), None
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
@@ -1686,7 +2017,11 @@ def map_action(ins, env, chunk, ctx):
             # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
-                return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
+                # beside a latched move trigger (the temple's door, GPL 218@0x07ba) the others arrive two cells further
+                # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
+                _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
+                return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
+                        for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
             # and moved by MoveGlobal even into the script's own area: it may be stored in another area
             # (JumpToPoint keeps an actor on its own map).
@@ -1701,6 +2036,37 @@ def map_action(ins, env, chunk, ctx):
         if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
                 and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
             return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
+        to = ctx.region if C.unwrap(ins.args[1]) == ('var', 'gname', C.REG_REGION) else r
+        if isinstance(to, int) and w and ctx.has_region(to):
+            from translate import runtime
+            area, name = ctx.region_area(to), runtime.walker(w, env, ctx)
+            if w == 'Player1':
+                moves = [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[@],0))' for i in range(1, 7)]
+                acts = name and runtime.orders(x, y, moves, env, chunk, ctx, to)
+            else:
+                # The creature moves itself to the point in its variable. Not an order from Python (runtime.orders):
+                # while the party arrives, that one goes to the area it leaves (GPL 11's creature 114). Not named in
+                # the action either: GemRB moves the sender when the creature is not there.
+                oid = owner_id(who, ctx, env)
+                kept = f'DSTO{oid}'
+                acts = name and oid is not None and to == ctx.region \
+                    and runtime.keep_point(kept, x, y, env, chunk, ctx)
+                if acts:
+                    acts = acts + [f'ActionOverride({name},MoveToSavedLocation("{kept}","GLOBAL"))']
+                    if oid in ctx.returning:          # shown again and on this map first: storage hides it anywhere
+                        px, py = ctx.point(to, 0, 0)[1:]
+                        acts = [f'Activate({w})', f'MoveGlobal("{area}",{w},[{px}.{py}])'] + acts
+            if acts:
+                return acts, None
+        if w is None and (r == 255 or to == ctx.region):    # who it is, only the game knows
+            from translate import runtime
+            acts = runtime.store_away(who, env, chunk, ctx, loop_ids(who, chunk, ins.addr, ctx)) if r == 255 else \
+                runtime.jump(who, x, y, env, chunk, ctx)
+            if acts:
+                return acts, None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 109, 0x0818):
+            return [], 'teleport of the item used; no effect: it is for a seed used off the ground, and the port uses items ' \
+                       'from a pack only, where the TAKE ahead (GPL 109@0x0804) finds it'
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -1710,11 +2076,27 @@ def map_action(ins, env, chunk, ctx):
             d = ctx.request_dialog(c, o)
             return _who_actions(w, f'SetDialog("{d}")'), None
         return [], 'dynamic talk trigger'
+    if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER') and chunk < 1000:    # 1000+: MAS (bafbuild.cid)
+        return movelatch.sets(ctx.g, ctx.game, chunk, ins.addr, ins)
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
+        named = _unwrap(ins.args[0])
+        if oid is None and named[0] == 'call' and named[1].name == 'NUMTONAME' \
+                and C.static(named[1].args[0], env, chunk) == 0:
+            return [], None                 # a variable never set (idvars.pick): no game has an OJFF 0, nothing made
+        if oid is not None and not isinstance(count, int) and not C.item_res(oid):
+            from translate import runtime
+            acts = runtime.copies(ctx.creature(oid), *ins.args[1:4], env, chunk, ctx)
+            if acts is not None:
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                if env.get('_gone'):
+                    env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
+                return new_copy(oid, ctx) + acts, None
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,
+            return [], None                 # and "other" stays. GPL 5@0x04cf on Easy (REQUEST(21) = 0)
         import doors
         if ctx.game == 'ds2' and oid in doors.SLABS.get(ctx.region, ()) and \
                 doors.slab_cells(ctx.region, oid)[0] == tuple(C.static(a, env, chunk) for a in ins.args[2:4]):
@@ -1733,14 +2115,36 @@ def map_action(ins, env, chunk, ctx):
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
-        C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
+        C.set_register(env, C.REG_OTHER, None if why and not acts else f'"{C.obj_script_name(oid)}"', oid)
         if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
-        return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
+        return (new_copy(oid, ctx) if acts else []) + acts * max(1, count), \
             why and f'CLONE of object {oid}: {why}'
-    if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
+    if n == 'GETPARTY' and C.static(ins.args[0], env, chunk) == 9999:
+        # GPL 132@0x16ff, the call alone: its result goes nowhere (lnum[0] stays 9999, so the loop round it ends at
+        # once); it only makes the first member "other"
+        C.set_register(env, C.REG_OTHER, 'Player1')
+        return [], None
+    if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
+        if who is None and oid is None and isinstance(oid := C.obj_id(ins.args[0], env, chunk), int) and oid > 0:
+            who = f'"{C.obj_script_name(oid)}"'    # the chest whose handler this is (GPL 325@0x0716), as name(-oid)
+        if not who:
+            from translate import byid
+            reg = byid.register(ins.args[0])
+            if reg == C.REG_OTHER1 and not env.get(f'_reg{reg}'):
+                return [], None                 # SET_OTHER(gname[12]) (GPL 246@0x0454): it stays what it is
+            ids = byid.held(chunk, ins.addr, reg, ctx) if reg else ()
+            if len(ids) == 1 and isinstance(next(iter(ids)), tuple):        # CLONE or RANGE of NUMTONAME(v)
+                from translate import runtime
+                got = runtime.store(C.OTHER1_GLOBAL, next(iter(ids)), env, chunk, ctx)
+                if got is not None:
+                    C.set_register(env, C.REG_OTHER1, None)
+                    return got[0], None
+            elif len(ids) == 1 and byid.ANY not in ids:
+                oid, = ids
+                who = f'"{C.obj_script_name(oid)}"'
         C.set_register(env, C.REG_OTHER1, who, oid)
         src = C.unwrap(ins.args[0])
         if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
@@ -1749,6 +2153,9 @@ def map_action(ins, env, chunk, ctx):
         # 0x363-0x367): a later script may test it, so the object id also goes to a runtime global (0: an
         # object the translator cannot name). core.field_formula reads it when no static value reaches a test.
         oid = oid if isinstance(oid, int) and not isinstance(oid, bool) and oid > 0 else 0
+        if not oid and who == 'Myself' and len(C.DIALOG_SPEAKERS) > 1:
+            # a talk of several creatures: the speaker's id is in his stat (tools/objid.py)
+            return [f'GetStat("GLOBAL{C.OTHER1_GLOBAL}",Myself,{objid.STAT})'], None
         return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",{oid})'], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
@@ -1761,8 +2168,13 @@ def map_action(ins, env, chunk, ctx):
             if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
                     and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
-                return [], 'TRANSFORM of an info point'
+                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
+                # this handler: the new object stands on its spot, and the point takes no more clicks
+                if oid is None:
+                    return [], 'TRANSFORM of an info point into a computed object'
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
+                        'TriggerActivation(Myself,0)'], None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -1806,12 +2218,31 @@ def map_action(ins, env, chunk, ctx):
             a = C.static(ins.args[2], env, chunk)
             if door and a in (0, 1):
                 return door_actions(door, a == 0), None
+            if door and a == 4 and ctx.game == 'ds2':
+                # DSUN.EXE ovr 0x68850+0xde6: any a but 0 marks the door closed (bit 0), but only bits 0-1 of `a`
+                # shut it. With 4 a door that was closed plays its opening frames and frees its cells (+0xfc5 tests
+                # bit 0 of a), one that was open stays as it is: open either way (GPL 88@0x0060 after a = 1)
+                return door_actions(door, True), None
+            if (chunk, oid) in NO_SUCH_DOOR:
+                return [], f'SET_DOOR on object {oid}; no effect: {NO_SUCH_DOOR[chunk, oid]}'
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
+            if (done := toggles.found(ins, chunk, ctx)) is not None:
+                return done, None
             oid = _static_object_id(ins.args[1], env, chunk)
             if oid is None:                 # gname[8] of an object-trigger handler or after RANGE, ...
                 oid = C.obj_id(ins.args[1], env, chunk)
+            if oid is None:
+                oid = toggles.object_at(ins, chunk)
+            if oid is None:
+                oid = owner_id(ins.args[1], ctx, env)
+            if oid not in toggles.CLICK_SITES.get((C.GAME, chunk, ins.addr), (oid,)):
+                oid = None                  # a RANGE that found nothing leaves gname[8] alone (GPL 124@0x032a: 548)
+            if oid is None:
+                done = toggles.request(ins, chunk, ctx)
+                if done:
+                    return done
             door = ctx.door(oid) if oid is not None else None
             who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
             if who and oid == owner_id(('var', 'gname', 6), ctx):
@@ -1834,18 +2265,25 @@ def map_action(ins, env, chunk, ctx):
                 return [], None
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
-                # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
-                ctx.toggle(door)
-                return [f'SetGlobal("{toggle_var(door)}","GLOBAL",1)'], None
+                # area script, which opens or closes it by OpenState (toggles.blocks)
+                return toggles.of_door(ins, chunk, oid, door, ctx, env), None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
                 env['door_toggle'] = door
                 env.pop('door_toggled', None)
                 return [], None
+            return [], (f'TOGGLE_STATE of object {oid}, which is no door, scenery or creature here' if oid is not None else
+                        'TOGGLE_STATE of a computed object')
         if code in (10, 11):                # BLOCK_CELL / UNBLOCK_CELL(who, x, y)
             door = env.get('door_toggle')
             x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+            if (ins.args[2], ins.args[3]) == CELL and (at := new_copy_cell(ins, chunk, ctx)):
+                x, y = at
+            elif code == 11 and not (isinstance(x, int) or isinstance(y, int)) and (chunk, ins.addr) in OWN_CELL_FREE \
+                    and _axis_offset(ins.args[2], 0, env, chunk) == 0 == _axis_offset(ins.args[3], 1, env, chunk) \
+                    and env.get('getxy') in ('Myself', f'"{C.obj_script_name((env.get("_owner") or (0,))[0])}"'):
+                return [], f'{_REQ[code][0]}: {_REQ[code][1]}; no effect: {OWN_CELL_FREE[chunk, ins.addr]}'
             if door and isinstance(x, int) and isinstance(y, int) and \
                     any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for cx, cy in door.cells):
                 if env.get('door_toggled') == code:
@@ -1868,6 +2306,12 @@ def map_action(ins, env, chunk, ctx):
                 return [], None             # covered by the toggle door
             if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
                     ctx.region is not None and ctx.has_region(ctx.region):
+                import doors
+                import region
+                if ctx.game == 'ds2' and code == 13 and (x, y) in region.SEE_THROUGH.get(ctx.region, ()):
+                    return [], None         # built see-through (region.Region)
+                if ctx.game == 'ds2' and (x, y) in doors.SIGHT_ONLY.get(ctx.region, ()):
+                    return door_actions(ctx.cell_sight(ctx.region, x, y), code == 13), None
                 if ((ctx.region, x, y), code == 13) in env.get('cell_ops', ()):
                     ctx.cell_sight(ctx.region, x, y)
                     return [], None         # paired with BLOCK/UNBLOCK_CELL: opaque cell door covers both
@@ -1912,13 +2356,15 @@ def map_action(ins, env, chunk, ctx):
                 return [], 'PLACE_OBJECT of a computed object'
             eff = ctx.effect(oid)
             dx, dy = _cell_offset(ins.args[2], CELL[0]), _cell_offset(ins.args[3], CELL[1])
-            if dx is not None and dy is not None:
+            if dx is not None and dy is not None and not env.get(C.CELL_OF):
                 return [f'CreateVisualEffectObject("{eff}",{_getxy(env) or "Player1"})'], None
             tx, ty = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
                 return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
-            return [], 'PLACE_OBJECT at a computed cell'
+            from translate import runtime
+            acts = runtime.orders(ins.args[2], ins.args[3], [f'CreateVisualEffect("{eff}",[@])'], env, chunk, ctx)
+            return (acts, None) if acts else ([], 'PLACE_OBJECT at a computed cell')
         if code == 7:                       # TRAP(-who, x, y): avoided by find traps or set off (tools/traps.py)
             oid = _object_id(ins.args[1])
             if not isinstance(oid, int) or oid <= 0:
@@ -1953,7 +2399,9 @@ def map_action(ins, env, chunk, ctx):
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
             if isinstance(line, int) and 0 < line < 50:
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
-            return [], 'TRANSITION_LINE with a computed line'
+            from translate import fields
+            acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
+            return (acts, None) if acts else ([], 'TRANSITION_LINE with a computed line')
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
@@ -1994,13 +2442,34 @@ def map_action(ins, env, chunk, ctx):
                                     env.get('getxy_oid') == _order_oid(ins.args[2], env, chunk, ctx))
             move = [] if same else _who_actions(who, f'MoveToObject({tgt})')
             return _order(ins.args[2], 'GOXY', env, chunk, ctx) + move, None
+        if who and (acts := _goxy_computed(ins, who, env, chunk, ctx)) is not None:
+            return _order(ins.args[2], 'GOXY', env, chunk, ctx) + acts, None
+        if not who:                         # who it is, only the game knows
+            from translate import runtime
+            u = C.unwrap(ins.args[2])
+            own = u[:2] == ('var', 'gname') and env.get(C.CELL_OF) == u[2] and \
+                tuple(C.unwrap(a)[:3] for a in ins.args[:2]) == CELL
+            acts = runtime.stay(u, env, chunk, ctx) if own else \
+                runtime.go(u, ins.args[0], ins.args[1], env, chunk, ctx)
+            if acts:
+                return acts, None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 166, 0x0c4b):
+            return [], 'GOXY with a computed cell; no effect: this path is for gnum[104] outside 0..6, and this loop, ' \
+                       'its only writer, turns round at 0 and at 6'
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
+        if (not tgt or C.scenery_of(tgt, env)) and who == 'Myself' and (C.GAME, chunk, ins.addr) in toggles.GO_NEAR:
+            from translate import runtime
+            _creature, objects, reach = toggles.NEAR[toggles.GO_NEAR[C.GAME, chunk, ins.addr]]
+            acts = runtime.walk_near(objects, reach, env, chunk, ctx)
+            if acts:
+                return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
         if not (tgt and who):
-            return [], f'{n} of a computed object'
+            none = toggles.NOTHING.get((C.GAME, chunk, ins.addr))
+            return [], f'{n} of a computed object' + (f'; no effect: {none}' if none else '')
         if n == 'GO':
             acts = _speaker_order(ins, who, env, ctx)
             if acts:
@@ -2041,11 +2510,22 @@ def map_action(ins, env, chunk, ctx):
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if (acts := arith.step(ins, env, chunk, ctx)) is not None:       # `lnum[0] *= RAND(3) + 1` of a known number
+        return acts, None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
         key = C.var_key(ins.args[0], chunk)
         if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:
             changed_in_place(env, key)
             env[key] = C.OPAQUE
+    if n in C.REG_SETTING_CALLS:
+        # RANGE(gname[5], name(-5806)) as a statement: only "other" (gname[8]) comes of it, the match nearest to the
+        # source, as the same call in a condition. What reads it handles several placements of scenery (_reg8_near)
+        C.clobber_registers(('call', ins), env)
+        oid = env.get(f'_regid{C.REG_OTHER}')
+        if env.get(f'_reg{C.REG_OTHER}') and isinstance(oid, int) and (
+                not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
+            return [], None
+        return [], f'{n} picks the nearest of several'
     return [], f'no mapping for {n}'
 
 
@@ -2102,6 +2582,45 @@ def _acts_on_arrival(ins, oid, env, chunk, ctx):
     after = code.ins[k + 1] if k is not None and k + 1 < len(code.ins) else None
     return after is not None and after.name == 'CREATE_NOORDERS_TRIGGER' and \
         _order_oid(after.args[2], env, chunk, ctx) == oid
+
+
+def loop_ids(who, chunk, addr, ctx):
+    """The ids that NUMTONAME(v) takes at `addr` in a counting loop: `v = a; WHILE v < b { ..; v++ }` with nothing else
+    writing v (DS2 GPL 74@0x10d0, 187@0x0aa9) -> range, or None."""
+    u = C.unwrap(who)
+    if chunk >= 1000 or u[0] != 'call' or u[1].name != 'NUMTONAME' or C.unwrap(u[1].args[0])[0] != 'var':
+        return None
+    v, code = C.unwrap(u[1].args[0]), ctx.chunk(chunk)
+    at = code.index(addr)
+    k = next((j for j in range(at, 1, -1) if code.ins[j].name == 'WHILE'), None)
+    if k is None or gplir.addr_of(code.ins[k].args[0]) <= addr:
+        return None
+    start, test = code.ins[k - 2], code.ins[k - 1]
+    e = C.unwrap(test.args[0]) if test.name == 'ACCUM' else ('',)
+    if start.name != 'SET' or C.unwrap(start.args[0]) != v or C.unwrap(start.args[1])[0] != 'num' or \
+            e[0] != 'bin' or len(e[1]) != 3 or C.unwrap(e[1][0]) != v or e[1][1] != '<' or C.unwrap(e[1][2])[0] != 'num':
+        return None
+    body = [i for i in code.ins[k + 1:] if i.addr < gplir.addr_of(code.ins[k].args[0])]
+    writes = [i for i in body if i.name.startswith('CALL') or i.args and i.name != 'TELEPORT' and C.unwrap(i.args[0]) == v]
+    if [i.name for i in writes] != ['WORD_INC']:
+        return None
+    return range(C.unwrap(start.args[1])[1], C.unwrap(e[1][2])[1])
+
+
+def _goxy_computed(ins, who, env, chunk, ctx):
+    """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
+    from translate import runtime
+    oid = _order_oid(ins.args[2], env, chunk, ctx)
+    if getattr(ctx, 'in_dialog', False):
+        if not isinstance(oid, int) or oid <= 0:
+            return None
+        acts = runtime.keep_point(C.walk_point(oid), ins.args[0], ins.args[1], env, chunk, ctx)
+        return acts and acts + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.COMPUTED_POINT)})']
+    name = runtime.walker(who, env, ctx)
+    owner = env.get('_owner')
+    if not name and owner and owner[1] and (who == 'Myself' or re.fullmatch(r'Last\w+\(Myself\)', who)):
+        return runtime.walk_self(who, ins.args[0], ins.args[1], env, chunk, ctx)
+    return name and runtime.orders(ins.args[0], ins.args[1], [f'ActionOverride({name},MoveToPoint([@]))'], env, chunk, ctx)
 
 
 def _order_oid(e, env, chunk, ctx):
@@ -2224,6 +2743,11 @@ def _field_object(base, env):
     return fo[1]
 
 
+def _stamp(oid, who):
+    """`who` takes the id `oid`: so does the stat that scripts read it from (tools/objid.py)."""
+    return f'ApplySpellRES("{objid.stamp(oid)}",{who})'
+
+
 def rename_actions(ref, value, env, chunk):
     """obj.72 = name(-N) (SET or SETRECORD) -> (actions, why); None if `ref` is not field 72.
     Field 72 is the id in the object's combat record (+6, dsun-exe-reference "Fields"): the write renames the
@@ -2251,15 +2775,20 @@ def rename_actions(ref, value, env, chunk):
         if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
             who = 'Myself'
             for k in (6, 7):
-                if k == 7 or not env.get('_reg6') and not C.actor_unknown(env):   # gname[6] may be who used or hit it
+                ref = env.get(f'_reg{k}') or ''       # gname[6] may be who used or hit it: a party member, an attacker
+                if ref in ('', 'Myself', f'"{C.obj_script_name(own[0])}"') and not (k == 6 and C.actor_unknown(env)):
                     C.set_register(env, k, who, abs(n))
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
-        return [f'ForceAIScript("{name}",{who},{slot})', f'SetScriptName({who},"{name}")'], None
-    return [f'{C.ALIAS} "{name}" {who}'], None
+        return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+    own, fo = env.get('_owner'), C.field_obj(ref[1], env)
+    if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
+            fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
+        who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
+    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
 
 
 def mind_actions(ref, value, env, chunk):

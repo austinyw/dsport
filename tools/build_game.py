@@ -25,12 +25,12 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
+import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
+import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, phasecache, resources, sidejob
@@ -406,6 +406,7 @@ def extract(regions=None, reason=None):
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
+    print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
@@ -537,6 +538,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     tra = dsrc.TraTable.read(os.path.join(prior, 'text', 'strings.tra')) if facts else None   # main's @ids first
     ctx = driver.Ctx(g.gpldata, areas, S, tra=tra, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
+    ctx.scenery_actors = frozenset(ab.invisible)           # doors and toggled scenery: only the party attacks them
     if facts:
         crossregion.preload(ctx, facts, set(areas))
         driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
@@ -580,6 +582,11 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             dsdeath.write(bino)                                    # DSKOW/DSKOH<n>.SPL: hits on an unconscious PC
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
+            print(f'  ids that scripts give to creatures (DSI<id>.SPL): '
+                  f'{objid.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
+            if game == 'ds2':
+                print(f'  special-defense codes that scripts give: '
+                      f'{defcode.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
             pals = None
             if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
@@ -600,7 +607,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 ab.build(spells.DS2_DUST_DEVIL)
             n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
             print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
-            print(f'  helpers that lay a random item on the ground: {actors.write_item_rolls(ab, bino, os.path.join(src, "baf"))}')
+            print(f'  helpers that lay a random item on the ground: {actors.write_item_rolls(ab, bino, os.path.join(src, "baf"), ctx.tra.text.values())}')
             print(f'  {len(ctx.creatures) - n} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
@@ -734,8 +741,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         crossregion.write(src, crossregion.collect(ctx, actor_facts))
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
-    for r, cells in cell_doors.items():
-        rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
+    for r in sorted(set(cell_doors) | set(cell_sights)):       # a cell in cell_sights alone: doors.SIGHT_ONLY
+        rgn2area.add_cell_doors(areas[r], r, cell_doors.get(r, set()) | cell_sights.get(r, set()),
+                                cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
     buildslots.phase('dialog-dedupe')
     # last: every .d and .baf is final, so identical script dialogs collapse to one file (dlgdedupe)
