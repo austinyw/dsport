@@ -1283,9 +1283,10 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_click_gname7') \
-                and env.get('_click_point') is not None:
-            return env['_click_point']            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds
-                                                  # 6 to it (the berry bush 3519 becomes the picked one, 3525)
+                and (env.get('_click_point') is not None or env.get('_click_owner') is not None):
+            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds 6 to it (the berry bush 3519 becomes the
+            # picked one, 3525). Without a placement of its own: the clicked object (3535 at GPL 38@0x01cb)
+            return env['_click_point'] if env.get('_click_point') is not None else env['_click_owner']
         if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_carried_pair'):
             return ('name', env['_usewith_item'])     # two carried items (bafbuild): the berries of GPL 38@0x0506
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
@@ -2792,7 +2793,10 @@ def range_formula(ins, op, n, env, chunk):
         # Not in USEWITH: GPL 149's dig handler says "too far away" when RANGE(gname[5], gname[7]) < 4.
         owner_side = [(click_oid is not None and e[0] == 'name' and e[1] == click_oid)
                       or (bool(g7) and tuple(e[:3]) == ('var', 'gname', 7))
-                      or (click_oid is not None and charged_oid(e, env) == click_oid) for e in sides]   # GPL 165's font
+                      or (click_oid is not None and charged_oid(e, env) == click_oid)                    # GPL 165's font
+                      # SET_OTHER(gname[7]) before (GPL 16@0x0357, 163@0x0fb6)
+                      or (click_oid is not None and tuple(e[:3]) == ('var', 'gname', REG_OTHER1)
+                          and env.get(f'_regid{REG_OTHER1}') == click_oid) for e in sides]
         party_side = [x in MIRROR_PARTY or tuple(e[:3]) in (('var', 'gname', 5), ('var', 'gname', 6))
                       for x, e in zip((a, b), sides)]
         if any(owner_side) and owner_side != [True, True] and party_side[0 if owner_side[1] else 1]:

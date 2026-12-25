@@ -21,11 +21,16 @@ MARK = 'CLICK'                          # in ctx.toggles: some script asks for t
 # after SET_OTHER(gname[7])) and one dialog serves them all. From the CREATE_USE/LOOK/ATTACK_TRIGGER lines of the game:
 # 101: USE 1017 of 3201, USE 1155 of 3202; 326: USE 142 of 5514; 38: USE 475 of 3511; 137: LOOK 1 of 2974 (4 elemental
 # items); 16: USE 855 of the sarcophagi; 9: LOOK 958 of the statues; 313: the coffers' USE and ATTACK handlers;
-# 267: the mine's lamps; 124: the relic statues; 87: USE 1 of the safes; 79: the fans.
+# 267: the mine's lamps; 124: the relic statues; 87: USE 1 of the safes; 79: the fans; 303: LOOK 102 and USE 470 of 5874;
+# 93: LOOK 830 of the chest 3145; 92: USE 1 of the chest 3143; 1: USE 2175 of 3307 and 3311 (GPL 1@0x00cf); 321: LOOK 1
+# of 5863, which GPL 321@0x00f4 `RANGE(gname[5], name(-5863))` makes gname[8] just before. All are placed scenery with two
+# resting pictures (doors.scenery_frames).
 CLICK_SITES = {
     ('ds2', 101, 0x0461): (3201,), ('ds2', 101, 0x04f1): (3202,), ('ds2', 326, 0x0119): (5514,),
     ('ds2', 38, 0x023b): (3511,), ('ds2', 137, 0x0131): (2974,), ('ds2', 16, 0x059f): (1344, 3026),
     ('ds2', 9, 0x031c): (3090, 3091), ('ds2', 267, 0x0899): (5847,), ('ds2', 124, 0x0457): (3093, 3094, 3095, 3096),
+    ('ds2', 303, 0x01fd): (5874,), ('ds2', 93, 0x03d3): (3145,), ('ds2', 92, 0x009d): (3143,),
+    ('ds2', 1, 0x091a): (3307, 3311), ('ds2', 321, 0x0120): (5863,), ('ds2', 321, 0x0142): (5863,),
     ('ds2', 87, 0x0dbe): (5083, 5084), ('ds2', 79, 0x030d): tuple(range(1305, 1315)),
     **{('ds2', 313, a): (5866, 5867, 5868, 5869, 5870, 5871) for a in (0x09dc, 0x14a1, 0x14bb, 0x175c)}}
 
@@ -52,7 +57,7 @@ NOTHING = {
                          'value reaches the statement'}
 # GPL 28 looks (GET_LOS) for 1006-1012, 1940 and 2209-2215 only. 1006-1012 and 1940 are in no region and no script makes
 # them; 2209-2215 stand in 33 and 34, and 67 is made or sent (GPL 191@0x1f3a, 210@0x0886, 200@0x0c32) in 3D, 3E only.
-for _a in (0x0397, 0x03c5, 0x0454):
+for _a in (0x0397, 0x03c5, 0x0454, 0x03e5, 0x046f):     # the last two: GO to what it found
     NOTHING['ds2', 28, _a] = ('creature 67 walks regions 3D and 3E, and none of the objects it looks for (1006-1012, 1940, '
                               '2209-2215) is there')
 

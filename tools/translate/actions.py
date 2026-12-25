@@ -1445,10 +1445,11 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'call' and x[1].name == 'CLONE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[1], env, chunk)
-            if why or not isinstance(c, int):
+            if why:
                 return x
             acts.extend(a)
-            return ('num', c)
+            # a computed count (GPL 123@0x043c): made too, and the test asks how many
+            return ('num', c) if isinstance(c, int) else x[1].args[1]
         if x[0] == 'bin':
             return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
         return x
@@ -1752,6 +1753,16 @@ def _installed_flis():
 
 
 def map_action(ins, env, chunk, ctx):
+    acts, why = _map_action(ins, env, chunk, ctx)
+    if why and not acts and '; no effect: ' not in why:
+        from translate import byid
+        done = byid.actions(ins, env, chunk, ctx, _map_action)
+        if done is not None:
+            return done, None
+    return acts, why
+
+
+def _map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
     if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
@@ -1810,7 +1821,9 @@ def map_action(ins, env, chunk, ctx):
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
         oid = owner_id(ins.args[0], ctx, env)
-        if oid is None and (C.obj_ref(ins.args[0], env, chunk) or '').startswith('Player'):
+        who = C.obj_ref(ins.args[0], env, chunk) or ''
+        if oid is None and (who.startswith('Player') or who == 'LastTrigger'):      # LastTrigger: bafbuild.gname_maps,
+            #                                 the one who stepped on a move box (GPL 39@0x00c4)
             return [], None                 # a party member: the port registers no in-sight handler on one
             #                                 (_party_register: the originals' only clear themselves), so none to clear
         if oid is None:
@@ -2043,6 +2056,21 @@ def map_action(ins, env, chunk, ctx):
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
+        if not who:
+            from translate import byid
+            reg = byid.register(ins.args[0])
+            if reg == C.REG_OTHER1 and not env.get(f'_reg{reg}'):
+                return [], None                 # SET_OTHER(gname[12]) (GPL 246@0x0454): it stays what it is
+            ids = byid.held(chunk, ins.addr, reg, ctx) if reg else ()
+            if len(ids) == 1 and isinstance(next(iter(ids)), tuple):        # CLONE or RANGE of NUMTONAME(v)
+                from translate import runtime
+                got = runtime.store(C.OTHER1_GLOBAL, next(iter(ids)), env, chunk, ctx)
+                if got is not None:
+                    C.set_register(env, C.REG_OTHER1, None)
+                    return got[0], None
+            elif len(ids) == 1 and byid.ANY not in ids:
+                oid, = ids
+                who = f'"{C.obj_script_name(oid)}"'
         C.set_register(env, C.REG_OTHER1, who, oid)
         src = C.unwrap(ins.args[0])
         if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
@@ -2051,6 +2079,9 @@ def map_action(ins, env, chunk, ctx):
         # 0x363-0x367): a later script may test it, so the object id also goes to a runtime global (0: an
         # object the translator cannot name). core.field_formula reads it when no static value reaches a test.
         oid = oid if isinstance(oid, int) and not isinstance(oid, bool) and oid > 0 else 0
+        if not oid and who == 'Myself' and len(C.DIALOG_SPEAKERS) > 1:
+            # a talk of several creatures: the speaker's id is in his stat (tools/objid.py)
+            return [f'GetStat("GLOBAL{C.OTHER1_GLOBAL}",Myself,{objid.STAT})'], None
         return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",{oid})'], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
@@ -2334,7 +2365,8 @@ def map_action(ins, env, chunk, ctx):
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
         if not (tgt and who):
-            return [], f'{n} of a computed object'
+            none = toggles.NOTHING.get((C.GAME, chunk, ins.addr))
+            return [], f'{n} of a computed object' + (f'; no effect: {none}' if none else '')
         if n == 'GO':
             acts = _speaker_order(ins, who, env, ctx)
             if acts:

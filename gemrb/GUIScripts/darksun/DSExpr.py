@@ -139,9 +139,18 @@ def _there(name):
 
 def _objects(e, *geometry):
 	"""[(cell, area pixels)] of the objects in of(...): <slot> (a creature that is there), o(<slot>,<name>) (one that may
-	be dead, hidden or away), e(<oid>) (scenery: every place the region has it)."""
+	be dead, hidden or away), e(<oid>) (scenery: every place the region has it), n(<id>) (the object with a computed
+	id), c(of(..),of(..)) (the match of the second that is nearest to the first)."""
 	out = []
 	for x in e[1]:
+		if isinstance(x, tuple) and x[0] == "n":
+			out += _by_id(Eval(x[1][0]), *geometry)
+			continue
+		if isinstance(x, tuple) and x[0] == "c":
+			near, all_ = _objects(x[1][0], *geometry), _objects(x[1][1], *geometry)
+			if near and all_:
+				out.append(min(all_, key=lambda o: _distance(near[0][0], o[0])))
+			continue
 		if isinstance(x, tuple) and x[0] == "e":
 			out += [(c, None) for c in _cells("O%d" % x[1][0])]
 			continue
@@ -150,6 +159,60 @@ def _objects(e, *geometry):
 		if p is not None and (name is None or _there(name)):
 			out.append((_in_cells(p, *geometry), p))
 	return out
+
+
+def _within(name, x, y, feet):
+	return GemRB.EvaluateString("NearLocation(%s,[%d.%d],%d)" % (name, x, y, feet), True)
+
+
+def _edge(inside, lo, hi):
+	"""The last step from lo (inside) towards hi (outside) that is still inside."""
+	while abs(hi - lo) > 1:
+		mid = (lo + hi) // 2
+		if inside(mid):
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+
+def _locate(name):
+	"""Area pixels of the actor `name`, None when no such actor is there. No Python function tells them, but NearLocation
+	(Triggers.cpp) is true in an ellipse round the actor, whose chords have their middle at its x and at its y."""
+	x, y, far = 1, 1, 2048
+	if not _within(name, x, y, far):
+		return None
+	feet = _edge(lambda r: _within(name, x, y, r), far, -1) + 8
+	reach = 40 * feet + 400                # a foot is at most 16 pixels, the actor's circle a few more
+	x = (_edge(lambda v: _within(name, v, y, feet), x, x - reach) + _edge(lambda v: _within(name, v, y, feet), x, x + reach)) // 2
+	y = (_edge(lambda v: _within(name, x, v, feet), y, y - reach) + _edge(lambda v: _within(name, x, v, feet), y, y + reach)) // 2
+	return x, y
+
+
+def _by_id(oid, *geometry):
+	"""... of the object whose id was computed: the party member, every placed copy (actors.instance_name: DS<oid>,
+	DS<oid>_2, ...) or the scenery. Copies that scripts made share DS<oid>: the newest of them."""
+	if oid <= 0:
+		return []
+	if oid > PC:
+		names = ["Player%d" % (oid - PC)]
+	else:
+		cells = _cells("O%d" % oid)
+		if cells:
+			return [(c, None) for c in cells]
+		if not _where()[1]:
+			raise ExprError("object %d while the party arrives" % oid)
+		names = ["DS%d" % oid] + ["DS%d_%d" % (oid, k) for k in range(2, COPIES + 1)]
+	out = []
+	for name in names:
+		if oid > PC or _there(name):
+			p = _locate(name if oid > PC else '"%s"' % name)
+			if p is not None:
+				out.append((_in_cells(p, *geometry), p))
+	return out
+
+
+COPIES = 16            # placed copies of one creature that _by_id looks for
 
 
 def _pairs(a, b, same, *geometry):
@@ -668,15 +731,44 @@ def _execute(actions):
 		GemRB.ExecuteString(a)
 
 
+def _case(oid, actions):
+	"""`<id>|#<id>|action|...|#<id>|...`: run the actions written for the object `oid` (translate/byid.py). An object
+	without a case has nothing to do there or is not in this region. The translator lists the creatures a region places
+	and those the code names: one that a script of another chunk made is missed, and the log says so."""
+	mine, on, found = [], False, False
+	for a in actions:
+		if a[0] == "#":
+			on = int(a[1:]) == oid
+			found = found or on
+		elif on:
+			mine.append(a)
+	if not found and 0 < oid <= PC and _there("DS%d" % oid):
+		print("[DSExpr] no orders written for object %d" % oid)
+	if mine and not _where()[1]:
+		raise ExprError("orders for %d while the party arrives" % oid)
+	later = []
+	for a in mine:
+		if a.startswith('SetGlobal("'):    # at once: the next test may read it
+			name, scope, v = a[10:-1].replace('"', "").split(",")
+			GemRB.SetGlobal(name, scope, int(v))
+		else:
+			later.append(a)
+	if later:
+		_execute(later)
+
+
 def Run(text):
-	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives."""
+	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives.
+	`expression|#<id>|action|...`: the actions of the object whose id the value is."""
 	del _queue[:], _place[:]
 	try:
 		text, *actions = text.split("|")
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if actions:
+		if actions and actions[0][0] == "#":
+			_case(value, actions)
+		elif actions:
 			_orders(value, actions)
 	except Exception as e:                 # never into the engine: the caller is an action
 		print("[DSExpr] error: %s in %s" % (e, text))
