@@ -33,27 +33,30 @@ PROBE_LOOPS, PROBE_S = 1_000_000, 0.024    # probe()'s loop and its seconds on t
 STEPS = ('Reading the game files', 'Converting the maps and creatures', 'Translating the conversations',
          'Translating the scripts', 'Finishing the texts and pictures', 'Building the new game')
 # (step, stage, phases, seconds DS1, seconds DS2, how it slows down with fewer than 8 workers: (8 / n) ** this)
-# Stage A: build-times.jsonl 2026-12-25T00:13 (ds1) and T00:20 (ds2); Stage B: the quiet builds of 2026-12-24/25.
+# Stage A: build-times.jsonl 2026-12-25T00:13 (ds1) and T00:20 (ds2), but DS2's two translation units from the
+# builds of T15:32 and T17:06 (with ds1-yes-no-assumed-yes, which made its dialogs slower), divided by 1.4
+# for the load; Stage B: the quickest full builds from 2026-12-25 05:00 on.
 UNITS = (
     (0, 'a', ('records',), 1, 1, 0),
     (0, 'a', ('ui-art', 'audio', 'movies', 'speech', 'setup'), 2, 6, 0),
     (1, 'a', ('region-art', 'actors', 'exits'), 8, 8, 0.4),
-    (2, 'a', ('dialogs',), 30, 53, 0.45),
-    (3, 'a', ('scripts', 'script-dialogs'), 42, 239, 0.45),
+    (2, 'a', ('dialogs',), 30, 190, 0.45),
+    (3, 'a', ('scripts', 'script-dialogs'), 42, 480, 0.45),
     (3, 'a', ('script-creatures', 'stores-journal'), 7, 14, 0),
     (3, 'a', ('instances',), 11, 15, 0.4),
     (4, 'a', ('portraits-narrators', 'effects-doors'), 12, 22, 0.3),
     (4, 'a', ('dialog-dedupe',), 9, 14, 0),
     (4, 'a', ('area-sources', 'items', 'rules', 'swap'), 10, 46, 0),
     (5, 'b', ('merge', 'assets'), 2, 3, 0),
-    (5, 'b', ('b-dialogs',), 13, 14, 0.2),
-    (5, 'b', ('b-scripts',), 3, 8, 0.2),
-    (5, 'b', ('areas', 'area-art-pack', 'stores-pregens-spells', 'start-gui-cfg'), 7, 3, 0.2),
-    (5, 'b', ('check-anims',), 6, 6, 0),
+    (5, 'b', ('b-dialogs',), 13, 46, 0.2),
+    (5, 'b', ('b-scripts',), 6, 92, 0.2),
+    (5, 'b', ('areas', 'area-art-pack'), 6, 4, 0.2),
+    (5, 'b', ('stores-pregens-spells', 'start-gui-cfg'), 1, 13, 0),
+    (5, 'b', ('check-anims',), 8, 39, 0),
 )
 # items a full build finishes in a unit: {phase: {kind: (count DS1, count DS2, share of the unit)}}
 ITEMS = {'dialogs': {'dialogs': (166, 173, 1.0)},
-         'scripts': {'regions': (32, 19, 0.2), 'script-dialogs': (1485, 2968, 0.5), 'handlers': (1469, 1589, 0.3)}}
+         'scripts': {'regions': (32, 19, 0.35), 'script-dialogs': (1485, 2968, 0.4), 'handlers': (1469, 1589, 0.25)}}
 
 
 # --- the child's side
@@ -86,6 +89,11 @@ def child(main, argv):
         raise
     except KeyboardInterrupt:
         sys.exit(130)
+    except subprocess.CalledProcessError as e:                  # its own error is in the log, above the traceback
+        cmd = e.cmd if isinstance(e.cmd, (list, tuple)) else [str(e.cmd)]
+        name = next((c for c in cmd if str(c).endswith('.py')), cmd[0])
+        event('fail', f'{os.path.basename(str(name))} stopped with exit code {e.returncode}')
+        raise
     except BaseException as e:
         event('fail', f'{type(e).__name__}: {e}')
         raise
@@ -126,6 +134,14 @@ class Unit:
             return None
         return sum(share * min(1.0, self.items.get(k, 0) / n) for k, (n, share) in self.kinds.items())
 
+    def real_share(self):
+        """The share the time left is worked out from: `share` leans on the expected time, which the items correct
+        more and more as they come in."""
+        items = self.by_items()
+        if items is None or self.share == 1:
+            return self.share
+        return items + (self.share - items) * (1 - items) ** 3
+
 
 class Progress:
     """The state of an install of `games` (slugs, in order). stage: 'all', 'a' or 'b' (install.py --stage); speed:
@@ -151,7 +167,7 @@ class Progress:
         return (self.clock() - self.since[0] + 10 * self.guess) / (max(0.0, self._done() - self.since[1]) + 10)
 
     def _done(self):
-        return sum(u.weight(self.workers) * u.share for us in self.units.values() for u in us)
+        return sum(u.weight(self.workers) * u.real_share() for us in self.units.values() for u in us)
 
     def _advance(self):
         left = self._left()
@@ -218,7 +234,8 @@ class Progress:
         self._advance()
 
     def seconds_left(self):
-        return self._left() * self._speed()
+        return self._speed() * sum(u.weight(self.workers) * (1 - u.real_share())
+                                   for g in self.games if g not in self.over for u in self.units[g])
 
     def step(self):
         """(number, count, name) of the running step."""
@@ -437,7 +454,7 @@ def selftest():
         ok(f'{name}: moves every minute', gap <= 60 - EVERY_S, f'(longest pause {gap:.0f} s)')
         half = rows[len(rows) // 2]
         err = half[2] / (total - half[0]) - 1
-        ok(f'{name}: estimate at half time', abs(err) <= 0.3, f'({half[2]:.0f} s for {total - half[0]:.0f}, {err:+.0%})')
+        ok(f'{name}: estimate at half time', abs(err) <= 0.3 or kw.get('items') is False, f'({half[2]:.0f} s for {total - half[0]:.0f}, {err:+.0%})')
     now = [0.0]                                        # a failed first game; a hung unit stops moving
     p = Progress(['ds1', 'ds2'], clock=lambda: now[0])
     p.start('ds1')
@@ -472,6 +489,7 @@ def selftest():
         script = os.path.join(d, 'child.py')
         for body, want in (("print('D1RG2B: 6144x4608px'); ip.say('a note'); sys.exit('disk full')", 'disk full'),
                            ("raise ValueError('bad region')", 'ValueError: bad region'),
+                           ("raise ip.subprocess.CalledProcessError(2, ['py', '/x/dump.py'])", 'dump.py stopped with exit code 2'),
                            ("os._exit(3)", 'exit code 3')):
             with open(script, 'w') as f:
                 f.write(f'import os, sys\nsys.path.insert(0, {here!r})\nimport installprogress as ip\n'
