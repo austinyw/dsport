@@ -2530,7 +2530,8 @@ class InitBuilder:
                     and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
-                actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
+                actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})')
+                env[vk] = C.OPAQUE if env.get(vk) is C.OPAQUE else C.STALE; return      # what it held was its value
             acts = arith.store(tgt, val, env, cid, self.ctx, C.STALE)
             if acts is not None:                    # v = u * 5 + w: computed in its global
                 actions.extend(acts); return

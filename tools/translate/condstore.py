@@ -178,9 +178,13 @@ class _Region:
         try:
             f = C.simplify(C.formula(e, self.now, self.chunk))
         except (C.Untranslatable, C.NeedsCut) as ex:
-            raise _No(str(ex)) from None
+            return self.computed(e, path, str(ex))
         if f[0] == 'const':
             return bool(f[1])
+        try:
+            truth(f, f'{TMP}A')
+        except _No as ex:                                      # a trigger that asks more than variables
+            return self.computed(e, path, str(ex))
         try:
             g = C.simplify(C.formula(e, self.then, self.chunk))
             text = C.formula_text(g)
@@ -188,33 +192,35 @@ class _Region:
                 g = None
         except (C.Untranslatable, C.NeedsCut):
             g = None
-        return self.under(path, f, g, e=e)
+        return self.under(path, f, g)
 
-    def ask(self, f, dst, e):
-        """Actions leaving the truth of `f` in `dst`; a test of more than variables (`does the party carry it?`, SEARCH)
-        is asked of the game by one call, as instant as the arithmetic (runtime.store). Without this DS2 GPL 128's menu
-        got such a flag from a script, too late, and its test was assumed true (Acar's talk ended after one page)."""
-        try:
-            return truth(f, dst)
-        except _No:
-            if e is None:
-                raise
-        from translate import runtime
-        got = runtime.store(dst, ('bin', (e, '!=', ('num', 0))), self.now, self.chunk, self.dlg.ctx)
-        if got is None:
-            raise _No('not for the game either')
-        return got[0]
+    instant = False                 # nothing slower than an assignment waits before this code (region, call_if)
 
-    def under(self, path, f, g, once=False, e=None):
+    def computed(self, e, path, why):
+        """The condition `e` below `path` when it asks for more than variables (an item somebody carries, DS2 GPL
+        128@0x0581; a distance): Python computes it (runtime), once more in each pass of a loop -> path. Only where all
+        of it runs before the next page, and behind nothing that may still change the world."""
+        from translate import runtime as R
+        got = R.store(self.temp(), ('bin', (e, '!=', ('num', 0))), self.now, self.chunk, self.dlg.ctx) \
+            if self.instant and C.MORE_VALUES else None
+        t = f'{TMP}T{self.temps}'
+        if got is None or not R.immediate(got[0]):
+            raise _No(why)
+        self.acts += got[0]
+        if path[0]:
+            self.acts.append(_two('GlobalBAndGlobal', t, path[0]))
+        return t, None
+
+    def under(self, path, f, g, once=False):
         t = self.temp()
         if self.looping and not once and path[0]:              # the same test in the next pass: read it again
             text = C.formula_text(f)
             if text not in self.held:
-                self.acts += self.ask(f, t, e)
+                self.acts += truth(f, t)
                 self.held[text], t = t, self.temp()
             self.acts += [_set(t, 0), _add(t, self.held[text]), _two('GlobalBAndGlobal', t, path[0])]
         else:
-            self.acts += self.ask(f, t, e)
+            self.acts += truth(f, t)
             if path[0]:
                 self.acts.append(_two('GlobalBAndGlobal', t, path[0]))
         both = None if g is None or path[0] and path[1] is None else \
@@ -237,7 +243,7 @@ class _Region:
         if tgt[0] != 'var' or tgt[1] not in NUMBERS:
             raise _No('target')
         name, key = C.var_name(tgt[1], tgt[2], self.chunk), C.var_key(tgt, self.chunk)
-        if name is None or name in (self.dlg.ctx.times or ()) or any(
+        if name is None or name in (self.times() or ()) or any(
                 f'{p}{key}' in self.now for p in ('_clock', '_srch', '_lin', '_count', '_counted')):
             raise _No('target')
         old = self.now.get(key)
@@ -246,6 +252,9 @@ class _Region:
         self.writes.add(key)
         self.held = {x: t for x, t in self.held.items() if f'"{name}"' not in x}
         return name, key, old
+
+    def times(self):
+        return self.dlg.ctx.real_times if C.MORE_VALUES else self.dlg.ctx.times
 
     def known(self, key, v):
         for env in (self.now, self.then):
@@ -582,10 +591,16 @@ def _finish(r, env, acts0):
     return r.acts
 
 
+def _instant(actions):
+    from translate import runtime as R
+    return R.immediate(actions or [])
+
+
 def region(dlg, chunk, start, stop, env, actions):
     """The text-free code from `start` to `stop` -> the actions that do it (env: what is known after it), or None."""
     pending = {m for a in actions for m in _NAME.findall(a) if m != 'GLOBAL'} if actions else set()
     r = _Region(dlg, chunk, stop, env, pending, set())
+    r.instant = _instant(actions)
     try:
         r.block(chunk, start, stop, (None, None))
     except _No:
@@ -607,6 +622,7 @@ def call_if(dlg, chunk, k, tgt, env, actions, written, reads):
     nxt = ch.ins[k].addr + ch.ins[k].size
     pending = {m for a in actions for m in _NAME.findall(a) if m != 'GLOBAL'} if actions else set()
     r = _Region(dlg, chunk, tgt, env, pending, set())
+    r.instant = _instant(actions)
     try:
         yes = r.test(env.get('accum', ('num', 0)), (None, None))
         if isinstance(yes, bool):
