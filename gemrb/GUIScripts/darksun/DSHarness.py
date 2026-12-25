@@ -1144,16 +1144,22 @@ def RectObjects(lines):
 	return objs
 
 
+def RectAsk(probe):
+	"""Queue the SaveObjectLocation of each (object, variable) of `probe` on the area."""
+	GemRB.GameControlLocateActor(-1)   # slot 0 is the hovered object first, the area only when none
+	for ob, var in probe:
+		if not ob.startswith("["):
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",%s)' % (var, ob), 0)
+
+
 def RectProbe(objs):
 	"""Queue a SaveObjectLocation per object on the area; returns {object: variable}."""
-	GemRB.GameControlLocateActor(-1)   # slot 0 is the hovered object first, the area only when none
 	probe = {}
 	for i, ob in enumerate(objs):
 		var = "%s%d" % (RECT_VAR, i)
 		probe[ob] = var
 		GemRB.SetGlobal(var, "GLOBAL", 0)
-		if not ob.startswith("["):
-			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",%s)' % (var, ob), 0)
+	RectAsk(probe.items())
 	return probe
 
 
@@ -1984,11 +1990,15 @@ def _Tick():
 			rp = S.get("rect_probe")
 			if rp is None:
 				# the area runs the probes on its next script round (a dialog freezes it: no answer)
-				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 3000) / 1000.0}
+				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 8000) / 1000.0,
+				                   "again": now + 0.7}
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return
 			if not all(GemRB.GetGameVar(v) for v in rp["vars"].values()) and now < rp["deadline"]:
+				if now > rp["again"]:   # a block that ran on the area cleared its queue, the probe too: ask again
+					RectAsk((ob, v) for ob, v in rp["vars"].items() if not GemRB.GetGameVar(v))
+					rp["again"] = now + 0.7
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return

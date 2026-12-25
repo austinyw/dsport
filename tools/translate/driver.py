@@ -504,6 +504,10 @@ class Ctx:
         """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
         return f'@{self.tra.ref(text)}'
 
+    def string_text(self, ref):
+        """The text behind a string_ref, or None."""
+        return self.tra.text.get(int(ref[1:]))
+
 
 def talk_triggers(gpldata, rid):
     """[(object id, chunk, offset)] for CREATE_TALKTO_TRIGGER in the region's MAS."""
@@ -863,6 +867,11 @@ class _RecordCtx:
             self._tra_list.append(text)
             self._tra_seen[text] = idx
         return f'@{_TRA_BASE + idx}'
+
+    def string_text(self, ref):
+        """The text behind a string_ref, or None."""
+        i = int(ref[1:]) - _TRA_BASE
+        return self._tra_list[i] if 0 <= i < len(self._tra_list) else None
 
     def entity_handler(self, letter, oid, chunk, off, rng, kind):
         hs = self.handlers.setdefault((letter, oid), [])

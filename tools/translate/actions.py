@@ -2017,7 +2017,11 @@ def _map_action(ins, env, chunk, ctx):
             # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
-                return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
+                # beside a latched move trigger (the temple's door, GPL 218@0x07ba) the others arrive two cells further
+                # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
+                _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
+                return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
+                        for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
             # and moved by MoveGlobal even into the script's own area: it may be stored in another area
             # (JumpToPoint keeps an actor on its own map).

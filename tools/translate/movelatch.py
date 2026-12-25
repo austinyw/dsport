@@ -53,6 +53,17 @@ def boxes(g, game, region):
     return _boxes(g, game).get(region, [])
 
 
+def clear_of(g, game, region, x, y):
+    """The cell where the party's other members arrive when Player1 arrives at x, y: two cells further from a
+    latched box that x, y touches from outside, else x, y itself."""
+    for (bx, by, w, h), _off, _ch, _who in boxes(g, game, region):
+        dx = (x == bx + w) - (x == bx - 1)
+        dy = (y == by + h) - (y == by - 1)
+        if dx and by <= y < by + h or dy and bx <= x < bx + w:
+            return x + 2 * dx, y + 2 * dy
+    return x, y
+
+
 def var(region, chunk, off):
     return f'DSMV{region:02X}_{chunk}_{off}'
 
@@ -83,6 +94,8 @@ def selftest():
     g = GFF(game_file(paths.DS2_DATA, 'GPLDATA.GFF'))
     got = boxes(g, 'ds2', 62)
     assert got == [((111, 45, 8, 6), 3710, 200, 0), ((42, 47, 1, 3), 3616, 200, 0), ((46, 47, 1, 3), 3616, 200, 0)], got
+    assert clear_of(g, 'ds2', 62, 47, 48) == (49, 48)     # inside the temple's door
+    assert clear_of(g, 'ds2', 62, 42, 48) == (42, 48)     # in the outer box itself
     assert clears(g, 'ds2', 62) == ['SetGlobal("DSMV3E_200_3616","GLOBAL",0)', 'SetGlobal("DSMV3E_200_3710","GLOBAL",0)']
     assert not boxes(g, 'ds2', 1) and not boxes(g, 'ds1', 62)
     for (chunk, addr), (region, mas) in SAME['ds2'].items():

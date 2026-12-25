@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, byid, ds2req, gamelevel, idvars, loops, metalwand, movelatch, partymenu, patrol, presence, renameloop, \
+from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, partymenu, patrol, presence, renameloop, \
     toggles, tryhints
 from translate import runtime as R
 from translate.instances import alive_blocks
@@ -4849,6 +4849,7 @@ def translate_inits(ctx, regions, src_dir):
     area_text = {}                             # rid -> init BAF text
     region_text = {}                           # script name -> move-trigger handler BAF text
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
+    area_last = {}                             # rid -> those of handlers that never end (endless.py)
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
     n_search = {}                              # rid -> scripts of searched copies named so far (searched_copies)
@@ -5481,6 +5482,10 @@ def translate_inits(ctx, regions, src_dir):
                     # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
                     order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
+            if letter == 'N' and hkey[0] == 'area' and endless.endless(hu, h.pc, A.trig_var(letter, oid)):
+                hkey = ('area-last', rid)         # it matches on every pass
+                print(f'  handler {i + 1} of N{oid} (GPL {ch}@{off:#06x}, region {rid:02X}) never ends: last in its script')
+                hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
@@ -5505,7 +5510,8 @@ def translate_inits(ctx, regions, src_dir):
                              fights=letter == 'A' and host == 'actor',
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
-                             arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
+                             arm_sets=hkey[0] in ('click', 'area', 'area-last'),
+                             arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
             if own:                               # the other copies run this script too: its resume point is this one's
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
@@ -5668,6 +5674,8 @@ def translate_inits(ctx, regions, src_dir):
             _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n'
                    + dying_first(one_copy(k, text)))
             out[k] = name
+        elif host == 'area-last':
+            area_last[k] = text
         else:
             area_extra[k] = text
     if ctx._ahead:
@@ -5677,9 +5685,9 @@ def translate_inits(ctx, regions, src_dir):
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
-        song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra)
+        song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
-                                                  + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]))
+                                                  + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]) + area_last.get(rid, ''))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats
