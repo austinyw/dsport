@@ -300,7 +300,8 @@ def area_blocks(ctx, rid, env0):
 
     def here(oid):
         r = gplir.Instr(0, None, 'RANGE', [('var', 'gname', 5), ('name', oid)])
-        return C.formula(('bin', (('call', r), '<=', ('num', 300))), dict(env), STEP[0])
+        # GPL 196 asks for 300; from core.REGION_REACH on that is a plain presence test, without the count present() sets
+        return C.formula(('bin', (('call', r), '<=', ('num', C.REGION_REACH - 2))), dict(env), STEP[0])
 
     def present(oid):
         """Counts an NPC that comes in as here at once: its own mirror block waits behind the walk, and until then
