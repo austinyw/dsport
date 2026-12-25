@@ -773,12 +773,19 @@ STAND = 2                                                 # cells kept walkable 
 
 def room_cut(world, r, entrances=()):
     """What region r's area loses to its open DS2 rooms (ds2-main-rooms-own-crop) -> rgn2area.cut_parts' (rects, walls,
-    ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them); of those, the
-    strips the rects of the rooms walked in the region area share, whose picture stays; and, since the party lands in
-    the region area before go_on takes it to its room, the ground round every known arrival, every entrance of the
-    area in an open room, and each open room's Entry (a landing anywhere else in the room is moved to the nearest)."""
+    ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them) and those in no
+    room, but for the edge of a room walked in the region area and a cell with a door of its own; of those, the strips
+    the rects of the rooms walked in the region area share, whose picture stays; and, since the party lands in the
+    region area before go_on takes it to its room, the ground round every known arrival, every entrance of the area in
+    an open room, and each open room's Entry (a landing anywhere else in the room is moved to the nearest)."""
+    import rgn2area
     x0, y0, x1, y1 = (v // 16 for v in world.areas[r]['crop'])
-    mine = lambda x, y: (r, submaps.room_at(r, x, y, world.game)) in world.opened
+    room = {(x, y): submaps.room_at(r, x, y, world.game) for y in range(y0 - 1, y1 + 1) for x in range(x0 - 1, x1 + 1)}
+    here = {c for c, i in room.items() if i is not None and (r, i) not in world.opened}
+    here |= {(x + dx, y + dy) for x, y in here for dx in (-1, 0, 1) for dy in (-1, 0, 1) if room.get((x + dx, y + dy)) is None}
+    doors = (rgn2area.anchor('doors', d) for d in world.areas[r]['doors'])
+    here |= {c for c in ((int(x) // CELL + x0, int(y) // CELL + y0) for x, y in doors) if room.get(c) is None}
+    mine = lambda x, y: (x, y) not in here
     rects, live = [], {}                                   # live: (x, w) -> the rect that ends in the row above
     for y in range(y0, y1):
         row, x = {}, x0
@@ -1123,13 +1130,16 @@ def selftest():
                 assert held(link.to_part, p.rects) and not held(link.to_region, p.rects), link
                 assert not held(link.to_part, [k.back for k in p.links]) and not held(link.to_region, [k.out for k in p.links]), link
     # what the region area loses: the open room's cells, but not the picture of a strip another room shares, nor the
-    # ground where a party lands (an arrival, the room's Entry); what lies outside the rooms stays
+    # ground where a party lands (an arrival, the room's Entry); what lies in no room goes too, but for the edge of a
+    # room that stays
     area = {'crop': (0, 0, 2048, 1568), 'script': 'D2RG42', 'doors': [], 'containers': [], 'regions': [], 'actors': []}
     w = World({0x42: area}, {'D2RG42': init}, {}, {(0x42, 2)}, {(0x42, 2): (600, 600)})
     w.arrivals = {0x42: {(5736, 2088)}}
     rects, walls, _, stand = room_cut(w, 0x42, [('Entry', 3864, 2760, 0)])
     held = lambda c, cells: any(submaps._inside(q, c) for q in cells)
-    assert all(held((x, y), rects) == (submaps.room_at(0x42, x, y) == 2) for x in range(128) for y in range(98)), rects
+    at = lambda x, y: submaps.room_at(0x42, x, y)
+    edge = lambda x, y: any(at(x + i, y + j) not in (None, 2) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    assert all(held((x, y), rects) == (at(x, y) == 2 or at(x, y) is None and not edge(x, y)) for x in range(128) for y in range(98)), rects
     assert sorted(stand) == [(110, 50, 5, 5), (117, 41, 5, 5)] and not walls, (stand, walls)
     w = World({0x39: dict(area, script='D2RG39')}, {}, {}, {k for k in submaps.OPEN_ROOMS if k[0] == 0x39})
     w.arrivals = {}
