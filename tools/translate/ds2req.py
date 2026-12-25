@@ -53,7 +53,7 @@ BRAIN_BAM, BRAIN_BMP, BRAIN_FRAMES, BRAIN_TICKS = 'DSBRAIN', 11016, 29, 6
 
 
 def request(code, ins, env, chunk, ctx):
-    a, b = (C.static(e, env, chunk) for e in ins.args[2:4])
+    a, b = (C.static(e, env, chunk) for e in (*ins.args[2:4], ('num', 0))[:2])     # harness.cinematic_lines gives one
     why = NOTHING.get((chunk, ins.addr))
     if why:
         return [], f'REQUEST {code}; no effect: {why}'

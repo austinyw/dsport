@@ -3099,6 +3099,7 @@ def shared_resets(paths, guard_len, dlg_guard):
 
 HOLD = 'NoAction()'
 _INSTANT_SET = re.compile(r'(?:SetGlobal|SetGlobalTimer|SetGlobalRandom)\("([^"]+)","([^"]+)"')
+_ORDER = re.compile(r'(?:ActionOverride\([^,]+,Attack|ChangeEnemyAlly|ChangeSpecifics)\(')
 _VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
 
 
@@ -3253,7 +3254,7 @@ def copy_order_first(acts):
     return acts
 
 
-def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=()):
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
@@ -3261,15 +3262,16 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
     at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait).
     chain: writes of the resume point after which a block goes on to that step in the same pass, when it only sets
-    variables (units_baf: a dying creature gets no second pass)."""
+    variables and gives orders (units_baf: a dying creature gets no second pass). `orders`, a list, takes the orders of
+    such a block and the block notes their place in it (units_baf writes them). go_on: every block ends in Continue()."""
     if ATTACKED in guard:           # the paths of the dying pass have a guard of their own (death_paths)
         dying = [(f[1][1], acts) for f, acts in paths if f[0] == 'and' and f[1][0] == DIES]
         if dying:
             i = guard.index(ATTACKED)
             # first: AttackedBy may hold in the dying pass too, and a death spell leaves hit points (!HPLT)
-            return blocks_baf(dying, guard[:i] + DYING + guard[i + 1:], tail, header, dlg_guard, head, arms, chain) + \
+            return blocks_baf(dying, guard[:i] + DYING + guard[i + 1:], tail, header, dlg_guard, head, arms, chain, orders, go_on) + \
                 blocks_baf([(f, acts) for f, acts in paths if not (f[0] == 'and' and f[1][0] == DIES)], guard, tail,
-                           '', dlg_guard, head, arms, chain)
+                           '', dlg_guard, head, arms, chain, orders, go_on)
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -3320,7 +3322,15 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts = mark_attack_dialog(acts)
             acts = arms.apply(acts) if arms else acts
             if any(a.startswith(c) for a in acts for c in chain) and not any(s for _, _, s in blocks) and \
-                    all(a.startswith('//') or _INSTANT_SET.match(a) for a in acts):
+                    all(a.startswith('//') or _INSTANT_SET.match(a) or _ORDER.match(a) for a in acts):
+                given = [a for a in acts if _ORDER.match(a)]
+                acts = [a for a in acts if not _ORDER.match(a)]
+                if given:
+                    if given not in orders[1]:
+                        orders[1].append(given)
+                    acts.append(f'SetGlobal("{orders[0]}","LOCALS",{orders[1].index(given) + 1})')
+                acts.append(CONTINUE)
+            elif go_on and acts[-1:] != [CONTINUE]:
                 acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
@@ -3489,7 +3499,10 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     `fights`: an ATTACK handler. Its creature fights back, and an Attack holds its queue until the fight is over: a
     later step that waited for an empty one (ActionListEmpty) stood there for good and kept the handler shut, for
     every copy (the oasis guards of DS1 GPL 92: no speech and no xp for the last one). A step whose actions all end
-    in their tick does not wait, and runs in the same pass when the step before it only set variables."""
+    in their tick does not wait, and runs in the same pass when the step before it only set variables or gave orders.
+    Those orders come last, in blocks of their own: they go to every copy, the creature itself too, and an ActionOverride
+    clears its target's queue (GameScript.cpp HandleActionOverride), with the write that ends the handler; nor does
+    GemRB run the script of a creature that carries one out."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     guard_start = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
 
@@ -3502,6 +3515,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     def quick(paths):
         return fights and all(a.startswith('//') or a.split('(')[0] in FIGHT_TICK for _, acts in paths for a in acts)
     chain = tuple(f'SetGlobal("{pc}","GLOBAL",{uid})' for uid, paths in units if uid and quick(paths))
+    orders = (f'{pc}_ORD', [])
 
     def start(paths):
         """Unit 0, its shared local resets (shared_resets) first in one entry block. Only the blocks that end the
@@ -3512,7 +3526,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         attack = ATTACKED in guard0
         split = death_paths if attack else list
         if not resets or attack and C.ATTACKED_BY_PC in [x.strip() for x in cond]:
-            return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms, chain)
+            return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms, chain, orders)
         drop = set(resets)
         paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
                  for f, acts in paths
@@ -3525,15 +3539,22 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         entry += ['', '// GPL local resets shared by the blocks below (bafbuild shared_resets)', 'IF']
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
         entry += ['    Continue()', 'END', '']
-        return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms, chain)
+        return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms, chain, orders)
 
     def resume(paths):
         return [g for g in resume_guard if not (quick(paths) and g == IDLE)]
     out = [start(paths)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + resume(paths) + held(paths), (),
-                      f'resume point {uid} of {pc}', dlg_guard, arms=arms, chain=chain)
+                      f'resume point {uid} of {pc}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)))
            for uid, paths in units]
+    for k, given in enumerate(orders[1], 1):
+        out.append('\n'.join(['IF', f'  Global("{orders[0]}","LOCALS",{k})', 'THEN', '  RESPONSE #100',
+                              f'    SetGlobal("{orders[0]}","LOCALS",0)', *('    ' + a for a in given), 'END', '']))
+    if fights and chain and not arms and all(quick(paths) for uid, paths in units if uid):
+        # no step of it waits, so its resume point is each copy's own: a copy that dies between two steps would keep
+        # the others out of the handler for good (the oasis guards of DS1: the last one's death then goes unnoticed)
+        out = [t.replace(f'"{pc}","GLOBAL"', f'"{pc}","LOCALS"') for t in out]
     if not arms:
         return '\n'.join(out)
     blocks, text = arms.split('\n'.join(out))

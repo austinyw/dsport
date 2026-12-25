@@ -564,6 +564,23 @@ def trigger_oids(text):
     return out
 
 
+HERE_TEST = re.compile(r'^(?:InMyArea|IsActive|Exists)\("DS(\d+)"\)$|^!StateCheck\("DS(\d+)",2048\)$')
+
+
+def here_only(text):
+    """Objects the triggers of BAF `text` ask one thing only: is it here and alive."""
+    here, other, cond = set(), set(), False
+    for line in text.split('\n'):
+        s = line.strip()
+        if s in ('IF', 'THEN'):
+            cond = s == 'IF'
+        elif cond and (m := HERE_TEST.match(s)):
+            here.add(int(m[1] or m[2]))
+        elif cond:
+            other.update(int(o) for o in TRIGGER_OBJ.findall(s))
+    return here - other
+
+
 def _ordered_after(acts, oid):
     """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
     first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
@@ -596,7 +613,9 @@ def area_facts(src, areas):
     one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
     first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
     orders in every script of the area reach the copies another of its scripts creates. A creature's loop that
-    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies)."""
+    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies). Nor
+    is a creature's test that only asks whether the object is here and alive, before orders to it (here_only: DS200
+    hides the slavers 205 if they are there, and the camp's three lost their names and two of them their attack)."""
     per_area, other = collections.defaultdict(list), set()
     for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
         stem = os.path.splitext(os.path.basename(p))[0].upper()
@@ -606,7 +625,7 @@ def area_facts(src, areas):
         if area:
             per_area[area].append(text)
         else:
-            other |= trigger_oids(text) - set(replace_loops(text))
+            other |= trigger_oids(text) - set(replace_loops(text)) - here_only(text)
     out = {}
     for area in areas:
         tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))

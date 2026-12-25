@@ -261,6 +261,11 @@ def ds2_request(code, ins, env, chunk, ctx):
         if form and (row := C.amount_name((form[0], form[1], form[2] - 1))):
             # the quantity of the item just made (GPL 76, vouchers for the ore): one is there, here are the others
             return _who_actions(to, f'CreateItemNumGlobal("GLOBAL{row}","{C.VOUCHER[0]}")'), None
+        amount = C.unwrap(ins.args[3])
+        name = C.var_name(amount[1], amount[2], chunk) if to and amount[0] == 'var' and C.static(ins.args[2], env, chunk) == 1 else None
+        if name:                                # the game worked the number out into this variable
+            return ['SetGlobal("DSVOUCH","GLOBAL",-1)', f'AddGlobals("DSVOUCH","{name}")',
+                    *_who_actions(to, f'CreateItemNumGlobal("GLOBALDSVOUCH","{C.VOUCHER[0]}")')], None
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         from translate import fields
@@ -1401,33 +1406,16 @@ def _take(ins, env, chunk, ctx):
     return _move(src, dst, res, 1 if c == ALL else c), None
 
 
-def _just_given(ins, chunk, ctx):
-    """The DROP is the ELSE of `if GIVE(1, item, who, new) == 0 { CLONE item at his cell }`: it lays down again what he
-    has just been given."""
-    item, who = map(C.unwrap, ins.args[1:3])
-    code = ctx.chunk(chunk)
-    i = code.index(ins.addr)
-
-    def gives(e):
-        if hasattr(e, 'name'):
-            return e.name == 'GIVE' and [C.unwrap(a) for a in e.args[1:4]] == [item, who, ('num', NEW)]
-        return isinstance(e, (list, tuple)) and any(map(gives, e))
-    return i is not None and code.ins[i - 1].name == 'ELSE' and any(gives(x.args) for x in code.ins[max(0, i - 6):i])
-
-
 def _drop(ins, env, chunk, ctx):
     """DROP(count, item, who): 'everything' (32767, 32767) is DropInventory. Else that many lie at the feet of who has
-    them (7372:0370, 04E4 puts them at his place). Two sites take back what GIVE has just put into the player's pack:
-    the cooked vulture (DS1 GPL 8@0x11b3) and the filled water jug (GPL 137). The scripts mean "in the pack, or on the
-    ground when it is full", so there he keeps it."""
+    them (7372:0370, 04E4 puts them at his place): DS1 GPL 8@0x11b3 lays the cooked vulture down that GIVE has just put
+    into his pack."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
         oid = _item(item, env, chunk)[0]
         if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
             return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
         c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
-        if C.GAME == 'ds1' and c == 1 and _just_given(ins, chunk, ctx):
-            return [], None
         if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
             return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
         return [], 'DROP of a single item'
