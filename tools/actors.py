@@ -835,14 +835,17 @@ END
 '''
 
 
-def write_item_rolls(ab, out_dir, baf_dir):
-    """The helpers `core.roll_name(lo, n)` that the scripts in `baf_dir` create: DR....CRE and its script, whose
+def write_item_rolls(ab, out_dir, baf_dir, texts=()):
+    """The helpers `core.roll_name(lo, n)` that the scripts in `baf_dir`, or the action strings among `texts`
+    (translate/runtime.py's calls), create: DR....CRE and its script, whose
     responses, all of one weight, each make another item of the range. A number without an item gives nothing, as
     DSUN.EXE's GIVE. Returns their names."""
     rolls = set()
     for f in os.listdir(baf_dir):
         t = open(os.path.join(baf_dir, f), encoding='utf-8').read()
         rolls.update((f'DR{lo}{n}', int(lo), int(n)) for lo, n in re.findall(r'"DR(\d{4})(\d\d)"', t))
+        rolls.update((f'DR{oid}', int(oid), 1) for oid in re.findall(r'"DR(\d{5})"', t))
+    for t in texts:
         rolls.update((f'DR{oid}', int(oid), 1) for oid in re.findall(r'"DR(\d{5})"', t))
     for name, lo, n in sorted(rolls):
         responses = ''

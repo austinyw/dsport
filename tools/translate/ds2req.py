@@ -41,6 +41,9 @@ NOTHING = {
     (244, 0x0816): 'field 13 is a creature\'s hit points; the sleeping figure just made (id + 6000) has none',
     # the roll (ovr35+0x80B: skill chance against RAND, no message, no state) is not assigned; the next ACCUM
     # (gnum[3] > 400) overwrites the accumulator
+    # ovr35+0x62C stores the 4 in DGROUP:4458, a byte that is only saved with the game; REQUEST 19 (game over) follows at
+    # once (0x017f), as the whole party is dead from the gas
+    (88, 0x0176): 'it sets a byte of the running game, which the next statement ends (the party is dead)',
     (238, 0x0844): 'the skill roll changes nothing by itself and no statement reads its result',
 }
 
@@ -55,7 +58,7 @@ def request(code, ins, env, chunk, ctx):
     if why:
         return [], f'REQUEST {code}; no effect: {why}'
     if code == 52:
-        return music_level(ins.args[2], a, env, chunk)
+        return music_level(ins.args[2], a, env, chunk, ctx)
     if code == 26:
         return tint(a, b, ins, chunk, ctx)
     if code == 25:
@@ -129,13 +132,15 @@ def tint(colour, b, ins, chunk, ctx):
     return acts, None
 
 
-def music_level(arg, level, env, chunk):
+def music_level(arg, level, env, chunk, ctx):
     if isinstance(level, int):
         return [f'SetGlobal("{MUSIC}","GLOBAL",{level})'], None
     rl = C.rand_linear(C._subst_rand(arg, env, chunk), env, chunk)
     if rl and rl[1] >= 0:
         return [f'SetGlobalRandom("{MUSIC}","GLOBAL",{rl[1]},{rl[1] + rl[0] - 1})'], None
-    return [], 'COMBAT_MUSIC_LEVEL with a computed level'
+    from translate import runtime
+    got = runtime.store(MUSIC, arg, env, chunk, ctx)
+    return (got[0], None) if got else ([], 'COMBAT_MUSIC_LEVEL with a computed level')
 
 
 def shake_steps(amp_axis):

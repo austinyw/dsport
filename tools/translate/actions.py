@@ -848,6 +848,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 env[key] += sign * a
             elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
                 env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
+            if env.get(key) is C.OPAQUE and arith.held(v, before, chunk) and f'_randx{key}' not in env:
+                env[f'_sum{key}'] = True      # still the number in its global (GPL 68@0x0a58: flags known on this path)
             return [f'IncrementGlobal("{name}","GLOBAL",{sign * a})'], None
     if v[0] == 'var' and sign == 1:
         rl = C.rand_linear(amt, env, chunk)
@@ -855,6 +857,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if rl and name and rl[1] >= 0:
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
+            if arith.held(v, before, chunk):
+                env[f'_sum{C.var_key(v, chunk)}'] = True
             if rolled:
                 env[f'_callv{vk}'], env[f'_copyu{vk}'] = rolled, was
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
@@ -1296,6 +1300,12 @@ def _give(ins, env, chunk, ctx):
         # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
         # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
         return [], None
+    if c == ALL and C.static(item, env, chunk) == ALL and (left := _obj_ref(frm, env, chunk, ctx)):
+        # DS2 GPL 126@0x008a: all that creature 2 has goes to the Body 5158 just made at his cell (he is stored next). A
+        # body is scenery, without a pack in the port: his things lie where it does
+        body = C.obj_id(to, env, chunk)
+        if body is not None and C.MINDS and abs(body) not in C.MINDS:
+            return _who_actions(left, 'DropInventory()'), None
     oid, res = _item(item, env, chunk)
     if res is None:
         # GPL 185 stocks merchants with item and receiver swapped: GIVE(n, gname[7], name(-item), 9999)
@@ -1310,7 +1320,8 @@ def _give(ins, env, chunk, ctx):
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
-        return [], f'GIVE of object {oid}, which is no converted item'
+        return [], f'GIVE of object {oid}, which is no converted item' + (
+            f'; no effect: no item record has the id {oid}, so there is nothing to give' if oid != ALL and C._no_such_item(oid) else '')
     if C.static(to, env, chunk) == NEW:
         if _is_party(frm, env, chunk):
             return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * max(1, c)), None
@@ -1319,6 +1330,11 @@ def _give(ins, env, chunk, ctx):
             return [], 'GIVE from a computed object'
         return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else max(1, c)), None
     tgt = _obj_ref(to, env, chunk, ctx)
+    if C.GAME == 'ds2' and C.static(frm, env, chunk) == NEW and not new_here:
+        from translate import fields
+        acts = fields.lay_on_scenery(oid, max(1, c), to, env, chunk, ctx)
+        if acts:
+            return acts, None
     if tgt is None:
         return [], 'GIVE to a computed object'
     if env.get('_dead') is not None and C.obj_id(to, env, chunk) == env['_dead']:
@@ -1381,6 +1397,9 @@ def _drop(ins, env, chunk, ctx):
     """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
+        oid = _item(item, env, chunk)[0]
+        if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
+            return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
@@ -1667,6 +1686,13 @@ def cull_overrides(actions, who, acts):
     return out
 
 
+def stores_field(val, env, chunk):
+    """Is `val` a call of DS2 SET_FIELD on a scratch field?"""
+    e = C.unwrap(val)
+    return C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
+        and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH
+
+
 def set_call(val, env, chunk, ctx):
     """SET v = CLONE(..): the copies are made (their actions, gname[8] = the copy) and v = how many (GPL 47 tests
     `lnum[1] > 0` after it).
@@ -1676,8 +1702,7 @@ def set_call(val, env, chunk, ctx):
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
-    if C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
-            and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH:
+    if stores_field(e, env, chunk):
         # GPL 68@0x0a81 `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store, v = the objects it found
         acts, why = map_action(e[1], env, chunk, ctx)
         return (None if why else 1), acts, why
@@ -2062,6 +2087,8 @@ def map_action(ins, env, chunk, ctx):
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
+        if who is None and oid is None and isinstance(oid := C.obj_id(ins.args[0], env, chunk), int) and oid > 0:
+            who = f'"{C.obj_script_name(oid)}"'    # the chest whose handler this is (GPL 325@0x0716), as name(-oid)
         C.set_register(env, C.REG_OTHER1, who, oid)
         src = C.unwrap(ins.args[0])
         if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
@@ -2304,7 +2331,9 @@ def map_action(ins, env, chunk, ctx):
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
             if isinstance(line, int) and 0 < line < 50:
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
-            return [], 'TRANSITION_LINE with a computed line'
+            from translate import fields
+            acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
+            return (acts, None) if acts else ([], 'TRANSITION_LINE with a computed line')
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member

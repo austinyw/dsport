@@ -33,6 +33,7 @@ OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
 TRUTH = {'==', '!=', '>', '<', '>=', '<=', '&&', '||'}      # the operators that give 0 or 1
+ORDER = {'>': '<', '<': '>', '>=': '<=', '<=': '>='}
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
@@ -263,7 +264,7 @@ class _Encoder:
         if not C.MORE_VALUES or f'_lin{key}' in env or f'_save{key}' in env or f'_srch{key}' in env:
             return False
         cases = env.get(f'_cases{key}')
-        if cases is not None and cases[:1] != ('cond',):
+        if cases is not None and cases[:1] not in (('cond',), ('flagsum',)):
             return False
         return v is not C.OPAQUE or f'_sum{key}' in env or cases is not None or f'_randx{key}' in env \
             or f'_copyu{key}' in env
@@ -377,6 +378,17 @@ class _Encoder:
             return self.call(e[1])
         if t == 'toggle':
             return f'not({self(e[1])})'
+        if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'name' \
+                and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
+            # `other.0 >= name(-231) && other.0 <= name(-233)` (DS2 GPL 253@0x0036): ids are negative in the records, so
+            # which of two is the greater turns round (and no id is in this range: DS2 never takes that branch)
+            from translate import fields
+            mine, its = (fields.object_number(self, x) for x in (e[1][0], e[1][2]))
+            return f'{BIN[ORDER[e[1][1]]]}({mine},{its})'
+        if t == 'bin' and len(e[1]) == 3:
+            from translate import fields
+            if (text := fields.class_test(self, *e[1])) is not None:
+                return text
         if t == 'bin':                      # left to right: GPL has no precedence
             items, start = e[1], 0
             for i in range(3, len(items), 2):   # `a && b < 2`: a truth value, 0 or 1, is below 2 whatever a and b are
@@ -413,7 +425,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave)\(')
+_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
