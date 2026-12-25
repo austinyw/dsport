@@ -277,7 +277,8 @@ AIM_CORRECT_TIME = 3   # seconds to get the mouse back on the point after the vi
 def _OnTarget(tgt, due, now):
 	"""Before the press of an aimed click: is the mouse still on its area point? The game can scroll the view after
 	Aim read it (D2RG32's area init runs MoveViewObject(Player1) seconds after the arrival), and the press then hit
-	whatever had scrolled under the mouse, the exit beside the point (harness-ground-click-in-game-input). If so,
+	whatever had scrolled under the mouse, the exit beside the point (harness-ground-click-in-game-input). Or it
+	scrolled before, and Aim took the true mouse point for garbage and aimed from a wrong estimate. In both cases
 	move the mouse to where the point is now, shift the rest of the click with it and look again next frame."""
 	info = GemRB.GetAreaInfo()
 	dx, dy = tgt["pos"][0] - info["PositionX"], tgt["pos"][1] - info["PositionY"]
@@ -292,7 +293,10 @@ def _OnTarget(tgt, due, now):
 	on_screen = 0 <= x < w and 0 <= y < h
 	end = next(i for i, act in enumerate(_inq) if act[1] == "ack")
 	if now - tgt["since"] > AIM_CORRECT_TIME:
-		Emit("fail", step=S.get("step"), msg="click: the view moved after the aim and the target cannot be reached",
+		msg = "click: the mouse does not reach the target (the view moved after the aim)"
+		if InDialog():   # GameControl ignores mouse moves then
+			msg = "click: a dialog is open already, so the click cannot reach the map (an earlier step or a greeting opened it)"
+		Emit("fail", step=S.get("step"), msg=msg,
 		     pos=list(tgt["pos"]), mouse=[info["PositionX"], info["PositionY"]])
 		del _inq[:end]   # no press at all; the ack still goes out
 		return True
@@ -906,8 +910,6 @@ def Aim(cur, now):
 			return
 		elif near(m):
 			learn(m)
-		elif InGameInput() and now >= a["settle"] and S["sc"].get("aim_hover") != "topleft":
-			pass   # no garbage here: the view really is elsewhere (the game scrolled it), and m is exact
 		elif now >= a["settle"] and near(tl):
 			m, used = tl, "topleft"
 			learn(m)
