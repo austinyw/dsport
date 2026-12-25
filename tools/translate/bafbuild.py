@@ -350,16 +350,15 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
-def _transforms_by_id(ctx, chunk, addr):
-    """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into one counted from its own id
-    (`REQUEST(9, gname[7], lnum[0] + 3)`, lnum[0] = the id used: the berry bushes 3535-3540 of GPL 38@0x013a)?"""
-    def hit(i):
-        if i.name != 'REQUEST' or len(i.args) < 3 or i.args[0] != ('num', 9) or C.unwrap(i.args[1]) != ('var', 'gname', 7):
-            return False
-        e = C.unwrap(i.args[2])
-        v = C.unwrap(e[1][0]) if e[0] == 'bin' else e
-        return v[0] == 'var' and (chunk, C.var_key(v, chunk)) in C.USED_LOCALS
-    return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'transforms_by_id', hit=hit)
+def click_next_blocks(point, oid, guard):
+    """The info point of placed object `point` once its USE made creature `oid` of it (actions, TRANSFORM): a click
+    starts the creature's click dialog while the creature is there, and switches the point off after that (the berry
+    bush 3535, picked once: 3538; picked twice: the bare 3541)."""
+    who, made = C.obj_script_name(oid), f'Global("{A.click_next_var(point)}","GLOBAL",1)'
+    return f'// clicks on object {point} after its USE made creature {oid} of it\n\n' + '\n'.join(
+        'IF\n' + ''.join(f'  {t}\n' for t in [*guard, made, there]) + f'THEN\n  RESPONSE #100\n    {act}\nEND\n'
+        for there, act in ((f'Exists("{who}")', f'ActionOverride("{who}",StartDialogNoSet(Player1))'),
+                           (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
 def _transform_clicked_ins(i):
@@ -5282,6 +5281,8 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
+                if byid.transforms_by_id(ctx, ch, off):    # it must know which of its creatures speaks
+                    ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']
@@ -5453,7 +5454,7 @@ def translate_inits(ctx, regions, src_dir):
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
             # a TRANSFORM of the clicked object (actions.map_action)
-            h.click_point = both or bool(click) and letter in CLICK_ORDER and _transforms_by_id(ctx, ch, off)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and byid.transforms_by_id(ctx, ch, off)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
@@ -5519,6 +5520,10 @@ def translate_inits(ctx, regions, src_dir):
                 # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
+            made_of = ctx.click_next.get(oid) if h.click_point else None
+            if made_of is not None:
+                add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
+                guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
                              # two carried items: like an inventory USE, it does not wait for the user's action to end

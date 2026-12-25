@@ -562,6 +562,11 @@ def owner_id(e, ctx, env=None):
     return None
 
 
+def click_next_var(point):
+    """Set once the USE of placed object `point` made a creature that can be used too (ctx.click_next)."""
+    return f'TF{point}'
+
+
 def _transform_clicked(src, oid, ctx):
     """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
     146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
@@ -2194,9 +2199,14 @@ def _map_action(ins, env, chunk, ctx):
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
-                    # placement, takes no more clicks; the new creature has its own handlers
-                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
-                            'TriggerActivation(Myself,0)'], None
+                    # placement, takes no more clicks; the new creature has its own handlers. One that can be used
+                    # again (a berry bush picked once) gets the point's clicks: GemRB takes a click on a creature
+                    # only at its feet, not on its picture (bafbuild.click_next_blocks)
+                    done = 'TriggerActivation(Myself,0)'
+                    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
+                        ctx.click_next[point] = oid
+                        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
+                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done], None
                 acts = _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
