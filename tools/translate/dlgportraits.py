@@ -13,12 +13,15 @@ owner's own name comes back with its own face (task dialog-second-speaker-name).
 import os
 import re
 
-import readahead
+import sidejob
 from ie import formats as F
 from plain import dsrc
+from translate.instances import ID_VAR
 
 FX_PORTRAIT = 107               # fx_portrait_change; param2 0 = the small portrait, the one DialogHandler draws
-_NAME = re.compile(r'(!?)Name\("DS(\d+)",Myself\)')
+# a speaker's identity test: by name, or by the mark of an object placed more than once (instances.mark_speakers,
+# which runs before this pass)
+_NAME = re.compile(rf'(!?)(?:Name\("DS(\d+)",Myself\)|Global\("{ID_VAR}","LOCALS",(\d+)\))')
 
 
 def default_pic(pics, roots):
@@ -29,7 +32,7 @@ def default_pic(pics, roots):
 
 
 def root_owners(trigger):
-    """Which speakers a first page with these trigger lines is for, from its Name("DS<oid>",Myself) lines (several
+    """Which speakers a first page with these trigger lines is for, from its identity tests (_NAME; several
     speakers share a dialog, each with a face of its own): (the only one or None, those it is not for)."""
     only, others, in_or = None, set(), 0
     for line in trigger:
@@ -38,10 +41,13 @@ def root_owners(trigger):
         if line.startswith('OR('):
             in_or = int(line[3:line.index(')')]); continue
         m = _NAME.fullmatch(line)
-        if m and m.group(1):
-            others.add(int(m.group(2)))
-        elif m:
-            only = int(m.group(2))
+        if not m:
+            continue
+        oid = int(m.group(2) or m.group(3))
+        if m.group(1):
+            others.add(oid)
+        else:
+            only = oid
     return only, frozenset(others)
 
 
@@ -145,29 +151,122 @@ def apply(src_dir, tra, pics, owners, talk, have, names=None, faces=None):
     has no name); names: {speaker: CRE name}; faces: face_names (switch).
     -> ({dialog: changes}, {dialog: ends not set back (switch)}, PORT ids the changes use)."""
     out, lost, used = {}, {}, set()
-    paths = {os.path.join(src_dir, 'dlg', name + '.d'): name for name in sorted(pics)}
-    for p, text in readahead.texts([p for p in paths if os.path.exists(p)], newline=None):
-        name = paths[p]
-        if 'DSPIC' not in text:
+    jobs = []
+    for name in sorted(pics):
+        p = os.path.join(src_dir, 'dlg', name + '.d')
+        if os.path.exists(p):
+            jobs.append((p, name, owners.get(name) or {None: 0}, name in talk))
+    for (p, name, *_), got in zip(jobs, sidejob.spread(_one, jobs, _share, (tra, have, names, faces),
+                                                         weight=lambda j: os.path.getsize(j[0]))):
+        if got is None:
             continue
-        head = text[:text.index('BEGIN ~')]
-        _, states = dsrc.parse_d(text, p)
-        who = names if name in talk or names is None else {**names, None: ' '}
-        n, bad = switch(states, owners.get(name) or {None: 0}, name in talk, have, who, faces, tra.ref)
-        plain = lambda ref: tra.text[ref[1]] if ref[0] == 'ref' else ref[1]
-        for s in states:
-            s['text'] = plain(s['text'])
-            for t in s['trans']:
-                if t['reply'] is not None:
-                    t['reply'] = plain(t['reply'])
-                used |= {x for x in map(dsrc.portrait_of, t['actions']) if x is not None}
-        with open(p, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(head + dsrc.write_d(name, states, tra))
+        n, bad, shows, new, text = got
+        if new:
+            ids = {NEW_REF + k: tra.ref(t) for k, t in enumerate(new)}      # numbered in this order, as if written here
+            with open(p, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(NEW_REFS.sub(lambda m: str(ids[int(m[0])]), text))
+        used |= shows
         if n:
             out[name] = n
         if bad:
             lost[name] = bad
     return out, lost, used
+
+
+NEW_REF = 1_900_000_000                       # the @id a worker gives a text the table does not have yet
+NEW_REFS = re.compile(r'\b19\d{8}\b')
+_shared = None
+
+
+class _Refs:
+    """TraTable.ref on a copy of the table, with the texts it lacks in `new`, in first-use order."""
+    def __init__(self, tra):
+        self.tra, self.new = tra, {}
+
+    def ref(self, text):
+        i = self.tra.ids.get(text)
+        return i if i is not None else self.new.setdefault(text, NEW_REF + len(self.new))
+
+
+def _share(*shared):
+    global _shared
+    _shared = shared
+
+
+def _one(job):
+    """One dialog of apply() -> None (no portraits), or (changes, ends not set back, PORT ids, its new texts, and the
+    text to write if there are any: without them it is written here)."""
+    p, name, owners, in_talk = job
+    tra, have, names, faces = _shared
+    who = names if in_talk or names is None else {**names, None: ' '}
+    with open(p, encoding='utf-8') as f:
+        text = f.read()
+    if 'DSPIC' not in text:
+        return None
+    refs, used = _Refs(tra), set()
+    head = text[:text.index('BEGIN ~')]
+    _, states = dsrc.parse_d(text, p)
+    n, bad = switch(states, owners, in_talk, have, who, faces, refs.ref)
+    plain = lambda ref: tra.text[ref[1]] if ref[0] == 'ref' else ref[1]
+    for s in states:
+        s['text'] = plain(s['text'])
+        for t in s['trans']:
+            if t['reply'] is not None:
+                t['reply'] = plain(t['reply'])
+            used |= {x for x in map(dsrc.portrait_of, t['actions']) if x is not None}
+    text = head + dsrc.write_d(name, states, refs)
+    if refs.new:
+        return n, bad, used, list(refs.new), text
+    with open(p, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return n, bad, used, [], None
+
+
+OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dialog = run by Player1 (its old owner)
+
+# the earliest of these; at one position the smallest string, as min() over (position, pattern) picked before
+_OWNER_SCAN = re.compile('|'.join(re.escape(a) for a in sorted(OWNER_ACTIONS + ('ActionOverride(', '//'))))
+
+
+_PAREN = re.compile('[()]')
+
+
+def _wrap_owner_actions(text):
+    """Bare Enemy()/Attack(..)/RunAwayFrom(..) in a .d -> ActionOverride(Player1,..): the dialog's owner was
+    Player1 and is now a helper, so they keep acting on Player1 (comments and ActionOverride bodies kept)."""
+    # one linear scan: DS2 dialogs run to 17 MB, and a find per pattern per hit plus text[j:] copies was quadratic
+    out, i, n = [], 0, 0
+    while True:
+        m = _OWNER_SCAN.search(text, i)
+        if not m:
+            return ''.join(out) + text[i:], n
+        j, a = m.start(), m.group()
+        if a == '//':                                    # a comment: to the end of its line
+            k = text.find('\n', j); k = len(text) if k < 0 else k
+            out.append(text[i:k]); i = k; continue
+        if a != 'ActionOverride(' and j > 0 and (text[j - 1].isalnum() or text[j - 1] == '_'):
+            out.append(text[i:j + 1]); i = j + 1; continue  # part of a longer name
+        k, depth = text.index('(', j) + 1, 1
+        while depth:
+            p = _PAREN.search(text, k)
+            k, depth = p.end(), depth + (1 if p.group() == '(' else -1)
+        call = text[j:k]
+        if a == 'ActionOverride(':
+            out.append(text[i:k])
+        else:
+            out.append(text[i:j] + f'ActionOverride(Player1,{call})'); n += 1
+        i = k
+
+
+def wrap_file(p):
+    """_wrap_owner_actions on the .d file p in place -> how many it wrapped."""
+    with open(p, encoding='utf-8', newline='') as f:
+        text = f.read()
+    text, n = _wrap_owner_actions(text) if any(a in text for a in OWNER_ACTIONS) else (text, 0)
+    if n:
+        with open(p, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+    return n
 
 
 def write_spells(out_dir, ids, prefix):

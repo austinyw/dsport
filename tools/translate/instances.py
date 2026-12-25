@@ -7,7 +7,7 @@ are compiled, repeats every action whose first argument is "DS<oid>" once per in
 name an instance an area does not have do nothing there.
 
 Only action lines are touched (BAF: between RESPONSE and END; dialogs: inside DO ~...~). Triggers on
-an object keep the first instance.
+an object keep the first instance, except a dialog's identity test of its speaker (mark_speakers).
 
 Two size reductions keep DS2 scripts from blowing up (ds2-instance-expansion-size,
 ds2-temple-creature-script-size):
@@ -49,13 +49,15 @@ MAX_ATOM_VARS = 4
 CULLED = '@cull'                # = core.CULLED: the destroy of a cull, expanded by reach_culled_copies
 
 
+# a speaker's own cell mark (bafbuild.cell_blocks): each copy has a block of its own
+OWN_CELL = re.compile(r'^\s*ActionOverride\("DS\d+",SetGlobal\("DSCM')
 # the two lines of a rename that every copy takes (actions.rename_actions, core.RENAMED_COPIES)
 RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{new}",)"DS{old})("(?:,"DS{new})?)(.*)$'))
                  for new, old in core.RENAMED_COPIES.items()]
 
 
 def expand_line(line, counts):
-    if line.endswith(CULLED):
+    if line.endswith(CULLED) or OWN_CELL.match(line):
         return [line]
     for new, pat in RENAME_COPIES:
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
@@ -849,11 +851,30 @@ def _scan_culls(path):
     return culled, most
 
 
+def by_size(paths, chunks=64):
+    """`paths` in lists of about equal bytes, the largest first: by count alone DS1's four dialogs of 90 MB came into
+    neighbouring lists and one worker held up the others (stage-a-serial-steps)."""
+    size = {p: os.path.getsize(p) for p in paths}
+    full, out, n = sum(size.values()) / chunks, [[]], 0
+    for p in sorted(paths, key=lambda p: (-size[p], p)):
+        if out[-1] and n + size[p] > full:
+            out.append([]); n = 0
+        out[-1].append(p); n += size[p]
+    return out
+
+
+def _scan_chunk(paths):
+    return [_scan_culls(p) for p in paths]
+
+
 def cull_facts(paths, areas, facts, pool=None):
     """{culled oid: (names, shared)}: names, the most instance names (DS<oid>, DS<oid>_2, ..) an area has, placed
     or renamed (name_created_copies); shared, how many copies may share the name DS<oid> beside the one a lookup
     finds: the creates of every file (the most in one action list each), up to MAX_SHARED."""
-    scans = list(pool.map(_scan_culls, paths, chunksize=4) if pool else map(_scan_culls, paths))
+    if pool:
+        scans = [x for got in pool.map(_scan_chunk, by_size(paths)) for x in got]
+    else:
+        scans = [_scan_culls(p) for p in paths]
     out = {}
     for oid in sorted(set().union(*(c for c, _ in scans))):
         names = max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -1001,11 +1022,59 @@ def add_sweeps(src, areas, facts, counts, culls, sweeps):
     return added
 
 
+SPEAKER_NAME = re.compile(r'\bName\("DS(\d+)",Myself\)')
+ID_VAR = 'DSOID'                # LOCALS of a creature: the DS object id it is a placement of (id_block)
+SPEAKER_ID = re.compile(rf'\bGlobal\("{ID_VAR}","LOCALS",(\d+)\)')
+
+
+def mark_speakers(text, oids):
+    """Dialog `text` with the speaker's identity test Name("DS<oid>",Myself), true for the first placement only,
+    turned into a test of the mark that every placement's script sets (id_block), for the objects `oids`; and the
+    objects whose mark it reads (also from an earlier pass: a partial Stage A keeps other regions' dialogs). One
+    trigger for one trigger: an OR over the names (49 copies of DS1 object 2006) would multiply the big dialogs."""
+    text = SPEAKER_NAME.sub(lambda m: f'Global("{ID_VAR}","LOCALS",{m.group(1)})' if int(m.group(1)) in oids
+                            else m.group(0), text)
+    return text, {int(o) for o in SPEAKER_ID.findall(text)}
+
+
+def markable(src, counts):
+    """The objects of `counts` whose placements all run <src>/baf/DS<oid>.baf, which can set the mark. Not the ones
+    a script renames to another object (core.RENAMED_IDS, RENAMED_COPIES): their name is their identity."""
+    fixed = core.renamed_ids() | set(core.RENAMED_FROM if core.GAME == 'ds1' else core.renamed_copies().values())
+    return frozenset(o for o in counts if o not in fixed and os.path.exists(os.path.join(src, 'baf', f'DS{o}.baf')))
+
+
+def id_block(oid):
+    """BAF block of creature oid's script: every copy notes once which object it is. It is the script's first block,
+    so the mark is there from the copy's first script pass, also in a game saved before the mark existed."""
+    return (f'// every placement of object {oid} knows its id: dialogs test it (instances.mark_speakers)\n'
+            f'IF\n  !Global("{ID_VAR}","LOCALS",{oid})\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{ID_VAR}","LOCALS",{oid})\n    Continue()\nEND\n\n')
+
+
+def add_id_blocks(src, oids):
+    """Prepend id_block to the script of each object whose mark a dialog reads -> lines added."""
+    added = 0
+    for oid in sorted(oids):
+        p = os.path.join(src, 'baf', f'DS{oid}.baf')
+        if not os.path.exists(p):
+            continue                        # a dialog kept from another build, its creature not in this one
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        if f'SetGlobal("{ID_VAR}",' in t:
+            continue                        # marked already (a rerun on the same sources)
+        block = id_block(oid)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(block + t)
+        added += block.count('\n')
+    return added
+
+
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
-    copy counts and near culls read (COUNT_READ), sweeps)."""
-    paths, counts, kind, areas, facts, culls = args
-    added, reads, sweeps = 0, set(), set()
+    copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read)."""
+    paths, counts, kind, areas, facts, culls, marks = args
+    added, reads, sweeps, marked = 0, set(), set(), set()
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -1022,6 +1091,9 @@ def _expand_chunk(args):
                 here = local_counts(counts, script_area(stem, areas), script_area(stem, facts)[1])
             n, more = reach_culled_copies(n, here, culls, kind)
             sweeps |= more
+        if kind == 'd':
+            n, ids = mark_speakers(n, marks)
+            marked |= ids
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
         if n != t:
@@ -1029,7 +1101,7 @@ def _expand_chunk(args):
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
         reads.update(COUNT_READ.findall(n))
-    return added, reads, sweeps
+    return added, reads, sweeps, marked
 
 
 # what makes a creature's script keep a living-copy count (core.others_formula, alive_var) or a near-cull range
@@ -1068,11 +1140,22 @@ def cull_blocks(var, held):
         f'    SetGlobal("{var}","LOCALS",{v})\n    Continue()\nEND\n\n' for when, v in ((here, 1), (away, 0))))
 
 
+def alive_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
+    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
+    Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
+    v = core.alive_var(oid)
+    return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
+            f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
+            f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\n    Continue()\nEND\n')
+
+
 def count_blocks(src, reads):
     """Put the blocks behind `reads` (COUNT_READ matches in the scripts and dialogs) at the top of each counted
     or culled object's script -> lines added. On the finished sources, not in the translator: dialogs are built
     in other processes or come from the cache, and their text says what they read."""
-    from translate.bafbuild import alive_blocks
     want = collections.defaultdict(set)
     for v in {a or c for a, c in reads}:
         want[int(re.match(r'DS(?:AL|NC)(\d+)', v)[1])].add(v)
@@ -1104,17 +1187,17 @@ def expand_sources(src, counts, pool=None, areas=None):
     facts = area_facts(src, areas)
     files = {'baf': sorted(glob.glob(os.path.join(src, 'baf/*.baf'))), 'd': sorted(glob.glob(os.path.join(src, 'dlg/*.d')))}
     culls = cull_facts(files['baf'] + files['d'], areas, facts, pool)
+    marks = markable(src, counts)
     done = []
     for kind, paths in files.items():
         if pool is None or len(paths) < 16:
-            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls)))
+            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, marks)))
         else:
-            step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls) for i in range(0, len(paths), step)]
-            done += pool.map(_expand_chunk, chunks)
-    added = sum(n for n, _, _ in done) + count_blocks(src, set().union(*(r for _, r, _ in done)))
+            done += pool.map(_expand_chunk, [(ps, counts, kind, areas, facts, culls, marks) for ps in by_size(paths)])
+    added = sum(n for n, *_ in done) + count_blocks(src, set().union(*(r for _, r, _, _ in done)))
     added += forward_copy_deaths(src, areas)
-    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s in done)))
+    added += add_id_blocks(src, set().union(*(m for *_, m in done)))    # last: id_block is a script's first block
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s, _ in done)))
 
 
 # a created copy's instance name (DS428 -> DS428_2), or a placed copy's new id (DS369_2 -> DS363_2: expand_line)
