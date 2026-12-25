@@ -482,6 +482,25 @@ def placeholder_regions(area):
         area.art[key] = np.array(im, np.uint8)
 
 
+_game = None
+
+
+def _open_game(data):
+    global _game
+    _game = Game(data)
+
+
+def _convert(job):
+    args, kw = job
+    return convert(_game, *args, **kw)
+
+
+def convert_all(data, jobs, workers):
+    """convert(Game(data), *args, **kw) for each (args, kw) of `jobs`, in worker processes."""
+    import sidejob
+    return sidejob.spread(_convert, jobs, _open_game, (data,), workers=workers)
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}

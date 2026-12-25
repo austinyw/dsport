@@ -30,14 +30,14 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes, readahead
+import areaproj, buildslots, gpl, gplir, exits, notes, sidejob
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
 from translate import metalwand, partymenu, patrol, tryhints
 from translate.instances import alive_blocks
-from translate.dlgportraits import default_pic
+from translate.dlgportraits import default_pic, wrap_file
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
@@ -108,7 +108,6 @@ DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
 # narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
 # DS portrait <id>; 000 = narration, no face), created at Player1 just before the dialog starts.
 NARRATOR_CRE, NARRATOR_NAME = 'D1NAR{:03d}', 'DSNAR{:03d}'
-OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dialog = run by Player1 (its old owner)
 # A clicked exit marks the party as using it (IF_USEEXIT) until their next movement command, and while it is
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
@@ -5260,40 +5259,6 @@ def narrator_choice(pics, roots, have):
     return pid if pid in have else 0
 
 
-# the earliest of these; at one position the smallest string, as min() over (position, pattern) picked before
-_OWNER_SCAN = re.compile('|'.join(re.escape(a) for a in sorted(OWNER_ACTIONS + ('ActionOverride(', '//'))))
-
-
-_PAREN = re.compile('[()]')
-
-
-def _wrap_owner_actions(text):
-    """Bare Enemy()/Attack(..)/RunAwayFrom(..) in a .d -> ActionOverride(Player1,..): the dialog's owner was
-    Player1 and is now a helper, so they keep acting on Player1 (comments and ActionOverride bodies kept)."""
-    # one linear scan: DS2 dialogs run to 17 MB, and a find per pattern per hit plus text[j:] copies was quadratic
-    out, i, n = [], 0, 0
-    while True:
-        m = _OWNER_SCAN.search(text, i)
-        if not m:
-            return ''.join(out) + text[i:], n
-        j, a = m.start(), m.group()
-        if a == '//':                                    # a comment: to the end of its line
-            k = text.find('\n', j); k = len(text) if k < 0 else k
-            out.append(text[i:k]); i = k; continue
-        if a != 'ActionOverride(' and j > 0 and (text[j - 1].isalnum() or text[j - 1] == '_'):
-            out.append(text[i:j + 1]); i = j + 1; continue  # part of a longer name
-        k, depth = text.index('(', j) + 1, 1
-        while depth:
-            p = _PAREN.search(text, k)
-            k, depth = p.end(), depth + (1 if p.group() == '(' else -1)
-        call = text[j:k]
-        if a == 'ActionOverride(':
-            out.append(text[i:k])
-        else:
-            out.append(text[i:j] + f'ActionOverride(Player1,{call})'); n += 1
-        i = k
-
-
 def narrator_dialogs(ctx, src_dir, have):
     """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
     Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
@@ -5318,14 +5283,8 @@ def narrator_dialogs(ctx, src_dir, have):
             t2 = start.sub(sub, t)
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
-    wrapped = 0
     paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
-    for p, t in readahead.texts([p for p in paths if os.path.exists(p)]):
-        t2, n = _wrap_owner_actions(t)
-        if n:
-            with open(p, 'w', encoding='utf-8', newline='') as f:
-                f.write(t2)
-            wrapped += n
+    wrapped = sum(sidejob.spread(wrap_file, [p for p in paths if os.path.exists(p)], weight=os.path.getsize))
     by_id = collections.defaultdict(list)
     for d, pid in sorted(chosen.items()):
         by_id[pid].append(d)

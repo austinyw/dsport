@@ -851,11 +851,30 @@ def _scan_culls(path):
     return culled, most
 
 
+def by_size(paths, chunks=64):
+    """`paths` in lists of about equal bytes, the largest first: by count alone DS1's four dialogs of 90 MB came into
+    neighbouring lists and one worker held up the others (stage-a-serial-steps)."""
+    size = {p: os.path.getsize(p) for p in paths}
+    full, out, n = sum(size.values()) / chunks, [[]], 0
+    for p in sorted(paths, key=lambda p: (-size[p], p)):
+        if out[-1] and n + size[p] > full:
+            out.append([]); n = 0
+        out[-1].append(p); n += size[p]
+    return out
+
+
+def _scan_chunk(paths):
+    return [_scan_culls(p) for p in paths]
+
+
 def cull_facts(paths, areas, facts, pool=None):
     """{culled oid: (names, shared)}: names, the most instance names (DS<oid>, DS<oid>_2, ..) an area has, placed
     or renamed (name_created_copies); shared, how many copies may share the name DS<oid> beside the one a lookup
     finds: the creates of every file (the most in one action list each), up to MAX_SHARED."""
-    scans = list(pool.map(_scan_culls, paths, chunksize=4) if pool else map(_scan_culls, paths))
+    if pool:
+        scans = [x for got in pool.map(_scan_chunk, by_size(paths)) for x in got]
+    else:
+        scans = [_scan_culls(p) for p in paths]
     out = {}
     for oid in sorted(set().union(*(c for c, _ in scans))):
         names = max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -1174,9 +1193,7 @@ def expand_sources(src, counts, pool=None, areas=None):
         if pool is None or len(paths) < 16:
             done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, marks)))
         else:
-            step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, marks) for i in range(0, len(paths), step)]
-            done += pool.map(_expand_chunk, chunks)
+            done += pool.map(_expand_chunk, [(ps, counts, kind, areas, facts, culls, marks) for ps in by_size(paths)])
     added = sum(n for n, *_ in done) + count_blocks(src, set().union(*(r for _, r, _, _ in done)))
     added += forward_copy_deaths(src, areas)
     added += add_id_blocks(src, set().union(*(m for *_, m in done)))    # last: id_block is a script's first block

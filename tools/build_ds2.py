@@ -31,7 +31,7 @@ import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1im
 import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
-from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
+from build_game import AVATAR_ROWS, BUILD_WORKERS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -261,18 +261,23 @@ def extract(regions=None, reason=None):
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars, ea_from_records=True)
     conv, areas, placed = [], {}, 0
+    jobs, hidden = [], []                                  # as build_game.extract
     for r in regions:
-        buildslots.phase('actors')
         reg = Region(g, r)
+        seen, ab.invisible = ab.invisible, set()
         ids = ab.candidates(reg)
+        hidden.append((reg.pal, ab.invisible)); ab.invisible = seen
         # items with PICKUP handlers lie on the ground as piles (as build_game.extract)
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
-        buildslots.phase('region-art')
-        name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
+        jobs.append(((r, bino), dict(tag='D2', actor_ids=ids, write_are=False, piles=piles)))
+    buildslots.phase('region-art')
+    arts = rgn2area.convert_all(DS2_DATA, jobs, 1 if partial is not None and len(partial) <= SERIAL_REGIONS else BUILD_WORKERS)
+    for r, (pal, invisible), (name, entry, area) in zip(regions, hidden, arts):
+        ab.invisible |= invisible                          # as found region by region
         area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
         buildslots.phase('actors')
-        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
+        ab.add_to_area(area, pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areas[r] = area
         conv.append((name, entry))

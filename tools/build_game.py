@@ -362,20 +362,25 @@ def extract(regions=None, reason=None):
     recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
+    jobs, hidden = [], []                                  # rgn2area.convert's; the invisible objects candidates() finds
     for r in regions:
-        buildslots.phase('actors')
         reg = Region(g, r)
+        seen, ab.invisible = ab.invisible, set()
         ids = ab.candidates(reg)
+        hidden.append((reg.pal, ab.invisible)); ab.invisible = seen
         # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
-        buildslots.phase('region-art')
-        name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
+        jobs.append(((r, bino), dict(actor_ids=ids, write_are=False, piles=piles)))
+    buildslots.phase('region-art')
+    arts = rgn2area.convert_all(DS1_DATA, jobs, 1 if partial is not None and len(partial) <= SERIAL_REGIONS else BUILD_WORKERS)
+    for r, (pal, invisible), (name, entry, area) in zip(regions, hidden, arts):
+        ab.invisible |= invisible                          # as found region by region
         # DS1 rests only at fire rings (bafbuild.rest_ring_block) and inns (DSStore rooms), so no area may be
         # rested in from the Rest button: GemRB's area check then says "You may not rest here" (rest-fire-rings-healing)
         area.area_type &= ~F.AT_CAN_REST_INDOORS
         buildslots.phase('actors')
-        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
+        ab.add_to_area(area, pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
     to_area = rgn2area.to_area
