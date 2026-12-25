@@ -174,7 +174,8 @@ def resolve_aliases(acts):
         if not a.lstrip().startswith('//'):
             for name, objs in alias.items():
                 if name in a:
-                    out.extend(a.replace(name, o) for o in objs)
+                    out.extend(a[len('ActionOverride("",') + len(name) - 2:-1] if o == 'Myself' and
+                               a.startswith(f'ActionOverride({name},') else a.replace(name, o) for o in objs)
     return out
 
 
@@ -282,6 +283,7 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+REG_THING = 11                    # SETTHING's item
 # Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
 # identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
 OTHER1_GLOBAL = 'DS_OTHER1'
@@ -937,7 +939,13 @@ def renamed_speakers(talkers, chunk, off):
     """The speaker of a talk handler no placed actor has, when its one object is an id only renames make
     (RENAMED_IDS): one creature carries that name at a time (GPL 197@0x01c0, 144: the First who leads the party)."""
     who = [o for o, hs in talkers.items() if (chunk, off) in hs]
-    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else ()
+    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else GIVEN_TALKS.get((GAME, chunk, off), ())
+
+
+# (game, chunk, address) of a talk handler no region's CREATE_TALKTO_TRIGGER sets -> the objects that get it: from another
+# script (GPL 133@0x016b, 133@0x0300, 147@0x0144), or as creatures one clicks to USE (GPL 138@0x0167-0x01af)
+GIVEN_TALKS = {('ds1', 132, 0x0042): (200,), ('ds1', 135, 0x0001): (202,), ('ds1', 147, 0x0435): (89,),
+               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156)}
 
 
 def speakers_at(code, entry, addr, speakers):
@@ -2764,6 +2772,10 @@ def range_formula(ins, op, n, env, chunk):
             and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
         return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     regs = [_reg_side(x) for x in ins.args[:2]] if ins.name == 'RANGE' else []
+    if script and (GAME, chunk, ins.addr) == ('ds1', 137, 0x0f8e) and env.get('_actor') in ('attacker', 'attacked') \
+            and env.get(f'_reg{REG_OTHER1}') == 'Myself':
+        # SET_OTHER(gname[7]) at 137@0x0f34, the only way here: gname[12] is the creature hit (kept by bafbuild.cut)
+        regs = [6, 7]
     if script and 7 in regs and op in _RANGE_OPS and env.get('_usewith_item') is not None \
             and env['_usewith_item'] != (env.get('_owner') or (None,))[0]:
         # USEWITH with the item first: gname[7] is the item in the pack, which stands nowhere in the region. GPL
@@ -3670,11 +3682,33 @@ def solve_linear(e, env, chunk):
     return e
 
 
+# DS1 instructions (chunk, address) that no translation follows and no player can miss: why (checked in the data).
+NO_EFFECT = {
+    (13, 0x0397): 'the one Wyvern Hook, which #5 carries, is with #6 by then, so there is none left to take',
+    (81, 0x1143): "Balkazar's type 41 has no ability and no resistance in DSUN.EXE's tables (3E45:0000, 3E45:00A8), as "
+                  '0 has none',
+    (137, 0x0acc): 'object 1234 (Grate) is an item, without the combat record field 67 is in, and nothing reads it',
+}
+
+
+def why_noted(chunk, addr, why):
+    """The note of an untranslated instruction, with NO_EFFECT's reason."""
+    none = NO_EFFECT.get((chunk, addr)) if GAME == 'ds1' and '; no effect' not in why else None
+    return f'{why}; no effect: {none}' if none else why
+
+
+# The one creature whose click opens a dialog that reads its charges (field 86): the gems left in lava dome 2028. The
+# other three objects with this handler (2007, 2026, 2027) are scenery, whose handlers know their object.
+CHARGED_CLICKS = {(164, 0x0295): 2028}
+
+
 def field86_var(ref, env):
     """DS1 `obj.86` -> (global name, env key, init charges) when the object id is known, else None."""
     if ref[0] != 'field' or fpath(ref) != F_DS1_CHARGES:
         return None
     oid = _field_oid(ref[1], env)
+    if oid is None and ref[1] == ('special', 0x27) and GAME == 'ds1' and field_obj(ref[1], env) == ('ref', 'Myself'):
+        oid = CHARGED_CLICKS.get(DIALOG_ENTRY)
     return (field86_name(oid), ('f86', oid), ITEM_CHARGES.get(oid, 0)) if oid is not None else None
 
 
@@ -4376,7 +4410,8 @@ def field_formula(l, op, r, env, chunk):
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
     if path == F_STATUS:
-        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES)
+        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES and
+                           not (obj == 'Myself' and (env.get('_owner') or (0, False))[1]))   # a creature's script
         if f is None:
             raise Untranslatable(f'status test {text}')
         return f
@@ -4514,6 +4549,12 @@ def clock_set(tgt, val, env, chunk, offsets):
         return None
     vk = var_key(tgt, chunk)
     lin = clock_lin(val, env, chunk)
+    if GAME == 'ds1' and (uk := lin and lin[:3] == (unwrap(val)[:3], 1, 0) and var_key(unwrap(val), chunk)) \
+            and f'_clockd{uk}' in env:
+        # `gbignum[1] = gname[9] + 120; gbignum[4] = gbignum[1]` (GPL 99@0x0484, MAS 15@0x0013): the same time once more
+        from fractions import Fraction
+        n = 1 / Fraction(env[f'_clockd{uk}'])
+        lin = (None, 0, n, n * Fraction(env[f'_clock{uk}']))
     if lin is not None and lin[0] is None and lin[2] > 0:
         off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
         env[vk] = OPAQUE
@@ -4604,6 +4645,8 @@ def scan_clock(gpldata, field_types):
             except Exception:
                 continue
             cid = num if tag == 'GPL ' else 1000 + num
+            if GAME == 'ds1':
+                clock_ages(ins_list)
             for ins in ins_list:
                 walk(ins.args, cid)
     return out
@@ -4896,6 +4939,36 @@ def shot_contest(ch):
         put(addr, 'SOURCE_TRACE', [])
 
 
+def charge_tests(ins):
+    """`lnum[1] = obj.86; IF lnum[1] > 0` (DS1 GPL 164@0x0295, the gems in a lava dome): the test asks the object
+    itself, so a dialog knows it before it opens."""
+    for k, (a, b) in enumerate(zip(ins, ins[1:])):
+        if a.name == 'SET' and b.name == 'ACCUM' and a.args[0][:2] == ('var', 'lnum') \
+                and (f := unwrap(a.args[1]))[0] == 'field' and fpath(f) == F_DS1_CHARGES:
+            ins[k + 1] = _instr_like(b, 'ACCUM', [_subst_var(tuple(b.args), a.args[0], f)[0]])
+
+
+def clock_ages(ins):
+    """Rewrite a local that holds how long ago something was, `lbignum[0] = gname[9] - gbignum[4]` (DS1 GPL
+    149@0x0196), in the list `ins`: its tests get the difference itself, which clock_formula knows, and the SET becomes
+    a no-op when nothing else reads it."""
+    read = lambda i, v: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
+    for k, first in enumerate(ins):
+        if first.name != 'SET' or first.args[0][:2] != ('var', 'lbignum'):
+            continue
+        v, age = first.args[0], unwrap(first.args[1])
+        if age[0] != 'bin' or len(age[1]) != 3 or age[1][:2] != (CLOCK, '-') or age[1][2][:2] != ('var', 'gbignum'):
+            continue
+        uses = [i for i, x in enumerate(ins) if i != k and read(x, v)]
+        stop = next((i for i in range(k + 1, len(ins)) if ins[i].name in ('EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION')
+                     or ins[i].args and ins[i].args[0] in (v, age[1][2])), len(ins))
+        if not uses or any(not k < i < stop or ins[i].name != 'ACCUM' for i in uses):
+            continue
+        for i in uses:
+            ins[i] = _instr_like(ins[i], 'ACCUM', [_subst_var(tuple(ins[i].args), v, age)[0]])
+        ins[k] = _instr_like(first, 'SOURCE_TRACE', [])
+
+
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
     sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
@@ -4903,8 +4976,11 @@ def flag_sums(ch):
     variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
     if ch.tag != 'GPL ':
         return ch
-    if GAME == 'ds1' and ch.num == SHOT_CHUNK:
-        shot_contest(ch)
+    if GAME == 'ds1':
+        clock_ages(ch.ins)
+        charge_tests(ch.ins)
+        if ch.num == SHOT_CHUNK:
+            shot_contest(ch)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):

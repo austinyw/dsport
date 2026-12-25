@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, gamelevel, idvars, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, gamelevel, idvars, loops, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -354,6 +354,7 @@ class DialogBuilder:
         return self.ctx.chunk(num)
 
     def note(self, chunk, ins, why):
+        why = C.why_noted(chunk, ins.addr if ins else -1, why)
         self.todo.append((chunk, ins.addr if ins else -1, C.instr_text(ins) if ins else '', why))
 
     def flag_loads(self, chunk, ch, k, tgt, env):
@@ -462,6 +463,8 @@ class DialogBuilder:
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
                 out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
+            if C.GAME == 'ds1':                                    # unknown, but its own global has it (do_set)
+                out.update({f'_sum{k}': env[f'_sum{k}'] for k in list(out) if out[k] is C.OPAQUE and f'_sum{k}' in env})
             return out
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
@@ -644,6 +647,8 @@ class DialogBuilder:
                 if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
                                                         self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':
@@ -699,7 +704,8 @@ class DialogBuilder:
                     else:
                         self.saw_conds = True
                 called = n == 'IF' and addr in condstore.CALLED_IFS.get((C.GAME, chunk), ())
-                if (self.collapse or called) and n == 'IF' and f[0] != 'const':
+                forked = n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ())
+                if (self.collapse or called) and not forked and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     if written is not None:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
@@ -1664,6 +1670,8 @@ class DialogBuilder:
             return
         r = (A.mind_actions(tgt, val, env, chunk)    # obj.75 = v: the AI disposition
              or A.allegiance_field_actions(tgt, val, env, chunk, self.ctx))    # obj.74 = a: the allegiance
+        if r is not None and r[1]:                    # of an object only the game knows (byid)
+            r = A.map_action(gplir.Instr(ins.addr, ins.op, 'SETRECORD', [tgt, val], ins.extra), env, chunk, self.ctx)
         if r is not None:
             actions.extend(r[0])
             if r[1]:

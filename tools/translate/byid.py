@@ -123,12 +123,24 @@ class Flow:
 
 _FLOWS = {}
 
+# What gname[12] can be in a routine that other chunks call or register: {(chunk, first, last address): ids}. GPL
+# 137@0x0fa5, the arena guards' alarm: its callers are the sight handlers of 90, 293 and 317 (137@0x0f1e), the attack
+# handlers of 29, 90, 293, 317 and 326, and the talks of 29 (GPL 141) and 37 (GPL 145); each does SET_OTHER of its own
+# creature or of 29, 37 or 88 first.
+FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 317, 326})}
+# The levers and doors whose USE starts a talk that orders gname[6], the party member who clicked: he has no sight
+# trigger for CLEAR_LOS to remove (GPL 137@0x11b2, from GPL 138@0x0300, 0x0331 and 0x0393)
+USED = {2141, 2142, 2143, 2144, 2155, 2156}
 
 def held(chunk, addr, reg, ctx):
     """The ids gname[reg] can hold at (chunk, addr), ANY among them for an object the chunk does not name."""
     key = (C.GAME, chunk)
     if key not in _FLOWS:
         _FLOWS[key] = Flow(ctx.chunk(chunk))
+    if reg == R12:
+        for (game, ch, first, last), ids in FROM_CALLERS.items():
+            if (game, ch) == key and first <= addr <= last:
+                return ids
     state = _FLOWS[key].at.get(addr)
     return frozenset([ANY]) if state is None else state[reg == R12]
 
@@ -149,12 +161,33 @@ def creatures(ctx):
     return None if got is None else set(got)
 
 
+def on_actor(ins):
+    """Is `ins` an order, a trigger or a mind for gname[6]?"""
+    k = 0 if ins.name in ('SET', 'SETRECORD') else OBJECT.get(ins.name)
+    if k is None or len(ins.args) <= k:
+        return False
+    a = C.unwrap(ins.args[k])
+    return a[:3] == ('var', 'gname', 6) if ins.name not in ('SET', 'SETRECORD') else \
+        a[0] == 'field' and a[1] == ('special', 0x26) and C.fpath(a) in C.F_MIND
+
+
 def _with(ins, k, oid):
     return gplir.Instr(ins.addr, ins.op, ins.name, [*ins.args[:k], ('name', oid), *ins.args[k + 1:]], ins.extra)
 
 
 def actions(ins, env, chunk, ctx, plain):
     """The actions of `ins`, whose object the translator does not know, or None. plain: actions._map_action."""
+    if env.get('_idle_host') is not None and on_actor(ins):
+        # a dialog that an idle or sight handler of scenery starts (GPL 137@0x1065, from 2264's 1@136): a thing has no
+        # orders and no mind, but its triggers are replaced
+        if ins.name not in HANDLERS:
+            return []
+        acts, why = plain(_with(ins, OBJECT[ins.name], env['_idle_host']), env, chunk, ctx)
+        return None if why else acts
+    if ins.name == 'CLEAR_LOS' and on_actor(ins) and C.GAME == 'ds1' and C.DIALOG_SPEAKERS and set(C.DIALOG_SPEAKERS) <= USED:
+        return []
+    if ins.name in ('SET', 'SETRECORD'):
+        return _mind(ins, env, chunk, ctx, plain)
     k = OBJECT.get(ins.name)
     if ins.name == 'REQUEST' and C.static(ins.args[0], env, chunk) in REQUESTS:
         k = 1
@@ -185,6 +218,25 @@ def actions(ins, env, chunk, ctx, plain):
             return None
         known |= here
     return _cases(ins, k, known, None, env, chunk, ctx, plain)
+
+
+def _mind(ins, env, chunk, ctx, plain):
+    """`gname[12].75 = v`, the mind of an object only the game knows -> actions, or None."""
+    ref = C.unwrap(ins.args[0])
+    if ref[0] != 'field' or C.fpath(ref) not in C.F_MIND or ref[1] != ('special', 0x20 + R12) or env.get(f'_reg{R12}'):
+        return None
+    ids = held(chunk, ins.addr, R12, ctx)
+    if ANY in ids or not all(isinstance(i, int) for i in ids):
+        return None
+    cases = []
+    for oid in sorted(ids):
+        one = gplir.Instr(ins.addr, ins.op, ins.name, [('field', ('obj', oid), (75,)), *ins.args[1:]], ins.extra)
+        acts, why = plain(one, dict(env), chunk, ctx)
+        if why:
+            return None
+        cases += [f'#{oid}', *acts]
+    from translate import runtime
+    return runtime.by_case(f'g({C.OTHER1_GLOBAL})', cases, env, chunk, ctx)
 
 
 def _cases(ins, k, known, who, env, chunk, ctx, plain):

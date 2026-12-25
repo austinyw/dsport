@@ -705,6 +705,11 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # Adjusted outward instead, it can land on the party member who talked (freed prisoner 319 on
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
+        if env.get(C.CELL_OF) == 7 and env.get('_click_host') is not None:
+            from translate import runtime
+            acts = runtime.create(cre, x, y, env, chunk, ctx)
+            if acts is not None:
+                return acts, None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
         ox, oy = cell_offset(ctx, dx, dy)
         # a cell nobody can read (GETXY) still gets its creature, beside the player who set the script off, and a TODO: DS2 GPL
@@ -1394,12 +1399,17 @@ def _take(ins, env, chunk, ctx):
 
 
 def _drop(ins, env, chunk, ctx):
-    """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
+    """DROP(count, item, who): 'everything' (32767, 32767) is DropInventory. Else that many lie at the feet of who has
+    them (7372:0370, 04E4 puts them at his place): DS1 GPL 8@0x11b3 lays the cooked vulture down that GIVE has just put
+    into his pack."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
         oid = _item(item, env, chunk)[0]
         if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
             return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
+        c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
+        if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
+            return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
@@ -1859,6 +1869,9 @@ def _map_action(ins, env, chunk, ctx):
             #                                 the one who stepped on a move box (GPL 39@0x00c4)
             return [], None                 # a party member: the port registers no in-sight handler on one
             #                                 (_party_register: the originals' only clear themselves), so none to clear
+        if oid is None and (C.GAME, chunk, ins.addr) == ('ds1', 176, 0x0505) and not (env.get('_owner') or (0, False))[1]:
+            return [], 'CLEAR_LOS of a computed object; no effect: only the init of region 0B runs it (GPL 177@0x00b1), so ' \
+                       'gname[6] is left from a region whose triggers are gone'
         if oid is None:
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
@@ -2039,6 +2052,9 @@ def _map_action(ins, env, chunk, ctx):
                 runtime.jump(who, x, y, env, chunk, ctx)
             if acts:
                 return acts, None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 109, 0x0818):
+            return [], 'teleport of the item used; no effect: it is for a seed used off the ground, and the port uses items ' \
+                       'from a pack only, where the TAKE ahead (GPL 109@0x0804) finds it'
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -2418,11 +2434,20 @@ def _map_action(ins, env, chunk, ctx):
                 runtime.go(u, ins.args[0], ins.args[1], env, chunk, ctx)
             if acts:
                 return acts, None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 166, 0x0c4b):
+            return [], 'GOXY with a computed cell; no effect: this path is for gnum[104] outside 0..6, and this loop, ' \
+                       'its only writer, turns round at 0 and at 6'
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
+        if not tgt and who == 'Myself' and (C.GAME, chunk, ins.addr) in toggles.GO_NEAR:
+            from translate import runtime
+            _creature, objects, reach = toggles.NEAR[toggles.GO_NEAR[C.GAME, chunk, ins.addr]]
+            acts = runtime.walk_near(objects, reach, env, chunk, ctx)
+            if acts:
+                return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
         if not (tgt and who):
             none = toggles.NOTHING.get((C.GAME, chunk, ins.addr))
             return [], f'{n} of a computed object' + (f'; no effect: {none}' if none else '')
@@ -2737,6 +2762,10 @@ def rename_actions(ref, value, env, chunk):
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
         return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+    own, fo = env.get('_owner'), C.field_obj(ref[1], env)
+    if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
+            fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
+        who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
     return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
 
 

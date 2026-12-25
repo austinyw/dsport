@@ -275,6 +275,17 @@ def _celly(k, x0, y0, scale):
 	return 0 if c is None else c[1]
 
 
+def _nx(e, *geometry):
+	"""Cell of the first object of of(...); 0 when it is not there (as _cellx)."""
+	at = _objects(e, *geometry)
+	return at[0][0][0] if at else 0
+
+
+def _ny(e, *geometry):
+	at = _objects(e, *geometry)
+	return at[0][0][1] if at else 0
+
+
 def _range(j, k, x0, y0, scale):
 	a, b = _cell(j, x0, y0, scale), _cell(k, x0, y0, scale)
 	if a is None or b is None:
@@ -333,6 +344,39 @@ def _los(r, *args):
 		return 0
 	blocked = _blocked()
 	return int(any(_clear(a, b, blocked) for b in bs))
+
+
+def _seek(r, me, x0, y0, scale, *oids):
+	"""The place (packed as _spot) of the first of the scenery `oids` in clear sight within r cells of `me`; 0: none."""
+	me, blocked = _objects(me, x0, y0, scale), _blocked()
+	for oid in oids if me else ():
+		cells = _cells("O%d" % oid)
+		if cells and _distance(me[0][0], cells[0]) <= r and _clear(me[0][0], cells[0], blocked):
+			return _spot(oid)
+	return 0
+
+
+_each_names = []      # the copies _each found
+_given_back = []      # the names its copies wear for the time of the call
+
+
+def _names_back():
+	return ['SetScriptName("%s","%s")' % (n, n.split("_")[0]) for n in _given_back]
+
+
+def _each(cond, r, me, copies, same, *geometry):
+	"""The living `copies` (each an o(<slot>,<name>)) within less than r cells of `me`, when `cond` holds: Run gives each of
+	them the actions, its name for [@] (translate/renameloop.py). same: `me` is one of them, left out. -> how many
+	Copies made by scripts share a name and wear DS<oid>_P<n> until the orders are given (runtime._Encoder.copies)."""
+	_given_back.extend(n for n in (c[1][1] for c in copies[1]) if "_P" in n)
+	me = _objects(me, *geometry)
+	if not me or not Eval(cond):
+		return 0
+	for c in copies[1]:
+		at = _objects(("of", [c]), *geometry)
+		if at and _distance(me[0][0], at[0][0]) < r and not (same and at[0] == me[0]):
+			_each_names.append(c[1][1])
+	return len(_each_names)
 
 
 def _id(k):
@@ -459,12 +503,43 @@ def _pcs():
 
 def _names(who):
 	"""The IE texts of an object argument."""
+	if who == "me":
+		return ["Player%d" % _me[0]]
 	if who == "party":
 		return ["Player%d" % n for n in range(1, GemRB.GetPartySize() + 1)]
 	if isinstance(who, str):
 		return [who if who.startswith("Player") else '"%s"' % who]
 	v = Eval(who)
 	return ["Player%d" % (v - PC) if v > PC else '"DS%d"' % v]
+
+
+_me = [0]             # the party member whom the test of party(...) or name(...) is asked for
+
+
+def _passing(test):
+	"""The party members for whom `test` holds, in order (translate/loops.py: DS's GETPARTY loops)."""
+	try:
+		for _me[0] in range(1, GemRB.GetPartySize() + 1):
+			if Eval(test):
+				yield _me[0]
+	finally:
+		_me[0] = 0
+
+
+def _first_name(token, test):
+	"""The text token gets the name of the first member for whom `test` holds. -> 1, or 0 for none"""
+	for pc in _passing(test):
+		GemRB.SetToken(token, GemRB.GetPlayerName(pc, 0))
+		return 1
+	return 0
+
+
+def _my_cell(axis, *geometry):
+	"""The member's cell, x or y."""
+	at = _by_id(PC + _me[0], *geometry)
+	if not at:
+		raise ExprError("no place of party member %d" % _me[0])
+	return at[0][0][axis]
 
 
 def _is(trigger):
@@ -614,6 +689,25 @@ def _let(name, v):
 	v = Eval(v)
 	GemRB.SetGlobal(name, "GLOBAL", v)
 	return v
+
+
+def _ranged(res):
+	return GemRB.GetItem(res)["Type"] in (15, 18, 24, 27)          # items.py: BOW, SLING, DART, XBOW
+
+
+def _dup(who, hand):
+	"""One more of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
+	slots). The port keeps melee and missile weapons in the same slots, the one in use first. -> 1, or 0 for nothing"""
+	from ie_slots import SLOT_SHIELD, SLOT_WEAPON
+	pc = _pc(who)
+	slots = list(GemRB.GetSlots(pc, SLOT_SHIELD if hand == 10 else SLOT_WEAPON, 1))
+	used = GemRB.GetEquippedQuickSlot(pc)
+	for slot in sorted(slots, key=lambda s: s != used):
+		it = GemRB.GetSlotItem(pc, slot)
+		if it and it["ItemResRef"].upper().startswith("DI") and (hand == 10 or _ranged(it["ItemResRef"]) == (hand == 2)):
+			_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (it["ItemResRef"], pc))
+			return 1
+	return 0
 
 
 def _drop(item, who):
@@ -808,6 +902,9 @@ def _walk(point):
 
 
 FUNCS = {
+	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
+	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
+	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,
@@ -815,7 +912,7 @@ FUNCS = {
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
-	"give": _give, "take": _take, "drop": _drop, "dmg": _damage,
+	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"monster": _monster, "monsters": _monsters,
@@ -826,7 +923,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each,
 }
 
 
@@ -874,19 +971,23 @@ def _case(oid, actions):
 def Run(text):
 	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives.
 	`expression|#<id>|action|...`: the actions of the object whose id the value is."""
-	del _queue[:], _place[:]
+	del _queue[:], _place[:], _each_names[:], _given_back[:]
 	try:
 		text, *actions = text.split("|")
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if actions and actions[0][0] == "#":
+		if text.startswith("each("):
+			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
+		elif actions and actions[0][0] == "#":
 			_case(value, actions)
 		elif actions:
 			_orders(value, actions)
 	except Exception as e:                 # never into the engine: the caller is an action
 		print("[DSExpr] error: %s in %s" % (e, text))
 		value = 0
+		if _given_back:
+			_execute(_names_back())
 	GemRB.SetGlobal(RESULT, "GLOBAL", Signed(int(value)))
 	return value
 
