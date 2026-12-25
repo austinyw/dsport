@@ -4052,6 +4052,16 @@ def item_pair_entry(oid, k, item):
     return '\n'.join(out)
 
 
+def item_pair_forward(oid, item):
+    """Area block after the USE handlers: [Use] on `item` is [Use] on `oid` while the party has both. A USE handler
+    that `item` has here goes first (DS2's note 30048 is read in region 37; the rock 3506 joins them)."""
+    return '\n'.join([
+        f'// USEWITH of items {oid} and {item}: [Use] on item {item} in the inventory', '',
+        'IF', f'  Global("{iu_var(item)}","MYAREA",1)', f'  PartyHasItem("{C.item_res(oid)}")',
+        f'  PartyHasItem("{C.item_res(item)}")', 'THEN', '  RESPONSE #100',
+        f'    SetGlobal("{iu_var(item)}","MYAREA",0)', f'    SetGlobal("{iu_var(oid)}","MYAREA",1)', 'END', ''])
+
+
 def _use_replies(oid, hs, uid=None, copies=False):
     """The [Use <item>] replies of handlers `hs`. uid: what UW<..> is named after (placed_id), default oid. `copies`:
     the speaker is one of several placed copies that share the script; the reply marks it, so that it runs the handler
@@ -5189,8 +5199,9 @@ def translate_inits(ctx, regions, src_dir):
     made = None                                # the current handler's list in area_hosted (None: actor host)
     use_todos = set()                          # item USE handlers' TODOs written (once, not per region)
 
-    def item_use(rid, oid, ch, off, kind, pc, registered):
-        """The inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
+    def item_use(rid, oid, ch, off, kind, pc, registered, other=None):
+        """The inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script. `other`: it is
+        the handler of a USEWITH of `oid` with that item, both in the pack."""
         a, var = ctx.areas[rid], iu_var(oid)
         ctx.region = rid
         ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
@@ -5204,6 +5215,8 @@ def translate_inits(ctx, regions, src_dir):
                         gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
         h.dlg_gname = dict(h.gname)
         h.other_is_owner, h.usewith_item = True, oid            # gname[7] and gname[8] are the item
+        if other is not None:                                   # gname[7] is the item used on `oid`
+            h.usewith_item, h.carried_pair = other, True
         h.actor = 'pc'
         hu = h.build_handler(ch, off)
         head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
@@ -5227,6 +5240,16 @@ def translate_inits(ctx, regions, src_dir):
         if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
             for rid in area_text:
                 item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
+    # its USEWITHs of two items too (DS2's rock 3506 and note 30048): [Use] on either while the party has both
+    for oid, item, ch, off in C.GLOBAL_PAIRS:
+        ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid, item}
+        for rid in area_text:
+            item_use(rid, oid, ch, off, 'CREATE_USEWITH_TRIGGER', f'PW{oid}_{rid:02X}',
+                     [f'PartyHasItem("{C.item_res(o)}")' for o in (oid, item)], other=item)
+            blocks[('area', rid)].append((-1.5, item_pair_forward(oid, item)))
+            if (rid, item) not in item_use_done:
+                item_use_done.add((rid, item))
+                blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(item)))
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>

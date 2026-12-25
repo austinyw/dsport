@@ -1021,6 +1021,7 @@ USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CR
 
 GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
 USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+GLOBAL_PAIRS = []        # [(target, item, chunk, handler address)]: GLOBAL_MAS's USEWITHs of two items (scan_usewith)
 
 
 def scan_use_hosts(gpldata, field_types):
@@ -1045,9 +1046,11 @@ def scan_use_hosts(gpldata, field_types):
 
 
 def scan_usewith(gpldata, field_types):
-    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair). Needs ITEMS."""
+    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
+    Needs ITEMS."""
     import gplir
     out = {}
+    GLOBAL_PAIRS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1058,6 +1061,9 @@ def scan_usewith(gpldata, field_types):
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
                     t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
                     out.setdefault(t, set()).add(item)
+                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+                        GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
