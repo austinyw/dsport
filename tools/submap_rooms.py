@@ -528,15 +528,37 @@ class World:
             now = v[0] <= x < v[2] and v[1] <= y < v[3]
         return ('' if yes != now else '!') + f'Global("{self.flag(r, p, name, what)}","GLOBAL",{2 if now else 1})'
 
+    def apart(self, cls, ctx):
+        """`X is not near Y` (NextTriggerObject(X), !Range(Y)) also holds where X stands in another room of the region.
+        GemRB takes a trigger whose NextTriggerObject finds nobody for false, `!` or not: without a term of its own
+        neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5)."""
+        out, k = [], 0
+        while k < len(cls):
+            cl = list(cls[k])
+            if cl[0].startswith('NextTriggerObject(') and len(cl) == 1 and '\n' not in cl[0] and k + 1 < len(cls) \
+                    and len(cls[k + 1]) == 1 and cls[k + 1][0].startswith('!'):
+                k += 1
+                cl = [cl[0] + '\n' + cls[k][0]]
+            k += 1
+            for t in list(cl) if self.game == 'ds2' else ():
+                m = re.match(r'NextTriggerObject\("(\w+)"\)\n!', t)
+                if m and any(self.homes[r].get(base(m[1]), set()) - {p} for r, p in ctx if r in {q for q, _ in self.opened}):
+                    cl.append(f'!InMyArea("{m[1]}") ')
+            out.append(cl)
+        return out
+
     def triggers(self, lines, ctx, who):
         """One condition for the places ctx."""
         rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
         if not rs:
             return lines
         todo = []
-        for cl in clauses(lines):
+        for cl in self.apart(clauses(lines), ctx):
             ways = [[]]                                    # AND of these ORs
             for t in cl:
+                if t.startswith('!InMyArea(') and t.endswith(' '):         # apart()'s own: this area, not the region
+                    ways = [w + [t.strip()] for w in ways]
+                    continue
                 n = re.match(r'(!?)(\w+)\("(\w+)"', t)
                 more = [[t]]
                 box, there = PILE.match(t), IN_AREA.match(t)

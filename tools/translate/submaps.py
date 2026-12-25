@@ -543,10 +543,9 @@ MAIN_CUT = False
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
-# what tools/submap_rooms.py found fit on the full build of 2026-12-24 and scenarios played. A region's main room
-# (main_room) is the region area; the other rooms are walked there too. The tool finds 30 more fit when ground that goes
-# on past a border does not count (DS2's border keeps the view, and so every click to walk, inside the room), but 32 of
-# 55 scenarios failed with them open: .okf/tasks/gpl-sites-ds2-rooms.md lists them.
+# every room tools/submap_rooms.py finds fit. A region's main room (main_room) is the region area. Ground that goes on past
+# a border does not count: it is black space or water between the pictures, and DS2's border keeps the view, and so every
+# click to walk, inside the room (ds2-rooms-joined-ground).
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
     0x01: (0, 1, 2, 3, 4, 5, 7, 9, 10),
     0x33: (0, 1),
