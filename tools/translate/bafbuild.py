@@ -421,9 +421,13 @@ class InitBuilder:
     def cid(key):
         return key[1] if key[0] == 'GPL ' else 1000 + key[1]
 
+    @staticmethod
+    def site(key, ins):
+        return f'{key[0].strip()}{key[1]}@{ins.addr:#06x}' if ins else f'{key[0].strip()}{key[1]}'
+
     def note(self, key, ins, why, actions=None):
         why = C.why_noted(self.cid(key), ins.addr if ins else -1, why)
-        where = f'{key[0].strip()}{key[1]}@{ins.addr:#06x}' if ins else f'{key[0].strip()}{key[1]}'
+        where = self.site(key, ins)
         text = C.instr_text(ins) if ins else ''
         self.todo.append((where, text, why))
         if actions is not None:
@@ -929,7 +933,7 @@ class InitBuilder:
         iteration). For a big handler or init (estimate over JOIN_FROM), the walk is retried with a join at the
         point that would save the most (the blocks below it, times 1 - 1/visits): a path that reaches it cuts
         there (`resume: join`), so the code below is one resume unit. A join is kept only when the estimate drops
-        below JOIN_GAIN of the best so far and no TODO is added (a resumed unit loses the walk's static values:
+        below JOIN_GAIN of the best so far, no TODO is added and no site loses its last translated copy (a resumed unit loses the walk's static values:
         an object register, a computed TELEPORT). It costs the paths through it one tick."""
         ntodo, nmoves = len(self.todo), len(self.moves)
         snap = self.ctx_snapshot()
@@ -943,10 +947,21 @@ class InitBuilder:
             self.joins = frozenset(hint[0])
             units = self.walk_units(key, addr, first)
             self.joins = frozenset()
-            if size(units) == hint[1]:
+            lost, fits = {w for w, _t, _y in self.todo[ntodo:]} - self.done, size(units) == hint[1]
+            if fits and not (lost and hint[0]):
                 return units
-            tryhints.stale(f'script {self.pc}')
+            if fits:                                   # does the plain walk translate one of these?
+                got = units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.dying_units
+                del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
+                self.walk_units(key, addr, first)
+                fits = not lost & self.done
+            else:
+                tryhints.stale(f'script {self.pc}')
             del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
+            if fits:
+                self.units, self.dying_units = units, got[4]
+                self.todo.extend(got[1]); self.moves.extend(got[2]); self.ctx_restore(got[3])
+                return units
         units = self.walk_units(key, addr, first)
         if not self.side_ifs or sum(len(ps) for _, ps in units) < 32:
             return units
@@ -956,7 +971,7 @@ class InitBuilder:
         est0 = est
         best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits, self.below,
                 self.dying_units)
-        n_todo, kept, tried = len(set(self.todo[ntodo:])), frozenset(), set()
+        n_todo, kept, tried, done = len(set(self.todo[ntodo:])), frozenset(), set(), self.done
         dialogs = set(getattr(self.ctx, 'script_dialogs', ()))
         for i in range(JOIN_BIG_MAX):
             big = best[0] > JOIN_BIG
@@ -975,10 +990,13 @@ class InitBuilder:
             # existing copy instead of the plain walk's (DS1 D1RG2A lost S002DEFB / S00283F9, verifier fail 1)
             new_todo = len(set(self.todo[ntodo:])) - n_todo
             new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) ^ dialogs)
+            lost = self.lost_sites(done, ntodo)
             if os.environ.get('DS_JOIN_LOG'):
                 print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
-                      f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
-            if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg:
+                      f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}'
+                      f'{", LOST " + " ".join(sorted(lost)) if lost else ""}', flush=True)
+            if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg \
+                    and not lost:
                 kept = self.joins
                 best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits,
                         self.below, self.dying_units)
@@ -991,6 +1009,12 @@ class InitBuilder:
         del self.todo[ntodo:]; del self.moves[nmoves:]
         self.todo.extend(best[2]); self.moves.extend(best[3]); self.ctx_restore(best[4])
         return self.units
+
+    def lost_sites(self, done, ntodo):
+        """The sites of `done` (the plain walk's) that no path of the last walk translates and one leaves as a TODO. A
+        site that one path translates and another does not has its TODO text in both walks, so the count of texts
+        cannot show the loss (D2RG36's sleepers, GPL 244@0x0892; task join-drops-translated-site)."""
+        return done & {where for where, _text, _why in self.todo[ntodo:]} - self.done
 
     def ctx_snapshot(self):
         """The script dialogs and object trigger handlers a walk registered (driver.script_dialog,
@@ -1065,6 +1089,7 @@ class InitBuilder:
 
     def walk_units(self, key, addr, first=0):
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
+        self.done = set()                                  # the sites a path of this walk translates (lost_sites)
         self.dying_units = {}                              # the units the area script runs (dying_cut): id -> living twin
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
@@ -2521,7 +2546,11 @@ class InitBuilder:
                     env.update(gamelevel.known(ins.args[1], env, len(alts) - 1))
                     path = C.simplify(('and', [path, f])); env[vk] = v
                     actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); addr = nxt; continue
-                self.do_set(ins, env, actions, key); addr = nxt; continue
+                noted = len(self.todo)
+                self.do_set(ins, env, actions, key); addr = nxt
+                if len(self.todo) == noted:
+                    self.done.add(self.site(key, ins))
+                continue
             if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU') and (know := self.know_actor_range(key, addr, stack, env)):
                 (op, rn), f = know
                 if f[0] == 'const':
@@ -2605,6 +2634,8 @@ class InitBuilder:
                 env[stale] = C.STALE
             if why:
                 self.note(key, ins, why, actions)
+            elif acts:
+                self.done.add(self.site(key, ins))
             if n == 'FIGHT' or (acts and A.ends_handler(ins, env, cid, self.ctx)):
                 break
             addr = nxt
