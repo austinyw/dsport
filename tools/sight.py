@@ -6,7 +6,8 @@ GameScript/GSUtils.cpp), 28 for every creature: about 9 cells. So a creature who
 gets that stat raised by a permanent effect in its CRE (`widen`, called when the script goes into the CRE).
 
 The stat is also how far a creature picks its combat targets and casts, so only a neutral one keeps it: DSDIFF, the
-race script of every monster, applies RESET_SPL as soon as it is hostile or on the party's side (`reset_block`). The sight
+race script of every monster, applies RESET_SPL once it is hostile or on the party's side (`reset_block`; not in the
+middle of a walk, SPARE_WALK). The sight
 handlers run for a creature that is not hostile only (bafbuild.dispatch_guard), so a hostile one needs no long sight.
 """
 import os, re
@@ -17,6 +18,11 @@ MARGIN = 2                # Range(X, r) is true up to r + 1 on the search map's 
 MAX = 255                 # GemRB's maximum of the stat
 RESET_SPL = 'DSSIGHT0'
 MOD_ABSOLUTE = 1
+# Triggers for a block that need not run at once. A block that fires stops whatever its creature is doing
+# (GameScript::Update calls Stop()), so a one-time block would end the first walk of a creature that a script has just
+# made and sent off (task fresh-creature-walk-cut-by-sight). With these it waits until the creature is idle, a fight
+# is on, or it sees an enemy (then DSCOMBAT takes over in the same pass anyway).
+SPARE_WALK = ('OR(3)', 'ActionListEmpty()', '!CombatCounter(0)', 'See(NearestEnemyOf(Myself))')
 
 _SEE = re.compile(r'!?See\(([^()]*)\)')
 _RANGE = re.compile(r'!?Range\(([^(),]*),(\d+)\)')
@@ -52,7 +58,7 @@ def widen(cre, value):
 
 def reset_block():
     """(triggers, actions) of the DSDIFF block that gives a hostile or allied creature its normal sight back."""
-    return (['!Allegiance(Myself,NEUTRAL)', f'CheckStatGT(Myself,{DEFAULT},{IE_VISUALRANGE})'],
+    return (['!Allegiance(Myself,NEUTRAL)', f'CheckStatGT(Myself,{DEFAULT},{IE_VISUALRANGE})', *SPARE_WALK],
             [f'ApplySpellRES("{RESET_SPL}",Myself)', 'Continue()'])
 
 
