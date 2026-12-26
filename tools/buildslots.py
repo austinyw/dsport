@@ -17,7 +17,8 @@ and append one JSON line per completed stage to TIMES (main's work/build-times.j
 tools/build_times.py reports them per game.
 
 progress() and the repeated lines of a slot wait keep a build that works from being silent: workers.gate_work kills a gate
-that printed nothing for GATE_SILENT_MIN (gate-limit-serial-builds, 2026-12-24).
+that printed nothing for GATE_SILENT_MIN (gate-limit-serial-builds, 2026-12-24). In a player's install the same calls
+feed the percentage (installprogress.event).
 
 Remote slots (remote-build-slots, 2026-12-19): remote_stage_a() runs a full or large Stage A on a LAN host
 (tools/remote_build.py) instead of here. A host of tools/remote_hosts.json takes part by its `pool` key: "first"
@@ -36,7 +37,7 @@ slot, else the local build, which keeps trying the remote slots while it waits f
 import contextlib, ctypes, json, os, time
 from ctypes import wintypes
 
-import paths
+import installprogress, paths
 
 # 3 since build-pool-third-slot (2026-12-19): with workers at 1.3 GB, a pool opening beside two others got 5-8
 # workers in every sample (a trial DS2 Stage A on slot 3: 8 workers, 1887 s, no wait); with three open, a fourth
@@ -84,6 +85,7 @@ class StageTimer:
     def __init__(self, game, stage, clock=time.perf_counter):
         self.game, self.stage, self.clock = game, stage, clock
         self.phases, self.workers, self.name, self.extra = {}, 1, None, {}
+        self.items = {}                                    # kind -> how many progress() saw
         self.t = clock()
 
     def phase(self, name):
@@ -102,7 +104,8 @@ class StageTimer:
         return {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(),
                 'tree': os.path.basename(paths.CHECKOUT), 'game': self.game, 'stage': self.stage,
                 'workers': self.workers, 'total': round(sum(self.phases.values()), 2),
-                'phases': {k: round(v, 2) for k, v in self.phases.items()}, **self.extra}
+                'phases': {k: round(v, 2) for k, v in self.phases.items()},
+                **({'items': self.items} if self.items else {}), **self.extra}
 
 
 _timer = None            # the stage this process is building; None outside a build (phase() is then a no-op)
@@ -114,21 +117,32 @@ def stage_start(game, stage, name, **extra):
     global _timer
     _timer = StageTimer(game, stage)
     _timer.extra = {k: v for k, v in extra.items() if v is not None}
-    _timer.phase(name)
+    installprogress.event('stage', stage)
+    phase(name)
 
 
 def phase(name):
     if _timer:
         _timer.phase(name)
+        installprogress.event('phase', name)
 
 
 _progress_at = 0.0       # when progress() last printed
+_item_at = 0.0           # when it last sent a count to a player's install
 
 
-def progress(what):
+def progress(what, kind=None):
     """Print where the running stage is, at most every PROGRESS_S: called per item of the loops that can run for an hour
-    without output (serial dialogs and scripts). Per item done, never from a timer: a hung loop must stay silent."""
-    global _progress_at
+    without output (serial dialogs and scripts). Per item done, never from a timer: a hung loop must stay silent.
+    kind: what is counted (default: the phase's name), a key of installprogress.ITEMS."""
+    global _progress_at, _item_at
+    if _timer:
+        kind = kind or _timer.name
+        _timer.items[kind] = _timer.items.get(kind, 0) + 1
+        if installprogress.on() and time.time() - _item_at >= 1:
+            _item_at = time.time()
+            for k, n in _timer.items.items():
+                installprogress.event('item', k, n)
     if _timer and time.time() - _progress_at >= PROGRESS_S:
         _progress_at = time.time()
         print(f'  {time.strftime("%H:%M")} {_timer.name}: {what}', flush=True)
@@ -139,6 +153,7 @@ def pool_opened(workers, waited):
     if _timer:
         _timer.waited(waited)
         _timer.workers = workers
+        installprogress.event('pool', workers)
 
 
 def stage_workers():
