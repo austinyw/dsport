@@ -2819,6 +2819,18 @@ def others_chain(e, ch, k, tgt, env):
     return ('bin', [y for i, x in enumerate(es) for y in ((x,) if i == 0 else ('&&', x))]), ch.ins[k].addr + ch.ins[k].size
 
 
+# Items that lie on the ground only where the party drops them (DS1): the genie's bottle, the smith's pliers, the wyvern
+# hook. What the party drops becomes a pile GemRB makes, without a name: no trigger and no Python function finds one
+# ("Items on the ground", item-conversion.md). A test for one near somebody is then false, as in DS while the party or its
+# owner carries it (GPL 149@0x03b1: an item in a pack is 999 away). GPL 8@0x10d6 was taken as true: the guard 89 said
+# "There it is!" with no pliers in sight (task ds1-untranslated-sites-rest)
+DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}}
+
+
+def _dropped_item(ins):
+    return any(x[0] == 'name' and x[1] in DROPPED_ITEMS.get(GAME, ()) for x in map(unwrap, ins.args[:2]))
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -2827,6 +2839,8 @@ def range_formula(ins, op, n, env, chunk):
     or (in a talk) the talker: the owner stands next to the talker, so the talker's distance to o is the
     owner's. In a script (bafbuild sets _owner/_geom) the owner must be one side (an area owner has no
     position, so only presence tests), or the sides are the party and a creature (mirror_formula)."""
+    if _dropped_item(ins) and op in _RANGE_OPS:
+        return ('const', _RANGE_OPS[op](999, n))
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
     if area_host and env.get('_usewith_item') is not None and env['_usewith_item'] == (env.get('_owner') or (None,))[0] \
@@ -2991,6 +3005,8 @@ def get_los_formula(ins, env, chunk):
     the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
     NextTriggerObject distance (neither side the owner) stays a distance test: GemRB has no sight test between two other
     objects, and DS's sight lines are mostly open where those scripts run."""
+    if _dropped_item(ins):
+        return ('const', False)
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
