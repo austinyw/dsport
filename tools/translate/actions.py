@@ -650,13 +650,14 @@ def _fetch(ins, env, chunk, ctx):
         return None
     _, px, py = ctx.point(ctx.region, *spot)
     # the walk may end beside the spot, and PickUpItem looks only at the pile of the taker's own 16x12 px square.
-    # Uninterruptible: a hostile taker's combat script would clear the errand (DS2's thief 60, GPL 149)
-    walk = f'MoveToPoint([{px}.{py}])'
-    take = [f'JumpToPoint([{px}.{py}])', f'PickUpItem("{C.item_res(item)}")', 'SetInterrupt(TRUE)']
+    # NoInterrupt: a hostile taker's combat script would clear the errand (DS2's thief 60, GPL 149);
+    # SetInterrupt(FALSE) before a MoveToPoint does not hold, the walk clears the flag
+    walk = f'MoveToPointNoInterrupt([{px}.{py}])'
+    take = [f'JumpToPoint([{px}.{py}])', f'PickUpItem("{C.item_res(item)}")']
     order = _order(ins.args[1], 'FETCH', env, chunk, ctx)
     if getattr(ctx, 'in_dialog', False):        # his own script walks after the talk, as for GOXY
         return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, '\n    '.join(take)))})']
-    return order + [a for x in ['SetInterrupt(FALSE)', walk, *take] for a in _who_actions(who, x)]
+    return order + [a for x in [walk, *take] for a in _who_actions(who, x)]
 
 
 def _clones(x):

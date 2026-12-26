@@ -452,10 +452,10 @@ def ds_alignment(a):
 
 
 # DS1 creatures that a script creates but the game's data lacks, so the original could never show them:
-# object -> (name, object whose picture it borrows, object whose character record it borrows). Alhena, who thanks the
+# object -> (name, party figure it is drawn as, object whose character record it borrows). Alhena, who thanks the
 # party at the elven caravan's fire after the victory, has no OJFF and no record: she gets the human woman's party
 # figure and the record of the caravan's human Visitor (ds1-alhena-campfire-on-foot).
-STAND_INS = {212: ('Alhena', sprites.PC_FIGURE_OJFF + rules.pc_figure(1, True), 206)}
+STAND_INS = {212: ('Alhena', rules.pc_figure(1, True), 206)}
 
 
 class ActorBuilder:
@@ -482,7 +482,7 @@ class ActorBuilder:
         for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
             if i in self.monsters:
                 self.monsters[i] = {**self.monsters[i], 'classes': cls}
-        self.art = {}                                # oid -> the object whose picture it borrows (STAND_INS)
+        self.art = {}                                # oid -> the party figure it is drawn as (STAND_INS)
         for i, (name, art, record) in ({} if getattr(game, 'ds2', False) else STAND_INS).items():
             self.art[i] = art
             self.monsters[i] = {**self.monsters[record], 'rdff_id': i, 'name': name, 'carried': []}
@@ -600,7 +600,8 @@ class ActorBuilder:
             cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
-        art = self.art.get(oid, oid)
+        figure = self.art.get(oid)
+        art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
         oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
@@ -629,6 +630,8 @@ class ActorBuilder:
             for suf in ('G1', 'G1E'):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
+        if figure is not None:                       # the party's own animation: its speed (moverate.2da) and cadence
+            anim_id = rules.PC_ANIM_BASE + figure
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
         cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name

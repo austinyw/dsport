@@ -4852,7 +4852,7 @@ def walk_blocks(ctx, oid):
         if isinstance(py, tuple):               # FETCH: (y, the action that takes the item)
             out += (f'\n// FETCH in a dialog: object {oid} walks to [{px}.{py[0]}] after the talk and takes the item ({v} = {k})\n'
                     f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
-                    f'    SetInterrupt(FALSE)\n    MoveToPoint([{px}.{py[0]}])\n    {py[1]}\nEND\n')
+                    f'    MoveToPointNoInterrupt([{px}.{py[0]}])\n    {py[1]}\nEND\n')
             continue
         if (px, py) == C.PARTY_POINT:
             # the wait: the dialog's owner beside Player1 blocks the path until it has left (actions.py, GO)
