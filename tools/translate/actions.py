@@ -562,6 +562,11 @@ def owner_id(e, ctx, env=None):
     return None
 
 
+def click_next_var(point):
+    """Set once the USE of placed object `point` made a creature that can be used too (ctx.click_next)."""
+    return f'TF{point}'
+
+
 # DS2 objects whose OBJEX.GFF RDFF holds items and that a TRANSFORM puts in a placed object's place -> those items: the
 # skeleton 5510 becomes the bones 5511 (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514
 CONTENTS = {5511: (5501,)}
@@ -2209,9 +2214,14 @@ def _map_action(ins, env, chunk, ctx):
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
-                    # placement, takes no more clicks; the new creature has its own handlers
-                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
-                            'TriggerActivation(Myself,0)'], None
+                    # placement, takes no more clicks; the new creature has its own handlers. One that can be used
+                    # again (a berry bush picked once) gets the point's clicks: GemRB takes a click on a creature
+                    # only at its feet, not on its picture (bafbuild.click_next_blocks)
+                    done = 'TriggerActivation(Myself,0)'
+                    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
+                        ctx.click_next[point] = oid
+                        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
+                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done], None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2697,9 +2707,11 @@ def new_copy(oid, ctx):
     """Actions before a CLONE of creature `oid`: in DS a new copy has its template's allegiance, whatever
     SET_ALLEGIANCE gave the copies before it, but AL<oid> / FS<oid> would hand it on. DS2's road groups (GPL
     45@0x0aa8) come again after a fight: without this the second group arrives hostile. A copy that applied the old
-    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Only for ctx.copied,
-    not for ctx.templates (tasks allegiance-computed-clones, allegiance-template-carryover)."""
-    if oid not in getattr(ctx, 'copied', ()):
+    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Not for
+    ctx.hostile_records: DS1's CREs are all built neutral, so the old value is nearer to those creatures' own side.
+    A TRANSFORM does not clear: its scripts give the new object's allegiance before it is made
+    (ds2_set_allegiance). Tasks allegiance-computed-clones, allegiance-template-carryover."""
+    if not has_copies(oid, ctx) or oid in getattr(ctx, 'hostile_records', ()):
         return []
     return [f'SetGlobal("{v}","GLOBAL",0)' for v in
             [allegiance_var(oid)] + ([faction_var(oid)] if getattr(ctx, 'game', 'ds1') == 'ds2' else [])]
