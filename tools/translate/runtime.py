@@ -793,7 +793,7 @@ def assign_time(tgt, name, val, env, chunk, ctx):
         for p in ('_clock', '_clockd', '_sum'):
             env.pop(f'{p}{key}', None)
         env[key] = C.OPAQUE
-        acts = _call(got[0], got[1], ctx)
+        acts = _call(got[0], got[1], ctx) + C.clock_mark(name)
         for K in sorted(ctx.clock[name]):
             t = C.clock_timer(name, K)
             acts += [f'SetGlobalTimer("{t}","GLOBAL",0)', f'AddGlobals("{t}","DSOV")']
