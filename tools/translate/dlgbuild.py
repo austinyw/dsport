@@ -226,6 +226,13 @@ def subst_yes_no(e, v):
     return e
 
 
+# Conditions that are always true where no trigger expresses them, (game, chunk, address):
+# DS1 GPL 143@0x15dc "is Mirlon more than a cell away from (lnum[0], lnum[1])": each case of COMPARE(gnum[13]) sets the two,
+# and then a cell test does it. Only the last case and the path past all cases leave them 0, the map's corner, where he
+# never is (task ds1-untranslated-sites-rest)
+ALWAYS_TRUE = {('ds1', 143, 0x15dc)}
+
+
 class Alt:
     __slots__ = ('cond', 'actions', 'target', 'label')    # label: the player's 'Yes' / 'No', None = goes on
 
@@ -1411,6 +1418,8 @@ class DialogBuilder:
             steps = f[0] != 'const' and pending_steps(actions)
             return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
+            if (C.GAME, chunk, ins.addr) in ALWAYS_TRUE:
+                return ('const', True)
             if not quiet:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
