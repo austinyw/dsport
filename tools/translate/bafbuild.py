@@ -355,6 +355,17 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
+def click_next_blocks(point, oid, guard):
+    """The info point of placed object `point` once its USE made creature `oid` of it (actions, TRANSFORM): a click
+    starts the creature's click dialog while the creature is there, and switches the point off after that (the berry
+    bush 3535, picked once: 3538; picked twice: the bare 3541)."""
+    who, made = C.obj_script_name(oid), f'Global("{A.click_next_var(point)}","GLOBAL",1)'
+    return f'// clicks on object {point} after its USE made creature {oid} of it\n\n' + '\n'.join(
+        'IF\n' + ''.join(f'  {t}\n' for t in [*guard, made, there]) + f'THEN\n  RESPONSE #100\n    {act}\nEND\n'
+        for there, act in ((f'Exists("{who}")', f'ActionOverride("{who}",StartDialogNoSet(Player1))'),
+                           (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
+
+
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
@@ -783,11 +794,12 @@ class InitBuilder:
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
         code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
-        (actions.award_counters)."""
+        (actions.award_counters); and the id of the object used (core.USED_LOCALS: GPL 79's fan, one dialog each)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c) \
+                | {k for n, k in C.USED_LOCALS if n == c}
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -4932,10 +4944,11 @@ def rest_cure_blocks():
 
 
 def charges_block():
-    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    """Global-script block: the drinks in DS2's font and Cup of Life, the fans' facings (core.FIELD7_CHARGED), once
+    per game."""
     acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
                    if C.ITEM_CHARGES.get(o))
-    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+    return (f'// the drinks in the font and the Cup of Life, the way the fans face (bafbuild.charges_block)\n'
             f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
             f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
 
@@ -5412,6 +5425,8 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
+                if byid.transforms_by_id(ctx, ch, off):    # it must know which of its creatures speaks
+                    ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']
@@ -5582,7 +5597,8 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
-            h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
+            # a TRANSFORM of the clicked object (actions.map_action)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and byid.transforms_by_id(ctx, ch, off)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
@@ -5632,6 +5648,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if letter == 'N':
+                    guard = guard + S.arrival_guard(ch, off, oid, ctx)
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
@@ -5648,6 +5666,10 @@ def translate_inits(ctx, regions, src_dir):
                 # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
+            made_of = ctx.click_next.get(oid) if h.click_point else None
+            if made_of is not None:
+                add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
+                guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, gamelevel, idvars, loops, partymenu, patrol, renameloop, stores
+from translate import arith, byid, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, renameloop, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -720,6 +720,10 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
+                if len(ways) > 1:
+                    return self.fork(chunk, stack, ways)
+                (_, addr, env, actions), = ways; continue
             if self.fork_sets and (way := idvars.pick(ins, env, chunk, ch)) is not None:    # an object id in a variable
                 if way[0] == ('num', 1):                   # only one object it can be
                     env = idvars.split(env, way[1]); continue
@@ -2733,6 +2737,11 @@ class DialogBuilder:
                 self.states.append(clone)
                 tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
+        if fresh and byid.transforms_by_id(self.ctx, chunk, addr):     # a click on a picked berry bush: picking says nothing
+            for a in alts:
+                if a.target == END and a.actions and a.cond != ('const', False):
+                    self.states.append({'text': HELPER, 'trans': self.continue_trans([Alt(('const', True), list(a.actions), END)])})
+                    self.roots.append((a.cond, len(self.states) - 1))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
         if self.num_vars:
