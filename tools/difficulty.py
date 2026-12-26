@@ -110,13 +110,14 @@ def write_baf():
     block(*rearattack.monster_block())
     import sight
     block(*sight.reset_block())      # a creature that turns hostile loses its long scripted sight (tools/sight.py)
+    # SPARE_WALK: neither these blocks nor the one above end a walk the creature was just given
     # actions before SetGlobal: a cleared action queue leaves the flag unset and the block fires again
-    block(['InParty(Myself)', f'!Global("{VAR}","LOCALS",0)'],
+    block(['InParty(Myself)', f'!Global("{VAR}","LOCALS",0)', *sight.SPARE_WALK],
           [f'ApplySpellRES("{REMOVE}",Myself)', f'SetGlobal("{VAR}","LOCALS",0)'])
     for lvl, (_ds, bonus, *_rest) in sorted(LEVELS.items()):
         code = bonus + 10 if bonus else 0
         acts = [f'ApplySpellRES("{REMOVE}",Myself)', f'ApplySpellRES("{REMOVE_PARTY}",Myself)'] + ([f'ApplySpellRES("{SPELLS[bonus]}",Myself)'] if bonus else [])
-        block([f'Difficulty({lvl})', '!InParty(Myself)', f'!Global("{VAR}","LOCALS",{code})'],
+        block([f'Difficulty({lvl})', '!InParty(Myself)', f'!Global("{VAR}","LOCALS",{code})', *sight.SPARE_WALK],
               acts + [f'SetGlobal("{VAR}","LOCALS",{code})'])
     return '\n'.join(out)
 

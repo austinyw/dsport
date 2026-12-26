@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, sight, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -493,13 +493,15 @@ class ActorBuilder:
     def psi_script(self, m):
         """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
         DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
-        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. Named by set and PSP."""
+        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. It waits while the creature walks
+        with no enemy about (sight.SPARE_WALK). Named by set and PSP."""
         s, psp = m['psionic_set'], m['psp']
         name = f'DSPI{s}{psp:03d}'
         assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
+        spare_walk = '\n  '.join(sight.SPARE_WALK)
         self.psi_scripts[name] = (
             '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
-            f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
+            f'IF\n  Global("DSPSET","LOCALS",0)\n  {spare_walk}\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
             f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
             '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
             + '\n'.join(dscombat.psi_check_blocks(s)))
