@@ -31,6 +31,7 @@ import collections, functools, glob, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 import doors, paths, readahead
 from translate import submaps
+from walkers import IE_NPCBUMP
 
 CELL = 48                                                 # area pixels per DS cell
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
@@ -931,11 +932,12 @@ class World:
                   [f'SetGlobal("{q}","GLOBAL",0)', f'MoveGlobal("{self.name(r, MAIN)}","{n}",{self.cell(r, way.outside)})'])
         for n, (src, x, y), k in sorted(((n, w, k) for (q, n), ws in self.goes.items() if q == r for w, k in ws.items()), key=str):
             q, to = f'DSW{r:02X}_{n}', self.place(r, x, y)
-            if to is MAIN:                                # out of the doorway, then on along the street
+            if to is MAIN:                                # out of the doorway, then on along the street, past who stands in the way
+                # (the Visionary: the guard at the gate). Only there: in a house it could push the party onto the exit
                 then, at = k + 100, self.cell(r, self.way(r, src).outside)
                 if p is MAIN:
                     block([f'Global("{q}","GLOBAL",{then})', f'InMyArea("{n}")'],
-                          [f'SetGlobal("{q}","GLOBAL",0)', f'ActionOverride("{n}",MoveToPoint([{x}.{y}]))'])
+                          [f'SetGlobal("{q}","GLOBAL",0)', f'ChangeStat("{n}",{IE_NPCBUMP},1,FALSE)', f'ActionOverride("{n}",MoveToPoint([{x}.{y}]))'])
             else:
                 then, at = 0, self.local(r, to, f'[{x}.{y}]')
             there = [f'!InMyArea("{n}")']
