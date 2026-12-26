@@ -57,6 +57,9 @@ class Ctx:
         mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
+        # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
+        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
+            if game == 'ds1' and os.path.exists(mons) else set()
         C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
                            if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
@@ -79,7 +82,7 @@ class Ctx:
             from translate import patrol
             self.templates |= {oid for g in patrol.GROUPS.items() for oid in g}
         # creatures only a computed or nested CLONE makes and a SET_ALLEGIANCE names: it reaches all their copies
-        # too, and a new copy starts with its own allegiance (actions.new_copy)
+        # too (a new copy starts with its own allegiance: actions.new_copy)
         self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
@@ -742,7 +745,7 @@ class UnlistedCtxField(Exception):
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
     'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'real_times', 'templates',
-    'copied', 'transformed',
+    'copied', 'hostile_records', 'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
