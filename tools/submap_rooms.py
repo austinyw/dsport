@@ -135,7 +135,7 @@ class World:
 
     def frame(self, r, i):
         """(origin, size) of open room i in area px."""
-        rect, crop = self.table[r][i].rect, self.areas[r]['crop']
+        rect, crop = submaps.box(self.table[r][i]), self.areas[r]['crop']
         at = submaps.origin(rect, crop)
         end = [min(rect[k] + rect[k + 2], crop[k + 2] // 16) - crop[k] // 16 for k in (0, 1)]
         return at, tuple(-(-(end[k] * CELL - at[k]) // 64) * 64 for k in (0, 1))
@@ -945,6 +945,25 @@ def room_cut(world, r, entrances=()):
     return [tuple(q) for q in rects], walls, [], stand
 
 
+def edge_objects(world):
+    """[(area, kind, name, room)]: what stands in no room, one cell from an open room and from no closed one. It stays
+    in the region area, where nobody can reach it, until submaps.EDGE gives its cell to the room."""
+    import rgn2area
+    out = []
+    for r in sorted({r for r, _ in world.opened}) if world.game == 'ds2' else ():
+        a = world.areas[r]
+        for kind in ('actors', 'doors', 'containers', 'regions'):
+            for it in a.get(kind) or ():
+                x, y = (int(v) // CELL for v in rgn2area.anchor(kind, it))
+                cx, cy = x + a['crop'][0] // 16, y + a['crop'][1] // 16
+                if (x, y) == (0, 0) or submaps.room_at(r, cx, cy) is not None:
+                    continue                               # cell 0,0: World.place
+                near = {submaps.room_at(r, cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - {None}
+                if near and all((r, i) in world.opened for i in near):
+                    out.append((world.name(r, MAIN), kind, it.get('name') or it.get('script_name') or it.get('oid'), min(near)))
+    return out
+
+
 def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
@@ -961,6 +980,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
+    for area, kind, name, i in edge_objects(world):
+        print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
     for (r, i), why in sorted(world.problems.items(), key=str):
         for kind, lines in why.items() if (r, i) in opened else ():
             print(f'  warning: {rooms[r, i].name} is open but {kind}: {len(lines)} ({sorted(lines)[0][:140]})')
@@ -1085,7 +1106,7 @@ def load(src):
         n = os.path.basename(f)
         r, s = int(n[2:4], 16), areasrc.parse(open(f, encoding='utf-8').read(), f)
         if r in areas:
-            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, areas[r]['crop'])
+            at = submaps.origin(submaps.box(submaps.table('ds2')[r][int(n[4:6])]), areas[r]['crop'])
             for k in ('doors', 'regions', 'actors', 'containers'):
                 for x in s[k]:
                     x = dict(x, **{q: [[a + at[0], b + at[1]] for a, b in x[q]] for q in ('closed', 'open', 'poly') if x.get(q)})
