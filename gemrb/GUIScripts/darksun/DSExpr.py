@@ -1021,7 +1021,10 @@ def _lay(k, item, who, slot, *creatures):
 		return 1
 	at = _locate('"DS%d"' % oid)
 	if at:
-		v = at[1] << 16 | at[0]
+		# a step from the body, towards who opened it: a click on the very spot talks to the body, not to the pile
+		feet = _feet(slot)
+		x, y = ((f > p) - (f < p) for f, p in zip((feet & 0xFFFF, feet >> 16), at))
+		v = at[1] + 40 * y << 16 | at[0] + 40 * x
 	else:
 		v = Global("LP_%d" % oid) or (_spot(oid) if len(_cells("O%d" % oid)) == 1 else _feet(slot))
 	place = "[%d.%d]" % (v & 0xFFFF, v >> 16)
