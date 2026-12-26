@@ -59,6 +59,9 @@ NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceO
 WALK_TO = re.compile(r'MoveToObject\w*\((?:"(\w+)"|\w+)[,)]')
 # a test only one near the party passes, or one in the area of the script that runs (DS430 looks at DS3)
 BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)\w*",\d+\)|InMyArea\("(DS\d+)\w*"\))$')
+# the name a copy wears for one call (runtime._Encoder.copies): read, renamed and named back in one list, never mailed. From
+# a queue it came after the naming back, and Romila was DS173_P1 for good (dialog-action-order-hash-seed)
+WORN = re.compile(r'SetScriptName\("(DS\d+)","\1_P\d+"\)$')
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -369,6 +372,9 @@ class World:
             post[p].append(self.local(r, p, ln))
             self.refs[r] += 1
         for ln in lines:
+            if WORN.match(ln):
+                out.append(ln)
+                continue
             m = LEAVE.search(ln)
             if m:                                         # the party (or a creature) to an open room of this region
                 p = self.place(r, m[3], m[4]) if m[1] == f'{self.tag}RG{r:02X}' else MAIN
@@ -1186,6 +1192,10 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # the names a copy wears for one call stay in the list that gives them back
+    worn = [f'SetScriptName("{a}","{b}")' for a, b in (('DS9', 'DS9_P1'), ('DS9', 'DS9_P2'), ('DS9_P1', 'DS9'), ('DS9_P2', 'DS9'))]
+    w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS8")', '\n      '.join(worn))}, {(0x42, 2)})
+    assert 'G0010001' not in w.run()[0], 'the list is left as it is'
     # a state of someone elsewhere is a flag of its place; who walks to whom does so where both can be; the view
     # goes only to one the tests find beside the party
     order = lambda *acts: '\n      '.join(acts)

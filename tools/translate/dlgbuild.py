@@ -1073,7 +1073,7 @@ class DialogBuilder:
             if i.name == 'ACCUM':
                 self._reads(i.args, chunk, tested)
         self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+        seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
@@ -1083,7 +1083,7 @@ class DialogBuilder:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
-        for v in written:
+        for v in sorted(written, key=repr):                # env's order: not Python's hash seed's
             was = env.get(v) if v[0] == 'lflag' and self.collapse else None
             C.forget(env, v)
             env.pop(f'_sum{v}', None)
@@ -1173,7 +1173,7 @@ class DialogBuilder:
         finally:
             del self.todo[todos:]
         out = {}
-        for key in {k for _, sets in paths for k in sets}:
+        for key in dict.fromkeys(k for _, sets in paths for k in sets):     # not a set: its order is the marks' numbers
             hits = [(sets[key], cond) for cond, sets in paths if key in sets]
             old = env.get(key); names = C.formula_globals(('or', [g for _, g in hits]))
             if type(old) is int:
@@ -1658,7 +1658,7 @@ class DialogBuilder:
             paths = self._choice_paths(chunk, ins.addr, end, dict(env), {}, ('const', True), len(stack))
         except _NoChoice:
             return None
-        keys = {key for _, w in paths for key in w}
+        keys = dict.fromkeys(key for _, w in paths for key in w)            # not a set: its order numbers the choices
         if not keys or len(paths) < 2:
             return None
         for key in keys:
@@ -2505,7 +2505,7 @@ class DialogBuilder:
         if written is None or not forks:
             return None
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+        seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))

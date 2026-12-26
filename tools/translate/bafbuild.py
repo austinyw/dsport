@@ -1432,7 +1432,7 @@ class InitBuilder:
         reads, regs = set(), set(CARRIED_REGS)
         for k, a in ((key, addr), *stack):
             reads |= self.teleport_reads(k, a)
-        out = {k: env[k] for k in reads if type(env.get(k)) is int or C.name_value(env.get(k)) is not None}
+        out = {k: env[k] for k in sorted(reads, key=repr) if type(env.get(k)) is int or C.name_value(env.get(k)) is not None}
         for r in regs:
             ref = env.get(f'_reg{r}')
             if ref and FIXED_REF.match(ref) and any(self.reads_register(k, a, r) for k, a in ((key, addr), *stack)):
@@ -2000,7 +2000,7 @@ class InitBuilder:
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
-        for k in differ:
+        for k in sorted(differ, key=repr):
             if k in scratch:
                 merged.pop(k, None)
             else:
