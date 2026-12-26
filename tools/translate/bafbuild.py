@@ -6004,6 +6004,8 @@ def translate_inits(ctx, regions, src_dir):
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
                 if searched or inside:
                     fx, fy = loot_point(a, poly, ux)
+                    if inside and len(boxes) == 1 and any(f'spot({oid})' in t for t in ctx.tra.text.values()):
+                        fx, fy = mid(placed_cells(a, oid)[ks[j]])     # one pile with what its dialog lays (DSExpr._spot)
                 if inside or '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region

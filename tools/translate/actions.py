@@ -577,6 +577,11 @@ CONTENTS = {1015: (902,), 2217: (648, 901), 2231: (906,), 3086: (31942, 813, 818
             5511: (5501,)}
 
 
+# The bodies DS2 makes where a creature died or falls (GPL 80@0x00bf, 123@0x0321, 126) are creatures in the port, whose click
+# box (16 px left and right, 12 up and down) would cover the pile of the dead one's items: they lie 24 px behind it.
+LAID_BODIES = (5152, 5158)
+
+
 def _transform_contents(target, oid, env, chunk, ctx):
     """TRANSFORM of placed scenery into an object that holds items, from a dialog: no actor to replace, and the port's
     scenery has no pack, so the items lie where the object is -> actions, or None."""
@@ -745,6 +750,8 @@ def _create_at(cre, x, y, env, chunk, ctx):
                 return acts, None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
         ox, oy = cell_offset(ctx, dx, dy)
+        if C.GAME == 'ds2' and cre in map(C.cre_name, LAID_BODIES) and not ox and not oy:
+            oy = -24
         # a cell nobody can read (GETXY) still gets its creature, beside the player who set the script off, and a TODO: DS2 GPL
         # 16@0x05ae, the occupant of the sarcophagus just used
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], \
