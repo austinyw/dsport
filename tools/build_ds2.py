@@ -129,12 +129,12 @@ def split_submaps(areas, resource=None):
         x0, y0, x1, y1 = area.crop
         whole = (x0 // 16, y0 // 16, x1 // 16, y1 // 16)
         idx = submaps.rooms(r)
-        rects = [table[r][i].rect for i in idx]
+        rects = [submaps.own(table[r][i]) for i in idx]
         covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
         # the region area's own picture: submaps.REGION_BMPS, else a border that is the whole region (D2RG32)
         ramp = areas[RAMP_FROM[r]].art['pal'] if RAMP_FROM.get(r) in areas else None
         bmps = submaps.REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
-        if all(covers(*rc) for rc in rects):
+        if all(covers(*table[r][i].rect) for i in idx):
             region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
         subs = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx],
