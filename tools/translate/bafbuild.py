@@ -35,8 +35,8 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, partymenu, patrol, presence, renameloop, \
-    toggles, tryhints
+from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, onecall, partymenu, patrol, presence, \
+    renameloop, toggles, tryhints
 from translate import runtime as R
 from translate.instances import alive_blocks
 from translate.dlgportraits import default_pic, wrap_file
@@ -64,6 +64,10 @@ JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below 
 JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
 JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-5%)
 JOIN_BIG_MAX = 60
+# inits that must be over soon: no joins, whatever the size, and deeper splits. Each join or cut costs a pass, and D2RG33 took
+# up to eight of them behind its loops (task ds2-rg33-init-slow)
+FEW_PASSES = {'PD2RG33'}
+FEW_DEPTH, FEW_PATHS = 9, 128
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.cell_loop: the REQUESTs (doors, toggles, cells, allegiance) and the other instructions of a loop that
@@ -910,6 +914,8 @@ class InitBuilder:
         size = lambda us: sum(bcs_estimate(ps) for _, ps in us)
         job = (key, addr, first, self.rid, self.host, self.owner, self.pc, self.gname, getattr(self, 'stop', None),
                getattr(self, 'seed', None))
+        if self.pc in FEW_PASSES:
+            return self.walk_units(key, addr, first)
         hint = tryhints.find_joins(self.ctx.game, job)
         if hint:
             self.joins = frozenset(hint[0])
@@ -1105,8 +1111,6 @@ class InitBuilder:
         env0.update(self.seed)
         if self.handler and self.host == 'actor':
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
-        if self.pc == 'PD2RG33':
-            env0['_camp_init'] = True
         self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -1114,12 +1118,12 @@ class InitBuilder:
         self.resets, self.dlg_code = set(resets), set()
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
-            self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
+            self.unit, self.paths, self.max_depth = uid, [], FEW_DEPTH if self.pc in FEW_PASSES else MAX_DEPTH
             self.dying = (DEAD_OWNER, True) in locs
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
                 self.dying_units[uid] = None
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
-            self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
+            self.max_paths = MAX_SWITCH_PATHS if self.wide else FEW_PATHS if self.pc in FEW_PASSES else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             env.update(env.pop(CELLS, ()))                 # the cells a TELEPORT ahead reads (teleport_locals)
@@ -2083,6 +2087,16 @@ class InitBuilder:
                 actions.extend(patrol.fresh_group(env))       # and on to its CLONE
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
                 actions.extend(patrol.count_new(addr, env))
+            if onecall.starts(key, addr, self.ctx) and self.side_ret is None:
+                if not self.unit:                         # not in the arrival's pass: no object is found by its id yet
+                    return self.cut(key, addr, stack, env, path, actions, 'one call')
+                self.flush(env, actions)
+                got = onecall.translate(key, addr, env, self.ctx)
+                if got is not None:                       # a stretch with loops: the game runs it at once
+                    actions.extend(got[0])
+                    for where, i, why in got[1]:
+                        self.note(('GPL ', where), i, why, actions)
+                    addr = got[2]; continue
             way = idvars.pick(ins, env, cid, ch)
             if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
@@ -2723,7 +2737,8 @@ class InitBuilder:
                 env['_cellvar'] = {**env.get('_cellvar', {}), vk: cell}
                 env[vk] = C.OPAQUE; return
             if name and isinstance(v, int):
-                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v
+                actions.extend(C.clock_zero(name, v, env, vk, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
             a = C.rand_global_set(name, val, env, cid, vk)
@@ -4040,6 +4055,16 @@ def item_pair_entry(oid, k, item):
     return '\n'.join(out)
 
 
+def item_pair_forward(oid, item):
+    """Area block after the USE handlers: [Use] on `item` is [Use] on `oid` while the party has both. A USE handler
+    that `item` has here goes first (DS2's note 30048 is read in region 37; the rock 3506 joins them)."""
+    return '\n'.join([
+        f'// USEWITH of items {oid} and {item}: [Use] on item {item} in the inventory', '',
+        'IF', f'  Global("{iu_var(item)}","MYAREA",1)', f'  PartyHasItem("{C.item_res(oid)}")',
+        f'  PartyHasItem("{C.item_res(item)}")', 'THEN', '  RESPONSE #100',
+        f'    SetGlobal("{iu_var(item)}","MYAREA",0)', f'    SetGlobal("{iu_var(oid)}","MYAREA",1)', 'END', ''])
+
+
 def _use_replies(oid, hs, uid=None, copies=False):
     """The [Use <item>] replies of handlers `hs`. uid: what UW<..> is named after (placed_id), default oid. `copies`:
     the speaker is one of several placed copies that share the script; the reply marks it, so that it runs the handler
@@ -5176,8 +5201,9 @@ def translate_inits(ctx, regions, src_dir):
     made = None                                # the current handler's list in area_hosted (None: actor host)
     use_todos = set()                          # item USE handlers' TODOs written (once, not per region)
 
-    def item_use(rid, oid, ch, off, kind, pc, registered):
-        """The inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
+    def item_use(rid, oid, ch, off, kind, pc, registered, other=None):
+        """The inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script. `other`: it is
+        the handler of a USEWITH of `oid` with that item, both in the pack."""
         a, var = ctx.areas[rid], iu_var(oid)
         ctx.region = rid
         ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
@@ -5191,6 +5217,8 @@ def translate_inits(ctx, regions, src_dir):
                         gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
         h.dlg_gname = dict(h.gname)
         h.other_is_owner, h.usewith_item = True, oid            # gname[7] and gname[8] are the item
+        if other is not None:                                   # gname[7] is the item used on `oid`
+            h.usewith_item, h.carried_pair = other, True
         h.actor = 'pc'
         hu = h.build_handler(ch, off)
         head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
@@ -5214,6 +5242,16 @@ def translate_inits(ctx, regions, src_dir):
         if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
             for rid in area_text:
                 item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
+    # its USEWITHs of two items too (DS2's rock 3506 and note 30048): [Use] on either while the party has both
+    for oid, item, ch, off in C.GLOBAL_PAIRS:
+        ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid, item}
+        for rid in area_text:
+            item_use(rid, oid, ch, off, 'CREATE_USEWITH_TRIGGER', f'PW{oid}_{rid:02X}',
+                     [f'PartyHasItem("{C.item_res(o)}")' for o in (oid, item)], other=item)
+            blocks[('area', rid)].append((-1.5, item_pair_forward(oid, item)))
+            if (rid, item) not in item_use_done:
+                item_use_done.add((rid, item))
+                blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(item)))
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
@@ -5582,6 +5620,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if letter == 'N':
+                    guard = guard + S.arrival_guard(ch, off, oid, ctx)
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))

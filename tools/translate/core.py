@@ -1021,6 +1021,7 @@ USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CR
 
 GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
 USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+GLOBAL_PAIRS = []        # [(target, item, chunk, handler address)]: GLOBAL_MAS's USEWITHs of two items (scan_usewith)
 
 
 def scan_use_hosts(gpldata, field_types):
@@ -1045,9 +1046,11 @@ def scan_use_hosts(gpldata, field_types):
 
 
 def scan_usewith(gpldata, field_types):
-    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair). Needs ITEMS."""
+    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
+    Needs ITEMS."""
     import gplir
     out = {}
+    GLOBAL_PAIRS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1058,6 +1061,9 @@ def scan_usewith(gpldata, field_types):
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
                     t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
                     out.setdefault(t, set()).add(item)
+                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+                        GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
@@ -4838,6 +4844,15 @@ def clock_set(tgt, val, env, chunk, offsets):
     return None
 
 
+def clock_zero(name, v, env, vk, offsets):
+    """SET v = 0 on a variable the game compares with the clock -> its timers end too: `now > v` holds at once.
+    GPL 21@0x0393 (region 43) sends the patrol in now, whatever the clock set at the arrival still had to run."""
+    if v != 0 or not offsets or name not in offsets:
+        return []
+    env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+    return [f'SetGlobal("{clock_timer(name, K)}","GLOBAL",0)' for K in sorted(offsets[name])]
+
+
 def clock_add(tgt, amt, sign, env, chunk, offsets):
     """LONG+= / -= on a variable just set from gname[9] (env '_clock<vk>', '_clockd<vk>'): update its
     GemRB timers with SetGlobalTimer (constant) or SetGlobalTimerRandom (RAND), else None."""
@@ -5973,13 +5988,6 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
-            # DS2 GPL183 resets both counters to 164/175 before calling GPL27, and before its own loop
-            # @0x026d (every visit with gnum[85] bits 8192 and 16384 clear, ds2-rg33-gpl183-loop).
-            # Only the loop's increment reaches this test between resets. Other scripts
-            # can have missing TODO writers, so don't generalize to arbitrary pairs.
-            if (GAME == 'ds2' and env.get('_camp_init') and chunk in (27, 183) and op == '>'
-                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
-                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
