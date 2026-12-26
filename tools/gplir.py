@@ -283,6 +283,10 @@ class Chunk:
                 self.ins.insert(k + 1, Instr(at, i.op, i.name, i.args, i.extra))
                 self.ins[k + 1].size = after[0] + self.ins[k].size - at
                 self.ins[k].size = at - after[0]
+        for addr, name, args, new in gpl.REWRITES.get((tag, num), ()):
+            for i in self.ins:
+                if (i.addr, i.name, i.args) == (addr, name, args):
+                    i.args = list(new)
         for (addr, name, args), new in gpl.ADDED.get((tag, num), ()):
             k = next((n for n, i in enumerate(self.ins) if (i.addr, i.name, i.args) == (addr, name, args)), None)
             if k is None or self.ins[k].size <= len(new):

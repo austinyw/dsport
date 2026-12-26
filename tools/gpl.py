@@ -56,6 +56,18 @@ _AMBUSH = [(0x18, 'ACCUM', [('bin', (('var', 'gflag', 339), '==', ('num', 0)))])
            (0x1b, 'CREATE_INLOS_TRIGGER', [('num', 1), ('num', 133), ('name', 1297), ('num', 15)]), (0x67, 'ENDIF', [])]
 ADDED = {('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)]}
 
+# Tests the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)]; applied only where
+# the instruction has those args.
+# DS1 GPL 62 0x13cd (the final battle at Teaquetzl): Wyrmias (35) is there if he fled before (bit 128 of gnum[52]) or
+# bit 64 is clear (0x111c), and is greeted as "all-too familiar" if bit 128 or bit 64 is set. So "Fool! I was able to
+# complete my statue without the pieces that I sent you to get!" (bit 128 clear) could never come. Now the party knows
+# him if he fled, or if he sent it for the pieces (gflag[285]) and never got them (bit 16 is the finished statue, GPL 72
+# 0x1ab0); one who got them keeps the stranger's speech, for "Fool!" would be wrong (ds1-wyrmias-refused-quest-lines).
+_bit = lambda n, op: ('bin', (('bin', (('var', 'gnum', 52), '&', ('num', n))), op, ('num', 0)))
+REWRITES = {('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
+                            [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
+                                                                     '&&', _bit(16, '==')))))])]}
+
 
 def chunk(gpldata: GFF, tag: str, num: int) -> bytes:
     """A GPL/MAS chunk's bytecode with PATCHES applied: every decoder reads chunks through this."""
