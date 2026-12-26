@@ -3721,6 +3721,11 @@ def field7_name(oid):
     return f'F7_{oid}'
 
 
+def loot_name(oid):
+    """Where the items lie that a dialog gives to the clicked copy of scenery `oid` (bafbuild.searched_copies)."""
+    return f'LP_{oid}'
+
+
 def field86_name(oid):
     return f'F86_{oid}'
 
