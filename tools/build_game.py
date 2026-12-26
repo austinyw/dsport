@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
+import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
@@ -628,7 +628,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
+                [dsdeath.down_blocks(), missilerange.blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
                  actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator

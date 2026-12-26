@@ -21,6 +21,7 @@ import json, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import missilerange
 import paths
 import rules
 import spells
@@ -655,7 +656,7 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None, on_hit=No
         if bt.attacks:
             lines.append(f'Attacks per round: {bt.attacks / 2:g}')
         if bt.placement in (11, 12) or bt.equip & 0x10:
-            lines.append(f'Range: {bt.range}')
+            lines.append(missilerange.text(rec['base_name']))
         if bt.flags & 0x40:
             lines.append('Two-handed')
     if ac:
@@ -818,6 +819,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     ds2 = bool(getattr(game, 'ds2', False))
     renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    ranged = {}                                              # thrown or launcher resref -> base name
     weights = {}                                             # item resref -> ITM weight (lb)
     powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
     shot = launcher_dice(types, records)
@@ -883,15 +885,19 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
             sides, dice = bt.sides, bt.dice
             qualifier = 0
+            if bt.placement in (11, 12) or bt.equip & 0x10:  # the 2e rules' range, not the DS row's
+                reach = missilerange.itm_range(rec['base_name'])
+                if not ammo:
+                    ranged[itm_name(rdff)] = rec['base_name']
             if ammo:                                         # fired from a launcher
                 sides, dice, bits = shot[launcher]
                 dmg_type = IE_DAMAGE.get(bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
-                kind, rng, eflags, qualifier = 2, bt.range, 0, launcher
+                kind, rng, eflags, qualifier = 2, reach, 0, launcher
             elif uses_ammo(bt):                              # launcher: its qualifier finds the quivered ammo
-                kind, rng, eflags, qualifier = 4, bt.range, 0, launcher
+                kind, rng, eflags, qualifier = 4, reach, 0, launcher
                 launcher = 0
             elif bt.placement == 12:                         # thrown or self-contained missile weapon
-                kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
+                kind, rng, eflags = 2, reach, (1 if bt.equip & 0x10 else 0)
                 launcher = 0                                 # needs no launcher (a sling without the ammo bit)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
@@ -906,7 +912,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             if brk:
                 breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
-                exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, dmg, dmg_type,
+                exts.append((ext_header(2, 1, reach, bt.sides, bt.dice, bonus, dmg, dmg_type,
                                         0, 1, icon=F.resref(icon)), list(on_hit[1]) if on_hit else []))
         usability = 0
         if sid is not None:
@@ -953,6 +959,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
+    missilerange.write_table(out_dir, ranged)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
         open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
