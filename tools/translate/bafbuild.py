@@ -729,6 +729,8 @@ class InitBuilder:
             regs['_actor'] = who
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
+        if (C.GAME, key[1], addr) in SEED_FLAGS:
+            regs.update({k: v for k, v in env.items() if k[:1] == ('lflag',) and k[2] == key[1] and type(v) is int})
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
                 **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
                 **self.matched_switches(key, addr, stack, env)}
@@ -4848,7 +4850,17 @@ def walk_blocks(ctx, oid):
     return out
 
 
+# Dialogs that start with their chunk's flags known, (game, chunk, address). The junk piles of the pens (GPL 8@0x01e0): each
+# of the 15 finds sets one flag, and 13 IFs behind the switch lay what was found. With the flags unknown at the start that
+# was 2^13 ways, so the roll was fixed to its first case and every pile held dung (task ds1-untranslated-sites-rest)
+SEED_FLAGS = {('ds1', 8, 0x01e1)}
+
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
+
+
+# talk handlers that never say anything, {(game, chunk, address): why}
+SILENT_TALKS = {('ds1', 110, 0x0001): '; no effect: its first test, `SET_OTHER(..) || RANGE(..) < 10`, read left to right '
+                                      'is (0 or 1) < 10, so it always leaves (task ds1-oasis-guards-never-speak)'}
 
 
 def copy_talks(ctx, regions, placed_in):
@@ -5904,6 +5916,8 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    if ctx.game == 'ds1' and A.TAUNT_REGION in regions:
+        blocks.setdefault(('area', A.TAUNT_REGION), []).append((-2, A.arena_taunts(ctx)))
     talks = collections.defaultdict(list)
     for (rid, oid), (ch, off) in sorted(ctx.copy_talk.items()):
         d = C.dlg_name(ch, off)               # built by driver.translate_regions
@@ -5911,7 +5925,8 @@ def translate_inits(ctx, regions, src_dir):
             talks[oid].append((rid, d))
         elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
-                f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
+                f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}',
+                COPY_TALK_TODO + SILENT_TALKS.get((ctx.game, ch, off), ''))))
     for oid, t in talks.items():     # after its side, before its handlers
         blocks.setdefault(('actor', oid), []).append((-2.9, copy_talk_blocks(ctx, oid, t)))
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts

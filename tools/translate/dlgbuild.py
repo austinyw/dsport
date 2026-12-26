@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, renameloop, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -226,6 +226,13 @@ def subst_yes_no(e, v):
     if isinstance(e, list):
         return [subst_yes_no(x, v) for x in e]
     return e
+
+
+# Conditions that are always true where no trigger expresses them, (game, chunk, address):
+# DS1 GPL 143@0x15dc "is Mirlon more than a cell away from (lnum[0], lnum[1])": each case of COMPARE(gnum[13]) sets the two,
+# and then a cell test does it. Only the last case and the path past all cases leave them 0, the map's corner, where he
+# never is (task ds1-untranslated-sites-rest)
+ALWAYS_TRUE = {('ds1', 143, 0x15dc)}
 
 
 class Alt:
@@ -818,6 +825,8 @@ class DialogBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
                     actions.extend(got[0]); addr = got[1]; continue
+                if n == 'WHILE' and (got := renameloop.translate(ch, k, env, chunk, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':
@@ -1412,6 +1421,8 @@ class DialogBuilder:
             steps = f[0] != 'const' and pending_steps(actions)
             return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
+            if (C.GAME, chunk, ins.addr) in ALWAYS_TRUE:
+                return ('const', True)
             if not quiet:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
