@@ -1177,6 +1177,22 @@ class InitBuilder:
             out += [x for text, _func, cond in ins.extra['entries'] for x in (text, cond)]
         return out
 
+    @staticmethod
+    def next_code(ch, ins):
+        """The addresses in chunk `ch` that can run right after `ins`, its local calls and menu replies included."""
+        n, out = ins.name, []
+        if n in ('IF', 'WHILE'):                           # a false IF jumps to its ELSE and runs what is behind that
+            out.append(ch.false_target(ins))
+        elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+            out.append(gplir.addr_of(ins.args[0]))
+        elif n == 'MENU' and ins.extra:                    # a reply calls its function and comes back
+            out.extend(gplir.addr_of(f) for _text, f, _cond in ins.extra['entries'])
+        elif n == 'IFCOMPARE':
+            out.append(gplir.addr_of(ins.args[1]))
+        if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+            out.append(ins.addr + ins.size)
+        return out
+
     def dialog_reads(self):
         """The names of the locals that the code of this walk's dialogs reads: from each start and return address
         (dlg_code) on, the chunks it calls included."""
@@ -1197,20 +1213,11 @@ class InitBuilder:
             ins, cid = ch.ins[i], self.cid(key); n = ins.name
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
             DialogBuilder._reads(self.read_args(ins), cid, keys)
-            if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
-                todo.append((key, ch.false_target(ins)))
-            elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append((key, gplir.addr_of(ins.args[0])))
-            elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
-                todo.extend((key, gplir.addr_of(f)) for _text, f, _cond in ins.extra['entries'])
-            elif n == 'IFCOMPARE':
-                todo.append((key, gplir.addr_of(ins.args[1])))
-            elif n == 'CALL_GLOBAL':
+            todo.extend((key, t) for t in self.next_code(ch, ins))
+            if n == 'CALL_GLOBAL':
                 t = C.static(ins.args[1], {}, cid)
                 if isinstance(t, int):
                     todo.append((('GPL ', t), C.call_entry(t, gplir.addr_of(ins.args[0]))))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append((key, a + ins.size))
         return names | {C.var_name(*k) for k in keys if self.is_local(k)}
 
     def code_after(self, key, addr):
@@ -1232,15 +1239,10 @@ class InitBuilder:
             tgt = C.unwrap(ins.args[0]) if ins.args and (n == 'SET' or n in INCDEC or n.endswith('=')) else None
             if tgt is not None and tgt[0] == 'var':
                 writes.add(C.var_key(tgt, cid))
-            DialogBuilder._reads(ins.args[1:] if n == 'SET' else ins.args, cid, reads)
+            DialogBuilder._reads(self.read_args(ins), cid, reads)
             if n == 'SET':                      # v = RANGE(a, NUMTONAME(lnum[0])) reads the object (known_objects)
                 DialogBuilder._reads(C.range_object_vars(ins.args[1]), cid, reads)
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         self.after[key, addr] = reads, writes, other1
         return self.after[key, addr]
 
