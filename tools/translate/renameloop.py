@@ -57,7 +57,13 @@ def translate(ch, k, env, chunk, ctx):
             out += [A._stamp(new, name), f'ActionOverride({name},Attack(Player1))', f'SetScriptName({name},"DS{oid}_P{n}")']
         out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, most + 1)]
         placed = ctx.times_placed(ctx.region, oid)
-        if placed:                                  # instances.name_created_copies numbers the clones behind the placed ones
+        if placed and '_owner' not in env and '_geom' not in env:
+            # a dialog's own clones get no numbers: all are named DS<oid>, the newest answers first (GPL 11@0x012d, Chaero 41)
+            # An order to DS<oid> would go to the placed ones too, so each is renamed before it gets its own
+            out = [a for n in range(1, CLONES + 1) for a in (
+                f'SetScriptName({name},"DS{oid}_P{n}")', A._stamp(new, f'"DS{oid}_P{n}"'), f'ActionOverride("DS{oid}_P{n}",Attack(Player1))')]
+            out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, CLONES + 1)]
+        elif placed:                                # instances.name_created_copies numbers the clones behind the placed ones
             out = [a for n in range(placed + 1, placed + CLONES + 1)
                    for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
         return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
