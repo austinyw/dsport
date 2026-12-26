@@ -22,3 +22,5 @@
 288 SetName(I:STRREF*)
 415 SetRegularNameStrRef(O:Object*,I:STRREF*)
 248 SetTokenObject(S:Token*,O:Object*)
+149 EquipMostDamagingMelee()
+174 EquipRanged()

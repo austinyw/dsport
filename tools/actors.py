@@ -102,7 +102,10 @@ def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
     charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
     take off, and the proficiency stats of the weapons carried ([wielded or None, others...]). Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
-    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
+    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9.
+    The same re-equip (6466:0854) puts a missile weapon in slot 2 and ammo in slot 1, and the AI shoots with them when
+    no enemy is in reach (612E:11A7): the best one that can fire is worn in LAUNCHER_WORD or THROWN_WORD, its ammo in
+    QUIVER_WORDS, for DSCOMBAT to equip (creatures-use-missile-weapons)."""
     entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
         rid = it['rdff_id']
@@ -122,12 +125,27 @@ def carried_items(builder, oid):
     for e in entries:
         if e[3] is not None and e[3].is_weapon and stat(e) and stat(e) not in profs:
             profs.append(stat(e))
-    worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
+    # the ammo by launcher number; a launcher without any never shoots
+    ammo = [(items.launcher_of(items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or '')), e)
+            for e in entries if e[3] is not None and e[3].placement == 11]
+    fires = lambda e: [a for n, a in ammo if n == items.launcher_of(
+        items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))]
+    missiles = [e for e in entries if e[3] is not None and items.is_missile(e[3])
+                and (not items.uses_ammo(e[3]) or fires(e))]
+    shot = max(missiles, key=lambda e: items.missile_score(e[3], e[4])) if missiles else None
+    ready = []                                               # [(entry, slot word)]
+    if shot and items.uses_ammo(shot[3]):
+        ready = [(shot, items.LAUNCHER_WORD)] + list(zip(fires(shot), items.QUIVER_WORDS))
+    elif shot:
+        ready = [(shot, items.THROWN_WORD)]
+    worn, pack, ac_off, used = [], [], 0, {w for _e, w in ready} | ({items.WEAPON_WORD} if best else set())
     for e in entries:
         res, n, slot, bt, rec = e
         word = None
         if e is best:
             word = items.WEAPON_WORD
+        elif any(e is r for r, _w in ready):
+            word = next(w for r, w in ready if r is e)
         elif slot < 14 and bt is not None and not items.is_melee(bt):   # an old hand weapon goes back to the pack
             bit = 4 if bt.equip & 0x04 else PLACEMENT_SLOT.get(bt.placement)
             word = next((w for w in builder.slot_types.get(bit, []) if w not in used), None)

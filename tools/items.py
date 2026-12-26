@@ -657,6 +657,9 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None, on_hit=No
 
 
 WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
+# A creature's missile weapon, unequipped until DSCOMBAT shoots (dscombat.missile_blocks tests these slots): a launcher in
+# the second weapon slot, a self-contained one (sling, chatkcha, thrown dagger) in the third; arrows in the quiver.
+LAUNCHER_WORD, THROWN_WORD, QUIVER_WORDS = 10, 11, (13, 14, 15)     # slottype.2da rows 11, 12, 14-16
 
 METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
 MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489, by material & 0x0F
@@ -745,6 +748,18 @@ def melee_score(bt, rec):
     magic = rec.get('bonus', 0) > 0 or rec.get('special') == 6 or bt.material == METAL
     return (bt.dice * bt.sides + 2 * bt.mod + 4 * rec.get('bonus', 0) + (10 if magic else 0)
             + 3 * material_damage(bt, rec))
+
+
+def is_missile(bt):
+    """A missile weapon DS's AI shoots with (6466:0AE8 finds it in slot 2, 612E:0350 wants range > 1): not DS2's Net (no
+    dice) and Javelin (range 1)."""
+    return bt.is_weapon and bt.placement == 12 and bt.range > 1
+
+
+def missile_score(bt, rec):
+    """melee_score's missile side (612E:0350): no material penalty, times the base type's rate (IT1R +0x0B)."""
+    magic = rec.get('bonus', 0) > 0 or rec.get('special') == 6 or bt.material == METAL
+    return (bt.dice * bt.sides + 2 * bt.mod + 4 * rec.get('bonus', 0) + (10 if magic else 0)) * max(1, bt.attacks)
 
 
 def armour_ac(bt, rec):
