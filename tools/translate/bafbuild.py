@@ -5034,34 +5034,21 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
 
 
-FOLLOW_TRIES = 6                # seconds a FOLLOW walk may take before it goes on through the others
-
-
-def solid(on):
-    """The actor's own actions that let it walk through others (on = 0) or make it solid again: stat 75 DONOTJUMP = 2
-    skips Movable::DoStep's test. The jump to its own place, once the stat holds, takes its mark off the search map, and
-    moves one that turns solid to a free cell (as patrol.passage_blocks)."""
-    return (f'    ChangeStat(Myself,75,{0 if on else 2},FALSE)\n    SmallWait(2)\n'
+def follow_ghost(on):
+    """The actor's own actions that let it walk through others (on = 1) or make it solid again: stat 75 DONOTJUMP = 2
+    skips Movable::DoStep's test, 190 NPCBUMP lets its path search ignore creatures and keeps GemRB from searching anew
+    each time another comes near (it stays on). The jump to its own place, once the stat holds, takes its mark off the
+    search map, and moves one that turns solid to a free cell (as patrol.passage_blocks)."""
+    return (('    ChangeStat(Myself,190,1,FALSE)\n' if on else '')
+            + f'    ChangeStat(Myself,75,{2 * on},FALSE)\n    SmallWait(2)\n'
             '    SaveObjectLocation("LOCALSDSHERE","",Myself)\n    MoveToSavedLocation("DSHERE","LOCALS")\n')
 
 
-def follow_through(oid, fw, test, tgt):
-    """The FOLLOW walk of `oid` is on and has not arrived in FOLLOW_TRIES seconds: it goes on through whoever stands in
-    its way. When others stand round a target, GemRB's path may lead up to a creature the walker may not push aside.
-    Once their circles touch, Movable::DoStep holds every step, whatever the direction, so another goal frees nobody
-    (task follow-walk-stuck-behind-npc: Alhena's guard at Jerrid). Not with MoveToObjectOffset: it wants one exact
-    point, and searches without end when somebody covers that. {fw} = 2 while this walk is on (follow_solid)."""
-    return (f'// FOLLOW: object {oid} has walked for {FOLLOW_TRIES} s: on through the others\n'
-            f'IF\n{test}  Global("{fw}","LOCALS",1)\n  GlobalTimerExpired("{fw}T","LOCALS")\nTHEN\n'
-            f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",2)\n    StopMoving()\n{solid(0)}'
-            f'    {C.follow_walk(tgt)}\nEND\n')
-
-
 def follow_solid(oid, fw):
-    """Before every walk block of `oid`: its walk through the others (follow_through) is over, it is solid again."""
+    """Before every walk block of `oid`: its walk through the others is over, it is solid again."""
     return (f'\n// FOLLOW: the walk of object {oid} through the others is over\n'
-            f'IF\n  Global("{fw}","LOCALS",2)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
-            f'    SetGlobal("{fw}","LOCALS",0)\n{solid(1)}END\n')
+            f'IF\n  Global("{fw}","LOCALS",1)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
 
 
 def follow_blocks(ctx, oid):
@@ -5075,7 +5062,15 @@ def follow_blocks(ctx, oid):
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
     (reached only when the walk block no longer matches) clears the flag. A target in another area is left alone:
-    the walk (C.follow_walk) would go to an exit after it."""
+    the walk (C.follow_walk) would go to an exit after it.
+    A follower walks through whoever stands in its way (follow_ghost; the road's escorts have patrol.passage_blocks).
+    Solid, it stopped for good where its circle touched another's (Movable::DoStep holds every step, whatever the
+    direction), and each time it was let go GemRB searched the whole area for the leader's own cell, which the others
+    round him covered: 2.5 s in D2RG3B, every 10 to 20 ticks (follow-walk-stuck-behind-npc, follow-walk-floods-
+    pathfinder). A timer that lets it through later does not help: a busy creature off the screen gets a script pass
+    every 272 ticks only (Scriptable::TickScripting). Neither a walk to a point beside the leader nor a stop a little
+    earlier did better (measured; task follow-walk-floods-pathfinder). When its walk is over it is solid again
+    (follow_solid), and {fw} is cleared there."""
     out = ''
     fw = C.follow_walk_var(oid)
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
@@ -5085,13 +5080,11 @@ def follow_blocks(ctx, oid):
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n')
-        timer = '' if mates else f'    SetGlobalTimer("{fw}T","LOCALS",{FOLLOW_TRIES})\n'
-        if not mates:
-            out += follow_through(oid, fw, test, tgt)
+        ghost = '' if mates else follow_ghost(1)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
-                    f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{timer}    {walk}\nEND\n')
-    if out:
+                    f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
+    if out and mates:
         out += f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
         out += (f'IF\n  Global("{fw}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",0)\n'
                 f'    Continue()\nEND\n')
