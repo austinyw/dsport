@@ -313,6 +313,7 @@ class Chunk:
             first, end = addr + self.ins[k].size - len(new), addr + self.ins[k].size
             self.ins[k].size -= len(new)
             for n, (op, nm, ar) in enumerate(new):
+                ar = ar(Instr) if callable(ar) else ar
                 i = Instr(first + n, op, nm, [('num', first + a[1]) if a[0] == 'here' else a for a in ar])
                 i.size = 1
                 self.ins.insert(k + 1 + n, i)
