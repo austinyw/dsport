@@ -132,8 +132,11 @@ EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for
 def walk_in_guard(area, rid):
     """Leading blocks of a walk-in region's script: only a real crossing reaches the exit handler. GemRB also
     raises Entered(Player1) for a party placed inside the box: an arrival, or any loaded save (it does not save
-    who stands in a trap). So the region keeps DS_OUTSIDE running while Player1 stands outside its outline (region
-    scripts run every 16 ticks, the timer lasts 30) and an Entered without it is dropped. It is a LOCALS timer
+    who stands in a trap). So the region keeps DS_OUTSIDE running while Player1 stands outside its outline and an
+    Entered without it is dropped. Region scripts run every 16 ticks and the timer lasts 45: one pass may miss. From a
+    touching move region the Entered comes a tick late (GemRB holds an actor in one trap at a time), so a pass in
+    between finds him inside without it, and the next is 32 ticks after the timer's last start: with 30 ticks the exit
+    did nothing then (task walk-in-exit-touches-move-box). It is a LOCALS timer
     because GemRB does not save an infopoint's locals: a loaded game starts without it. Dropping comes first, and
     without Continue(), or the queued Entered would live on until Player1 steps out and starts the timer."""
     return ('IF\n  Entered(Player1)\n  OR(2)\n'
@@ -141,7 +144,7 @@ def walk_in_guard(area, rid):
             '    !GlobalTimerNotExpired("DS_OUTSIDE","LOCALS")\n'
             'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
             f'IF\n  AreaCheckObject("{area}",Player1)\n  !IsOverMe(Player1)\n'
-            'THEN\n  RESPONSE #100\n    SetGlobalTimer("DS_OUTSIDE","LOCALS",2)\n    Continue()\nEND\n\n')
+            'THEN\n  RESPONSE #100\n    SetGlobalTimer("DS_OUTSIDE","LOCALS",3)\n    Continue()\nEND\n\n')
 
 
 INIT_HOLD, INIT_HOLD_SECS = 'DSINIT', 10
