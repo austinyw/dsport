@@ -72,6 +72,7 @@ def expand_line(line, counts):
 
 
 OVERRIDE_TARGET = re.compile(r'^\s*ActionOverride\(("[^"]+"),DestroySelf\(\)\)\s*$')
+PLAIN_WRITE = re.compile(r'^\s*(?:Set|Increment)Global\("[^"]*","\w+",-?\d+\)\s*$')
 
 
 def _guarded_runs(lines):
@@ -82,19 +83,21 @@ def _guarded_runs(lines):
     dead match is looked up again without the dead, for actions a corpse may not run). An absent target is
     then skipped quietly instead of logging "ActionOverride failed" (DS2 D2RG01's arrival logged 17 on a
     first visit). Destroy-only: Exists is tested when the pass reads the block, before earlier blocks'
-    queued actions run, so an atom with any action that could create or move a target (or any other line)
-    stays one unguarded block."""
+    queued actions run, so an atom with any action that could create or move a target stays one unguarded block.
+    A write of a variable can't: it gets a block without the guard. One reset of a local beside D2RG01's 17 cleanups
+    took the guards of all of them, and their orders to the rooms (DSK01_DS433) went out whether the target was
+    there or not."""
     who = [OVERRIDE_TARGET.match(x) for x in lines]
-    if not lines or not all(who):
+    if not any(who) or not all(m or PLAIN_WRITE.match(x) for x, m in zip(lines, who)):
         return [([], lines)]
     runs = []
     for line, m in zip(lines, who):
-        name = m.group(1)
+        name = m and m.group(1)
         if runs and runs[-1][0] == name:
             runs[-1][1].append(line)
         else:
             runs.append((name, [line]))
-    return [([f'  Exists({n})'], body) for n, body in runs]
+    return [([f'  Exists({n})'] if n else [], body) for n, body in runs]
 
 
 def _expand_weight(line, counts):
