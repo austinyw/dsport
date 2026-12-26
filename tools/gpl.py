@@ -26,6 +26,7 @@ def field_types(gpldata: GFF) -> bytes:
 
 # Fixes to shipped bytecode the original interpreter rejects: (tag, num) -> [(offset, expected, fixed)].
 # A patch applies only when `expected` is at `offset`, so other data (DS1's GPL 37) is untouched.
+# At the chunk's end `fixed` may be longer than `expected`: added code, which moves nothing.
 # DS2 GPL 37 0xD37: `77 B3 80 27 01 19` (BYTE -= on obj_special(0x27).25) has marker B3 where an
 # object reference needs B1; DS2's evaluator (DSUN.EXE file 0xF738) sends B3 to its error stub, so
 # the game aborted the peacekeeper's talk there and never saved field 25 bits 0-1 (the NPC's copy of
@@ -33,9 +34,20 @@ def field_types(gpldata: GFF) -> bytes:
 # DS1 GPL 100 0x684: when the party leaves the Lava Rifts ranger (21), the original arms him again with entry 86, the
 # scene of the hermit (81), copied from the line for 81 at 0x693. Fixed: 445, his own, as MAS 27 registers him (task
 # ds1-hermit-scene-at-ranger; DS2's GPL 100 has other bytes there).
+# DS1 GPL 68 0xAA: with the pith extract delivered (gnum[55] == 2) Linara says one line of thanks (local sub 0x134E) and
+# has no menu, so "Jasmine is alive. She gave me this book." could never be said. Fixed: a sub added behind the chunk's
+# end (0x1CA4) says the thanks, sets the topics of her general menu as 0xD1 does, without the greeting "What brings you
+# to this accursed place?" and the answer to it (lflag[4]), and runs that menu, 0x122 (task
+# ds1-linara-jasmine-book-dead-end).
 PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e1'),
                                   bytes.fromhex('77b180270119e2b180270119dd8f03e1'))],
-           ('GPL ', 100): [(0x684, bytes.fromhex('1b00560064910015'), bytes.fromhex('1b01bd0064910015'))]}
+           ('GPL ', 100): [(0x684, bytes.fromhex('1b00560064910015'), bytes.fromhex('1b01bd0064910015'))],
+           ('GPL ', 68): [(0xAA, bytes.fromhex('13134e3f00c31887'), bytes.fromhex('131ca43f00c31887')),
+                          (0x1C98, bytes.fromhex('4f006286024f006286033131'),       # the chunk's last 12 bytes
+                           bytes.fromhex('4f006286024f006286033131' '13134e'        # 1CA4 the thanks
+                                         '168f008e01' '18cd0130d78f01'              # 1CA7 lflag[1] = gflag[304] == 1
+                                         '3e1cbb' '168f018e01' '67'
+                                         '168f018e02' '168f018e03' '130122' '15'))]}  # 1CBC two topics, the menu, return
 
 # Orders the writers forgot, for the IR readers (gplir.Chunk): (tag, num) -> [(after, copy, at)]: the instruction of
 # address `copy` is repeated behind the one of address `after`, with the address `at` (inside the operands of `after`,

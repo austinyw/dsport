@@ -8,6 +8,7 @@ from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
 import rules
+from missilerange import REACH
 from translate import gamelevel, partymenu
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
@@ -5382,12 +5383,13 @@ SHOT_TARGET, SHOT_CHUNK, SHOT_DIALOG = 1314, 178, 0x04ec
 # DS's shot is over with its turn, and REQUEST 15 (0x0447) takes the pointer back to walking. A GemRB Attack order goes on
 # until the target is dead: Player1 would never be idle for the dialog, and each arrow would start the contest again.
 SHOT_STOP = 0x0447
-# The shot's distance is counted in weapon range units, not in cells of the map: items.py gives a bow its DS range
-# number (the Bow's 17 cells) as GemRB range units (16 px, a third of a cell), so an archer walks up to a third of DS's
-# distance. In map cells no shot came from farther than 7, and the prize asks for 14. SHOT_BODIES: weapon range counts
-# from edge to edge of the two circles, Range from centre to centre.
+# The shot's distance is scaled: a bow shoots from GemRB's sight at most (missilerange.REACH = 26 units of 16 px, 9 cells
+# from centre to centre), and the prize asks for d = 14. So that reach counts as DS's Bow range, 17, and shorter shots in proportion.
+# Range(n) counts from centre to centre and holds up to n + 1; weapon range counts from edge to edge, so the farthest
+# shots come from 27 to 30 units off by Range: SHOT_BODIES more for d = 17 and up.
 SHOT_BODIES = 3
-SHOT_FAR = 26             # range units: beyond any dexterity (IE's maximum is 25), so all of them shoot with skill 2
+SHOT_BOW = 17
+SHOT_FAR = 26             # DS cells: beyond any dexterity (IE's maximum is 25), so all of them shoot with skill 2
 SHOT_ACTIONS = ['AddGlobals("L178N00","SHOT_RANGE")', 'AddGlobals("L178N06","SHOT_SKILL")',
                 'GlobalSubGlobal("L178N06","GLOBAL","SHOT_HALF","GLOBAL")',
                 'GlobalSubGlobal("L178N06","GLOBAL","SHOT_ROLL","GLOBAL")', 'SetGlobal("SHOT_ROLL","GLOBAL",0)']
@@ -5401,7 +5403,7 @@ def shot_measure(guard):
                           *('    ' + a for a in acts), '    Continue()', 'END', ''])
     put = lambda **kw: [f'SetGlobal("SHOT_{k.upper()}","GLOBAL",{v})' for k, v in kw.items()]
     out = [block(['Global("SHOT_ROLL","GLOBAL",0)'], ['SetGlobalRandom("SHOT_ROLL","GLOBAL",1,21)'])]
-    out += [block([f'Range(Player1,{d + SHOT_BODIES})'] if d < SHOT_FAR else [], put(range=d, half=d // 2, skill=2 + d // 2 + 1))
+    out += [block([f'Range(Player1,{d * REACH // SHOT_BOW + (SHOT_BODIES if d >= SHOT_BOW else 0)})'] if d < SHOT_FAR else [], put(range=d, half=d // 2, skill=2 + d // 2 + 1))
             for d in range(SHOT_FAR, -1, -1)]
     out += [block([f'CheckStatGT(Player1,{x - 1},{ABILITY_STAT[(24,)]})', f'GlobalLT("SHOT_RANGE","GLOBAL",{x + 1})'],
                   put(skill=x + 1)) for x in range(3, SHOT_FAR)]
