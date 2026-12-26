@@ -365,6 +365,41 @@ def _seek(r, me, x0, y0, scale, *oids):
 	return 0
 
 
+def _graze(me, x0, y0, scale, *oids):
+	"""GPL 45@0x0554: the first of the scenery `oids` within less than 2 cells of `me` -> its id + PC per copy (region
+	Obj<id>_<copy>; a picked one is switched off). None: 0, and `me` walks to the nearest of them (DSWX, DSWY)."""
+	GemRB.SetGlobal("DSWX", "GLOBAL", 0)
+	GemRB.SetGlobal("DSWY", "GLOBAL", 0)
+	me, best = _objects(me, x0, y0, scale), None
+	for oid in oids if me and _where()[1] else ():
+		left = [(_distance(me[0][0], c), k, c) for k, c in enumerate(_cells("O%d" % oid))
+			if GemRB.EvaluateString('IsActive("Obj%d_%d")' % (oid, k), True)]
+		if not left:
+			continue
+		near = min(left)
+		if near[0] < 2:
+			return oid + PC * near[1]
+		if best is None or near[0] < best[0]:
+			best = near
+	if best:
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		GemRB.SetGlobal("DSWX", "GLOBAL", max(0, (best[2][0] * CELL + CELL // 2 - x0) * scale))
+		GemRB.SetGlobal("DSWY", "GLOBAL", max(0, (best[2][1] * CELL + CELL // 2 - y0) * scale))
+	return 0
+
+
+def _rise(oid, r, me, *geometry):
+	"""The places of scenery `oid` within less than r cells of `me`: Run gives the actions once for each, its point for
+	[@] (translate/loops.py rise). -> how many"""
+	me = _objects(me, *geometry)
+	if me and _where()[1] and _cells("O%d" % oid):
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		for x, y in _cells("O%d" % oid):
+			if _distance(me[0][0], (x, y)) < r:
+				_each_names.append("[%d.%d]" % ((x * CELL + CELL // 2 - x0) * scale, (y * CELL + CELL // 2 - y0) * scale))
+	return len(_each_names)
+
+
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
 
@@ -399,6 +434,39 @@ def _each(cond, r, me, copies, same, *geometry):
 		if at and _distance(me[0][0], at[0][0]) < r and not (same and at[0] == me[0]):
 			_each_names.append(c[1][1])
 	return len(_each_names)
+
+
+def _chain(cond, r, me, copies, same, *geometry):
+	"""_each, but from copy to copy: those within r cells of `me`, and those within r cells of one already found."""
+	_given_back.extend(n for n in (c[1][1] for c in copies[1]) if "_P" in n)
+	found = [o[0] for o in _objects(me, *geometry)]
+	if not found or not Eval(cond):
+		return 0
+	left = [(c[1][1], at[0][0]) for c in copies[1] for at in [_objects(("of", [c]), *geometry)] if at]
+	while found:
+		here = found.pop()
+		for name, cell in [x for x in left if _distance(here, x[1]) < r]:
+			left.remove((name, cell))
+			found.append(cell)
+			_each_names.append(name)
+	return len(_each_names)
+
+
+def _called(oid, copies):
+	"""The living `copies` (as in _each) that wear the id now: Run gives each of them the actions. -> how many"""
+	_each_names.extend(c[1][1] for c in copies[1] if _there(c[1][1]) and _is('CheckStat("%s",%d,179)' % (c[1][1], Eval(oid))))
+	return len(_each_names)
+
+
+def _reroll(v, x, n):
+	"""GPL `WHILE v == x: v = RAND(n)`: v, or one of the other numbers 0..n when v is x."""
+	v, x, n = Eval(v), Eval(x), Eval(n)
+	if v != x:
+		return v
+	if not 0 <= x <= n:
+		return FUNCS["rand"](n)
+	r = FUNCS["rand"](n - 1)
+	return r + (r >= x)
 
 
 def _id(k):
@@ -736,9 +804,9 @@ def _ranged(res):
 	return GemRB.GetItem(res)["Type"] in (15, 18, 24, 27)          # items.py: BOW, SLING, DART, XBOW
 
 
-def _dup(who, hand):
-	"""One more of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
-	slots). The port keeps melee and missile weapons in the same slots, the one in use first. -> 1, or 0 for nothing"""
+def _in_hand(who, hand):
+	"""The resref of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
+	slots), or None. The port keeps melee and missile weapons in the same slots, the one in use first."""
 	from ie_slots import SLOT_SHIELD, SLOT_WEAPON
 	pc = _pc(who)
 	# GetSlots counts the pack's slots (type -1) in, and the left hand (weapon or shield) as a weapon slot
@@ -748,9 +816,31 @@ def _dup(who, hand):
 	for slot in sorted(slots, key=lambda s: s != used):
 		it = GemRB.GetSlotItem(pc, slot)
 		if it and it["ItemResRef"].upper().startswith("DI") and (hand == 10 or _ranged(it["ItemResRef"]) == (hand == 2)):
-			_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (it["ItemResRef"], pc))
-			return 1
-	return 0
+			return it["ItemResRef"]
+	return None
+
+
+def _dup(who, hand):
+	"""One more of the thing in a hand (_in_hand). -> 1, or 0 for nothing"""
+	res = _in_hand(who, hand)
+	if res:
+		_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (res, _pc(who)))
+	return int(bool(res))
+
+
+def _hold(who, hand):
+	"""The DS id of the thing in a hand (_in_hand), 0 for nothing."""
+	res = _in_hand(who, hand)
+	return int(res[2:]) if res else 0
+
+
+def _snap(who, hand):
+	"""The weapon in a hand breaks: it becomes DS1's Broken Weapon 13000 in the pack. -> 1, or 0 for nothing"""
+	res = _in_hand(who, hand)
+	if res:
+		_queue.append('ActionOverride(Player%d,DestroyItem("%s"))' % (_pc(who), res))
+		_queue.append('GiveItemCreate("DI13000",Player%d,0,0,0)' % _pc(who))
+	return int(bool(res))
 
 
 def _drop(item, who):
@@ -1052,7 +1142,7 @@ FUNCS = {
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
-	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
+	"dup": _dup, "hold": _hold, "snap": _snap, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "skill": _skill, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"track": _track, "monster": _monster, "monsters": _monsters,
@@ -1065,7 +1155,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "seen": _seen, "each": _each,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "seen": _seen, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "rise": _rise, "reroll": _reroll,
 }
 
 
@@ -1124,7 +1214,9 @@ def Run(text):
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if text.startswith("each("):
+		if text.startswith("rise("):
+			_execute([a.replace("[@]", at) for at in _each_names for a in actions])
+		elif text.startswith(("each(", "chain(", "called(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)

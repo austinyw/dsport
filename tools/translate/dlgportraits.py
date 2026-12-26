@@ -222,6 +222,7 @@ def _one(job):
     return n, bad, used, [], None
 
 
+HELPER_LEAVES = 20             # ticks after a script dialog in which its helper has gone (a script pass: 16)
 OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dialog = run by Player1 (its old owner)
 
 # the earliest of these; at one position the smallest string, as min() over (position, pattern) picked before
@@ -258,12 +259,25 @@ def _wrap_owner_actions(text):
         i = k
 
 
+_TO_PARTY = re.compile(r'(?m)^([^\n]*?)(ActionOverride\((?!Player\d)([^(),\n]+|\[[^\]\n]*\]),)MoveToObject\(Player1\)\)')
+
+
+def walk_after_helper(text, ticks):
+    """A creature that a script dialog (or the response that opens one) sends to Player1 waits `ticks` first. The
+    dialog's helper beside him blocks the path search (TraversabilityCache ignores DNJ_UNHINDERED) until its own
+    script pass, up to 16 ticks after the talk: the walk found no path and ended at once, and the creature's NOORDERS
+    handler ran where it stood (task narrator-blocks-go-party). Both orders wait in the creature's queue."""
+    return _TO_PARTY.sub(lambda m: f'{m[1]}{m[2]}SmallWait({ticks}))\n{re.match(" *", m[1])[0]}{m[0][len(m[1]):]}', text)
+
+
 def wrap_file(p):
-    """_wrap_owner_actions on the .d file p in place -> how many it wrapped."""
+    """_wrap_owner_actions and walk_after_helper on the .d file p in place -> how many actions the first wrapped."""
     with open(p, encoding='utf-8', newline='') as f:
         text = f.read()
+    old = text
     text, n = _wrap_owner_actions(text) if any(a in text for a in OWNER_ACTIONS) else (text, 0)
-    if n:
+    text = walk_after_helper(text, HELPER_LEAVES)
+    if text != old:
         with open(p, 'w', encoding='utf-8', newline='') as f:
             f.write(text)
     return n

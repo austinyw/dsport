@@ -45,6 +45,89 @@ PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e
 # followed the attack, or gnum[91] became 100 and the loop had no end (task ds1-kurzak-alarm-loop).
 REPEATS = {('GPL ', 141): [((0x163, 'CREATE_INLOS_TRIGGER'), (0x1c, 'SET'), 0x16b)]}
 
+# Instructions the writers forgot and no line of the same chunk holds, for the same readers: (tag, num) ->
+# [(address, name, args) of the instruction they follow (args None: any, for a call in them never compares equal),
+# [(op, name, args), ...]]. The new ones get the addresses inside
+# that instruction, one byte each; ('here', n) in args is the address of the n-th new one.
+# DS1 GPL 58 (the Drajian messenger, 194): gflag[245] says he has left or died, but only MAS 9, read when the party
+# enters region 09, arms the sight handler of 1297 for it (0x0063: Hototo's ambush, GPL 133). Who stayed in the region
+# never met him. Each of the three places that set the flag now arms it, under MAS 9's own test that the ambush has not
+# been yet (task ds1-dagger-ambush-needs-reentry).
+_AMBUSH = [(0x18, 'ACCUM', [('bin', (('var', 'gflag', 339), '==', ('num', 0)))]), (0x3e, 'IF', [('here', 3)]),
+           (0x1b, 'CREATE_INLOS_TRIGGER', [('num', 1), ('num', 133), ('name', 1297), ('num', 15)]), (0x67, 'ENDIF', [])]
+# DS1 GPL 204 (the Rebel Mindhome, 51, D1RG1E): 0x05c9 pays 5,000 XP for peace with the First Mindhome and sets gflag[695],
+# which only the First Mindhome reads. The folk who are still 51 gave the thanks and the XP again at each talk, or asked
+# for the spiders once more. With the flag set they now say what GPL 196 says then (0x1772: "Excuse us, but we're anxious
+# to rejoin the First Mindhome."), before any other test but the one for violence (task ds1-mindhome-award-repeats).
+_REJOIN = [(0x18, 'ACCUM', [('var', 'gflag', 695)]), (0x3e, 'IF', [('here', 6)]), (0x14, 'CALL_GLOBAL', [('num', 0x1772), ('num', 196)]),
+           (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 2)]), (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 3)]),
+           (0x31, 'EXIT_GPL', []), (0x67, 'ENDIF', [])]
+# DS1 MAS 26 (the elven caravan): Alhena comes after the final battle (gflag[138]) when someone nears 1307, which only
+# GPL 28@0x0260 arms, and the region calls that only for a party that came by the genie's crystal (gflag[93]). Now any
+# arrival after the victory arms it, until she has come (gflag[163]) and unless the caravan is hostile (gflag[123]).
+# The user's decision, 2026-12-26 (ds1-alhena-campfire-on-foot).
+_flag = lambda n, v: ('bin', (('var', 'gflag', n), '==', ('num', v)))
+_ALHENA = [(0x18, 'ACCUM', [('bin', (('bin', (_flag(138, 1), '&&', _flag(163, 0))), '&&', _flag(123, 0)))]),
+           (0x3e, 'IF', [('here', 3)]), (0x1b, 'CREATE_INLOS_TRIGGER', [('num', 1308), ('num', 28), ('name', 1307), ('num', 20)]),
+           (0x67, 'ENDIF', [])]
+ADDED = {('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
+         ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
+         ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)],
+         # DS1 GPL 137 (the sewer grate): a hacked lock opens it, as a picked one does (0x0993, 0x0998)
+         ('GPL ', 137): [((0xa14, 'PRINT_STRING', [('num', 98), ('str', '. ')]),
+                          [(0x4f, 'PRINT_STRING', [('num', 98), ('var', 'lstr', 0)]), (0x16, 'SET', [('var', 'gflag', 505), ('num', 1)])])]}
+
+# Tests and commands the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)], with
+# (op, name) behind it if the command itself changes; applied only where the instruction has those args.
+# DS1 GPL 62 0x13cd (the final battle at Teaquetzl): Wyrmias (35) is there if he fled before (bit 128 of gnum[52]) or
+# bit 64 is clear (0x111c), and is greeted as "all-too familiar" if bit 128 or bit 64 is set. So "Fool! I was able to
+# complete my statue without the pieces that I sent you to get!" (bit 128 clear) could never come. Now the party knows
+# him if he fled, or if he sent it for the pieces (gflag[285]) and never got them (bit 16 is the finished statue, GPL 72
+# 0x1ab0); one who got them keeps the stranger's speech, for "Fool!" would be wrong (ds1-wyrmias-refused-quest-lines).
+_bit = lambda n, op: ('bin', (('bin', (('var', 'gnum', 52), '&', ('num', n))), op, ('num', 0)))
+# DS1 GPL 137 (the sewer grate, ds1-sewer-grate-hack): "Hack the lock off." is for who has a weapon in the hand, but the
+# search for one (0x0a65) also asks for the flag that only the search sets, so it never began. It now runs through; the
+# weapon's id goes into its counter (loops.pack_step), where 0x09c5 asks for 1576. The texts name "the weapon", for the port
+# has no token for a thing's name. The attack (0x0b5c) asked the grate, an item, for hit points below 220, which always
+# holds: it rolls against the attacker's Strength, as "Rip it open." does (0x0a97).
+_GRATE = [(0xa65, 'ACCUM', None, lambda a, Instr: [a[0][1][0]]),
+          (0x9c5, 'ACCUM', None, lambda a, Instr: [('bin', (a[0][1][0], '||', ('bin', (('var', 'lnum', 0), '==', ('num', 1576)))))]),
+          (0x9e0, 'PRINT_STRING', None, [('num', 98), ('str', ' successfully hacks the lock off with the ')]),
+          (0xa0b, 'PRINT_STRING', None, [('num', 98), ('str', 'weapon')]),
+          (0xa28, 'PRINT_STRING', None, [('num', 98), ('str', 'weapon')]),
+          (0xb5c, 'ACCUM', None, lambda a, Instr: [('bin', (('call', Instr(0xb5c, 0x52, 'RAND', [('num', 30)])), '<',
+                                                            ('field', ('special', 0x25), (23,))))])]
+REWRITES = {('GPL ', 137): _GRATE,
+            ('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
+                            [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
+                                                                     '&&', _bit(16, '==')))))])],
+            # DS2 GPL 129 (Acar's secrets, D2RG32): he asks "Is it worth 200$ to you?", turns away who has less
+            # (0x16c0), and then ADDS the price; every other seller passes it times -1 (ds2-acar-price-pays-party)
+            ('GPL ', 129): [(0x1732, 'CHANGE_MONEY', [('var', 'lbignum', 0)], [('bin', (('num', -1), '*', ('var', 'lbignum', 0)))])],
+            # DS2 GPL 149 (the purse 900 laid down for the thief 60, D2RG32): "Hey, you filthy rat!" is for who takes it
+            # while he is near. It hangs on LOOK, but both places that end it (GPL 147@0x01f4, GPL 133@0x0195) switch
+            # PICKUP off (ds2-stolen-purse-pickup)
+            ('GPL ', 149): [(0x326, 'CREATE_LOOK_TRIGGER', [('num', 468), ('num', 147), ('name', 900)],
+                             [('num', 468), ('num', 147), ('name', 900)], (0x6c, 'CREATE_PICKUP_TRIGGER'))]}
+
+# Which object an engine register holds at one place, where the reader of the IR cannot see it or the writers named the
+# wrong register (task ds1-untranslated-sites-rest): (tag, num) -> [(address, command, expression, what it means)].
+# Address, command and expression must all match, so DS2's chunk of the same number is untouched. All of DS1:
+# MAS 14: `SET_OTHER(name(-12)) == 1`, gflag[38] (he goes with the party), then FOLLOW(gname[5], gname[8]). SET_OTHER fills
+#   gname[12] only, gname[8] is left from the region before: the writers mean 12, as GPL 7's FOLLOW(gname[5], name(-12)).
+# GPL 52@0x201f: the talk and sight handler of 28 alone (0x1f74): is his master 26 in sight of him?
+# GPL 92@0x1115: the attack handler of 79 alone (0x107b): gname[7] is the 79 that was hit.
+# GPL 93@0x145e: the NOORDERS handler that GPL 93@0x1374 gives the guard 59 it found; what he reads is his own trigger.
+# GPL 137@0x10b0: which face shouts "Sound the alarm!". Every other test of this routine asks gname[12], who it is about
+#   (0x0fe3 prints 'The templar' for 37); gname[8] is whoever the last distance found.
+OBJECTS = {
+    ('MAS ', 14): [(0xdd, 'FOLLOW', ('var', 'gname', 8), ('name', 12))],
+    ('GPL ', 52): [(0x201f, 'ACCUM', ('var', 'gname', 6), ('name', 28))],
+    ('GPL ', 92): [(0x1115, 'ACCUM', ('var', 'gname', 7), ('name', 79))],
+    ('GPL ', 93): [(0x145e, 'CREATE_INLOS_TRIGGER', ('var', 'gname', 8), ('name', 59))],
+    ('GPL ', 137): [(0x10b0, 'ACCUM', ('special', 40), ('special', 44))],
+}
+
 
 def chunk(gpldata: GFF, tag: str, num: int) -> bytes:
     """A GPL/MAS chunk's bytecode with PATCHES applied: every decoder reads chunks through this."""

@@ -15,11 +15,12 @@ need a page per member, the loop becomes one value per variable its body writes 
 <test> is asked for each member (DSExpr._party): mx(..), my(..) are the member's cell, mst(<stat>) a stat, and `me` the
 member where an object is expected. A body that does anything else is left alone.
 
-`n = 9999; WHILE SETTHING(who, n): <body>; n--` walks the things someone carries (gname[11], `obj_special(0x2b)`). Two of
+`n = 9999; WHILE SETTHING(who, n): <body>; n--` walks the things someone carries (gname[11], `obj_special(0x2b)`). Three of
 these loops are known (`pack_step`):
 
     GPL 153@0x087e  is the 30120 that TAKE has just handed over spent (field 86 = 0)? Its counter tells.
     GPL 66@0x0f6d   a second one of what is held in a hand (field 85): dup(<who>,<slot>)
+    GPL 137@0x0a65  the weapon in the hand (gpl._GRATE): hold(<who>,<slot>), its id into the counter
 
 `cell_loop` is another kind, for both builders: a loop over doors and cells whose counters are known. It lives here and
 not in bafbuild, since dlgbuild must not import that (dialog-cache-dlgbuild-imports-bafbuild).
@@ -215,6 +216,20 @@ def pack_step(ch, k, env, chunk, ctx, stale):
             if ref is None:
                 return None
             text = f'dup({fields.doer(enc, ref)},{slot})'       # DS never clears the flag, and starts it at 0
+        elif names == ['ACCUM', 'IF', 'SET', 'SET_OTHER', 'ENDIF'] and test[1][:2] == (('field', THING, F_WORN), '==') \
+                and C.static(test[1][2], env, chunk) == 3 and value == 1:
+            enc.reads.add('@')
+            ref = fields.ref_of(enc, who)
+            if ref is None:
+                return None
+            held = f'hold({fields.doer(enc, ref)},3)'
+            acts = []
+            for v, text in ((n, held), (flag, f'if({held},1,0)')):
+                name = C.var_name(v[1], v[2], chunk)
+                acts += R._call(enc, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+            _computed(env, [C.var_key(n, chunk), C.var_key(flag, chunk)], stale)
+            C.set_register(env, C.REG_THING, None)
+            return acts, ch.false_target(ch.ins[k])
         else:
             return None
     except R._No:
@@ -285,6 +300,72 @@ def step(ch, k, env, chunk, ctx, stale):
         env[C.var_key(v, chunk)] = x
         acts.append(f'SetGlobal("{C.var_name(v[1], v[2], chunk)}","GLOBAL",{x})')
     return acts, end
+
+
+def reroll(ch, k, env, chunk, ctx, stale):
+    """`WHILE v == x: v = RAND(n)`: roll until it is something else than x (DS2 GPL 60@0x0301, the storyteller's next
+    story). -> as step. In a dialog the loop would run in the speaker's script after the talk, behind what the talk does
+    with v (task ds2-storyteller-random-story)."""
+    test, body = ch.ins[k - 1], ch.ins[k + 1:k + 3]
+    if test.name != 'ACCUM' or [i.name for i in body] != ['SET', 'WEND'] or ch.false_target(ch.ins[k]) != body[1].addr + body[1].size:
+        return None
+    e, v, roll = C.unwrap(test.args[0]), body[0].args[0], C.unwrap(body[0].args[1])
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '==' or C.unwrap(e[1][0]) != v or v[0] != 'var' or v[1] == 'gname' \
+            or roll[0] != 'call' or roll[1].name != 'RAND' or has_call(e):
+        return None
+    n, name = C.static(roll[1].args[0], env, chunk), C.var_name(v[1], v[2], chunk)
+    if not name or not isinstance(n, int) or n < 1:
+        return None
+    from translate import runtime as R
+    enc = R._Encoder(env, chunk, ctx)
+    try:
+        text = f'reroll({_held(enc, v)},{enc(e[1][2])},{n})'
+    except R._No:
+        return None
+    acts = R._call(enc, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+    _computed(env, [C.var_key(v, chunk)], stale)
+    return acts, ch.false_target(ch.ins[k])
+
+
+def rise(ch, k, env, chunk, ctx):
+    """`WHILE RANGE(gname[5], name(-X)) < r: <effect, sound>; TRANSFORM(gname[8], name(-Y))` with X scenery -> actions, or
+    None. Every X within r cells of the party becomes a Y: DS2 GPL 188@0x0c16, the bones round the Draxan templar ("Arise,
+    children!", task range-party-scenery-scripts). No actor has the bones' name, so an order to "DS<X>" reached nobody:
+    Python finds the places (DSExpr._rise). The new ones share a name that finds the newest, so each gets the side that
+    a REQUEST 18 behind the loops gives all of them before the next is made. The bones are painted: they stay."""
+    from translate import actions as A
+    from translate import runtime as R
+    names = ['GETXY', 'REQUEST', 'SOUND', 'REQUEST', 'GETXY', 'WEND']
+    test, body = ch.ins[k - 1], ch.ins[k + 1:k + 1 + len(names)]
+    if C.GAME != 'ds2' or test.name != 'ACCUM' or [i.name for i in body] != names:
+        return None
+    e, effect, sound, change = C.unwrap(test.args[0]), body[1], body[2], body[3]
+    other = ('var', 'gname', C.REG_OTHER)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '<' or C.static(effect.args[0], env, chunk) != 17 \
+            or C.static(change.args[0], env, chunk) != 9 or tuple(C.unwrap(change.args[1])[:3]) != other:
+        return None
+    near, reach = C.unwrap(e[1][0]), C.static(e[1][2], env, chunk)
+    if near[0] != 'call' or near[1].name != 'RANGE' or tuple(C.unwrap(near[1].args[0])[:3]) != ('var', 'gname', 5) \
+            or not isinstance(reach, int):
+        return None
+    x, new, fx = C.unwrap(near[1].args[1]), A._static_object_id(change.args[2], env, chunk), \
+        A._static_object_id(effect.args[1], env, chunk)
+    if x[0] != 'name' or new is None or fx is None or ctx.placed_actor(abs(x[1])):
+        return None
+    enc = R._Encoder(env, chunk, ctx)
+    try:
+        text = f'rise({abs(x[1])},{reach},of({enc.point("Player1")}),{enc.geometry()})'
+    except R._No:
+        return None
+    heard, why = A.map_action(sound, env, chunk, ctx)
+    side = next((i for i in ch.ins[k:] if i.name == 'REQUEST' and C.static(i.args[0], env, chunk) == 18
+                 and A._object_id(i.args[1]) == new), None)
+    orders = A.map_action(side, dict(env), chunk, ctx)[0] if side else []
+    orders = [a for a in orders if f'"DS{new}"' in a]
+    if why:
+        return None
+    return R._call(enc, '|'.join([text, f'CreateVisualEffect("{ctx.effect(fx)}",[@])', *heard,
+                                  f'CreateCreature("{ctx.creature(new)}",[@],0)', *orders]), ctx)
 
 
 def has_call(x):

@@ -257,7 +257,7 @@ class _Region:
         return name, key, old
 
     def times(self):
-        return self.dlg.ctx.real_times if C.MORE_VALUES else self.dlg.ctx.times
+        return self.dlg.ctx.times
 
     def known(self, key, v):
         for env in (self.now, self.then):
