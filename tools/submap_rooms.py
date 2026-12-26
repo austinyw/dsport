@@ -1100,8 +1100,7 @@ def selftest():
     # the names a copy wears for one call stay in the list that gives them back
     worn = [f'SetScriptName("{a}","{b}")' for a, b in (('DS9', 'DS9_P1'), ('DS9', 'DS9_P2'), ('DS9_P1', 'DS9'), ('DS9_P2', 'DS9'))]
     w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS8")', '\n      '.join(worn))}, {(0x42, 2)})
-    text = w.run()[0]['G0010001']
-    assert 'DSQ' not in text and [ln.strip() for ln in text.split('\n') if 'SetScriptName' in ln] == worn, text
+    assert 'G0010001' not in w.run()[0], 'the list is left as it is'
     # a state of someone elsewhere is a flag of its place; who walks to whom does so where both can be; the view
     # goes only to one the tests find beside the party
     order = lambda *acts: '\n      '.join(acts)
