@@ -701,6 +701,7 @@ class World:
         """`X is not near Y` (NextTriggerObject(X), !Range(Y)) also holds where X stands in another room of the region.
         GemRB takes a trigger whose NextTriggerObject finds nobody for false, `!` or not: without a term of its own
         neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5)."""
+        houses = any(self.way(r, i) for r, i in self.opened if r in {q for q, _ in ctx})    # Teaquetzl's alarm: DS283, DS285
         out, k = [], 0
         while k < len(cls):
             cl = list(cls[k])
@@ -709,7 +710,7 @@ class World:
                 k += 1
                 cl = [cl[0] + '\n' + cls[k][0]]
             k += 1
-            for t in list(cl) if self.game == 'ds2' else ():
+            for t in list(cl) if self.game == 'ds2' or houses else ():
                 m = re.match(r'NextTriggerObject\("(\w+)"\)\n!', t)
                 if m and any(self.homes[r].get(base(m[1]), set()) - {p} for r, p in ctx if r in {q for q, _ in self.opened}):
                     cl.append(f'!InMyArea("{m[1]}") ')
@@ -1000,7 +1001,8 @@ class World:
                 if self.game == 'ds2':                     # ground in this room's border that is another room's (D2RG41's cave mouth)
                     inner += [q for q, k in submaps.CLAIMS.get(r, ()) if k != i and submaps._overlap(q, mine)]
                 if self.game == 'ds1':                     # the openings are the region area's ground too: write_links' exits
-                    inner += [q for q in submaps.PARTS[r][i].ground if submaps._overlap(q, mine)]
+                    # and a house's doorways the street's (rgn2area.add_ways): their own exits know which side it is
+                    inner += [q for q in (*submaps.PARTS[r][i].ground, *(w.box for w in submaps.PARTS[r][i].ways)) if submaps._overlap(q, mine)]
                 out += block([box(mine)] + ['!' + box(q) for q in inner], i, '"",[%d.%d]' % tuple(self.entry[r, i]))
         return out + '\n'
 
