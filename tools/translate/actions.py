@@ -628,8 +628,36 @@ def _party_register(ins, env, chunk, ctx, off, ch):
     return False
 
 
+TAUNTS = 'DSTAUNT'              # GPL 5@0x001f has run: the arena's announcer comments on the party (arena_taunts)
+TAUNT_REGION = 0x2A
+TAUNT_LINES = ((0x0494, 0x04d5), (0x04ef, 0x051f, 0x055a), (0x0573,))      # GPL 3, the cases of RAND(2)
+
+
+def arena_taunts(ctx):
+    """Blocks of the arena's area script for GPL 3@0x042c, the attack handler GPL 5@0x001f puts on each party member.
+    It speaks when the member hit is down (field 73 > 2), every other time (RAND(1)): one of three lines. Its other
+    lines are for a blow of the active member (0x0595), which never hits the party. DS runs it at the hit, on the
+    member; a party member runs no DS script here, so the area looks for one who is down, once until he is up again."""
+    code = ctx.chunk(3)
+    lines = [''.join(code.ins[code.at[a]].args[1][1] for a in at).strip() for at in TAUNT_LINES]
+    out = ''
+    for p in C.PARTY_SLOTS:
+        v = f'{TAUNTS}{p}'
+        down = f'StateCheck(Player{p},{C.STATE_DEAD})'
+        said = ''.join(f'  RESPONSE #1\n    SetGlobal("{v}","GLOBAL",1)\n    PlaySound("D1S036")\n'
+                       f'    DisplayStringNoName(Myself,{ctx.string_ref(t)})\n    Continue()\n' for t in lines)
+        out += (f'\n// GPL 3@0x042c, attack handler of party member {p} (GPL 5@0x001f): the announcer\n'
+                f'IF\n  Global("{TAUNTS}","GLOBAL",1)\n  Global("{v}","GLOBAL",0)\n  {down}\n'
+                f'THEN\n{said}  RESPONSE #3\n    SetGlobal("{v}","GLOBAL",1)\n    Continue()\nEND\n\n'
+                f'IF\n  Global("{v}","GLOBAL",1)\n  !{down}\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n    Continue()\nEND\n')
+    return out
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if (C.GAME, chunk, ins.addr) == ('ds1', 5, 0x001f):     # on each party member in the arena: arena_taunts
+        return [f'SetGlobal("{TAUNTS}","GLOBAL",1)'], None
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
         return [], None
     own = _own_copy(ins, letter, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk))

@@ -23,10 +23,15 @@ SITES = {
     # 200@0x06d3-0x06e4: hostile, mind 2, HUNT; 276 is a real rename (core.RENAMED_IDS), so it comes last
     (200, 0x06c1): (150, 276, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK,
                                           'ForceAIScript("DS276",[@],2)', 'SetScriptName([@],"DS276")'])]),
+    # 47@0x0202-0x0213, 47@0x01e1 HUNT(name(-143)): the zombies of the bridge, from the place of the one that saw the party
+    (47, 0x01ec): (266, 143, 10, [('1', ['ChangeEnemyAlly([@],255)', ATTACK])]),
+    # 14@0x0702-0x071f, a dialog's loop: from the 55 nearest to the party (14@0x06c3) on to the next within 20 cells
+    (14, 0x06f8): (55, 261, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK])]),
 }
-SPEAKER = {(104, 0x083e)}
+SPEAKER = {(104, 0x083e), (47, 0x01ec)}
+CHAIN = {(14, 0x06f8)}          # RANGE(gname[8], name(-A)): each pass measures from the one it found; the first from Player1
 # loops whose code behind them is in blocks of its own, which no longer know the creature's new name: it gets the orders here
-WITH_IT = SPEAKER | {(104, 0x08a5)}
+WITH_IT = SPEAKER | CHAIN | {(104, 0x08a5)}
 # GPL 10@0x00f0: the loop goes from copy to copy of 55, each within 30 cells of the last. The eight just made stand at (50, 80)
 # and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
 # a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
@@ -52,7 +57,13 @@ def translate(ch, k, env, chunk, ctx):
             out += [A._stamp(new, name), f'ActionOverride({name},Attack(Player1))', f'SetScriptName({name},"DS{oid}_P{n}")']
         out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, most + 1)]
         placed = ctx.times_placed(ctx.region, oid)
-        if placed:                                  # instances.name_created_copies numbers the clones behind the placed ones
+        if placed and '_owner' not in env and '_geom' not in env:
+            # a dialog's own clones get no numbers: all are named DS<oid>, the newest answers first (GPL 11@0x012d, Chaero 41)
+            # An order to DS<oid> would go to the placed ones too, so each is renamed before it gets its own
+            out = [a for n in range(1, CLONES + 1) for a in (
+                f'SetScriptName({name},"DS{oid}_P{n}")', A._stamp(new, f'"DS{oid}_P{n}"'), f'ActionOverride("DS{oid}_P{n}",Attack(Player1))')]
+            out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, CLONES + 1)]
+        elif placed:                                # instances.name_created_copies numbers the clones behind the placed ones
             out = [a for n in range(placed + 1, placed + CLONES + 1)
                    for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
         return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
@@ -62,7 +73,7 @@ def translate(ch, k, env, chunk, ctx):
     enc = R._Encoder(env, chunk, ctx)
     try:
         geo = enc.geometry()
-        me = enc.spoke_at() if at in SPEAKER else enc.point('Myself')
+        me = enc.spoke_at() if at in SPEAKER else enc.point('Player1' if at in CHAIN else 'Myself')
         near = {f'p{o}': enc.point(f'"DS{o}"') for o in (1358, 1359) if any(f'{{p{o}}}' in c for c, _a in orders)}
         placed = ctx.times_placed(ctx.region, old)
         if placed or not ctx.copies(old)[1]:
@@ -79,7 +90,7 @@ def translate(ch, k, env, chunk, ctx):
     out = []
     for i, (cond, acts) in enumerate(orders):
         cond = cond.format(me=me, geo=geo, **near)
-        text = f'each({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
+        text = f'{"chain" if at in CHAIN else "each"}({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
         stamp = [A._stamp(new, '[@]')] if i == 0 else []
         out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
     return out + _end(ch, k, env, chunk)

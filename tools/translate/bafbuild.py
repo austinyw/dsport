@@ -69,6 +69,8 @@ JOIN_BIG_MAX = 60
 # up to eight of them behind its loops (task ds2-rg33-init-slow)
 FEW_PASSES = {'PD2RG33'}
 FEW_DEPTH, FEW_PATHS = 9, 128
+# (game, chunk, address of the loop's test) -> loops over object ids whose passes all run at once (InitBuilder.sweep)
+SWEEPS = {('ds2', 162, 0x0065)}
 
 
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
@@ -167,6 +169,20 @@ def init_hold(area, rid, pc, text):
             f'IF\n  Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n{here}  Global("{pc}","GLOBAL",0)\n'
             f'  !Global("{INIT_HOLD}","GLOBAL",0)\n'
             f'THEN\n  RESPONSE #100\n    SetGlobal("{INIT_HOLD}","GLOBAL",0)\n    Continue()\nEND\n\n')
+
+
+def arrival_block(area, rid, pc, units):
+    """Leading block of an area script whose init has resume points: the party is back while the init of an earlier
+    stay is still at `pc` > 0. That one goes on first, and only then does this arrival's init start and set AREA_VAR.
+    Until then AREA_VAR named the region the party came from, which took no notice of the party when it went back
+    there at once: no init (area-init-left-half-done). So AREA_VAR is 0, no region's, from the first pass here on. It
+    is not this region's number yet: that would skip the init here, and submap_rooms moves the party on by it.
+    A room's copy of the script leaves the block out, as init_hold's."""
+    if len(units) < 2:
+        return ''
+    return (f'IF\n  !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n  AreaCheckObject("{area}",Player1)\n'
+            f'  !Global("{pc}","GLOBAL",0)\n  !Global("{AREA_VAR}","GLOBAL",0)\n'
+            f'THEN\n  RESPONSE #100\n    SetGlobal("{AREA_VAR}","GLOBAL",0)\n    Continue()\nEND\n\n')
 
 
 def in_poly(poly, x, y):
@@ -713,6 +729,8 @@ class InitBuilder:
             regs['_actor'] = who
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
+        if (C.GAME, key[1], addr) in SEED_FLAGS:
+            regs.update({k: v for k, v in env.items() if k[:1] == ('lflag',) and k[2] == key[1] and type(v) is int})
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
                 **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
                 **self.matched_switches(key, addr, stack, env)}
@@ -2022,6 +2040,52 @@ class InitBuilder:
                 merged[k] = env[k]
         return merged, actions
 
+    def sweep(self, key, addr, env):
+        """Task ds2-rg33-camp-alarm-slow: the passes of a loop of SWEEPS as side blocks of one resume point, one
+        `<the object is here>` -> its orders, Continue() per object from OBJECT_COUNTER to OBJECT_LAST. With a resume
+        point per pass (loop_counter) the camp turned on the party one by one, about one a second. The loop is
+            x = RANGE(gname[5], NUMTONAME(gnum[34])); IF x < 999: CALL_LOCAL; gnum[34]++; IF gnum[34] > gnum[35]: flag = 0
+        No test of a block reads what the blocks above it write. An object that is not here gets no block.
+        -> (env, actions, address) behind the loop, or None: walk it pass by pass."""
+        ch, cid = self.chunk(key), self.cid(key)
+        k = ch.index(addr)
+        body = ch.ins[k:k + 11]
+        if [i.name for i in body] != ['ACCUM', 'WHILE', 'SET', 'ACCUM', 'IF', 'CALL_LOCAL', 'ENDIF', 'WORD_INC', 'ACCUM',
+                                      'IF', 'SET']:
+            return None
+        counter, last = (C.var_key(v, None) for v in (C.OBJECT_COUNTER, C.OBJECT_LAST))
+        held = C.object_counter(env)
+        _, loop, find, test, _, call, _, _, _, _, stop = body
+        start, back = gplir.addr_of(call.args[0]), ((key, call.addr + call.size),)
+        saved, ntodo, found = self.paths, len(self.todo), []
+        for oid in range(held[counter], held[last] + 1):
+            here = {**env, counter: oid}
+            sets = []
+            self.do_set(find, here, sets, key)
+            f = self.cond(test.args[0], here, key, None, sets)
+            self.paths, self.side_ret = [], back
+            try:
+                self.run(key, start, back, here, ('const', True), [])
+                got = self.paths
+            except _SideAbort:
+                got = []
+            finally:
+                self.paths, self.side_ret = saved, None
+            if f is None or any(not a.startswith('SetGlobal(') for a in sets) or len(got) != 1 or got[0][0] != ('const', True) \
+                    or instant_hits([x for x, _ in found] + [f], sets + got[0][1]):
+                del self.todo[ntodo:]
+                return None
+            if f != ('const', False):
+                found.append((f, sets + got[0][1]))
+        for f, acts in found:
+            self.finish(f, acts, reset=False, cont=True)
+        flag = C.var_key(stop.args[0], cid)
+        env = {**env, counter: held[last] + 1, flag: 0, C.var_key(find.args[0], cid): C.STALE}
+        C.set_register(env, C.REG_OTHER, None)
+        C.set_register(env, C.REG_OTHER1, None)
+        return env, [f'SetGlobal("{C.var_name(*C.OBJECT_COUNTER[1:], cid)}","GLOBAL",{held[last] + 1})',
+                     f'SetGlobal("{C.var_name(*flag)}","GLOBAL",0)'], ch.false_target(loop)
+
     def dead_after(self, keys, key, addr, stack, limit=6000):
         """True if no walk from (key, addr, stack) reads one of `keys` (variable keys, or 'accum' for the ACCUM an
         IF/WHILE tests) before writing it. Text or a menu reads everything (a dialog reads locals at runtime)."""
@@ -2137,6 +2201,12 @@ class InitBuilder:
                     for where, i, why in got[1]:
                         self.note(('GPL ', where), i, why, actions)
                     addr = got[2]; continue
+            if (self.ctx.game, key[1], addr) in SWEEPS and key[0] == 'GPL ' and self.side_ret is None and C.object_counter(env):
+                if not self.unit or path != ('const', True) or actions:      # a resume point of its own
+                    return self.cut(key, addr, stack, env, path, actions, 'object loop')
+                got = self.sweep(key, addr, env)
+                if got is not None:
+                    return self.cut(key, got[2], stack, got[0], path, got[1], 'loop')
             way = idvars.pick(ins, env, cid, ch)
             if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
@@ -4780,7 +4850,17 @@ def walk_blocks(ctx, oid):
     return out
 
 
+# Dialogs that start with their chunk's flags known, (game, chunk, address). The junk piles of the pens (GPL 8@0x01e0): each
+# of the 15 finds sets one flag, and 13 IFs behind the switch lay what was found. With the flags unknown at the start that
+# was 2^13 ways, so the roll was fixed to its first case and every pile held dung (task ds1-untranslated-sites-rest)
+SEED_FLAGS = {('ds1', 8, 0x01e1)}
+
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
+
+
+# talk handlers that never say anything, {(game, chunk, address): why}
+SILENT_TALKS = {('ds1', 110, 0x0001): '; no effect: its first test, `SET_OTHER(..) || RANGE(..) < 10`, read left to right '
+                                      'is (0 or 1) < 10, so it always leaves (task ds1-oasis-guards-never-speak)'}
 
 
 def copy_talks(ctx, regions, placed_in):
@@ -5135,6 +5215,7 @@ def translate_inits(ctx, regions, src_dir):
             counting=b.counting())
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
             area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
+        area_text[rid] = arrival_block(a.name, rid, b.pc, units) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -5835,6 +5916,8 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    if ctx.game == 'ds1' and A.TAUNT_REGION in regions:
+        blocks.setdefault(('area', A.TAUNT_REGION), []).append((-2, A.arena_taunts(ctx)))
     talks = collections.defaultdict(list)
     for (rid, oid), (ch, off) in sorted(ctx.copy_talk.items()):
         d = C.dlg_name(ch, off)               # built by driver.translate_regions
@@ -5842,7 +5925,8 @@ def translate_inits(ctx, regions, src_dir):
             talks[oid].append((rid, d))
         elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
-                f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
+                f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}',
+                COPY_TALK_TODO + SILENT_TALKS.get((ctx.game, ch, off), ''))))
     for oid, t in talks.items():     # after its side, before its handlers
         blocks.setdefault(('actor', oid), []).append((-2.9, copy_talk_blocks(ctx, oid, t)))
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
