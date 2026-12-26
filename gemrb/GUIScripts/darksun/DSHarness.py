@@ -1353,6 +1353,9 @@ def HookDialogStarted():
 	def DialogStarted():
 		HelperRoot()
 		orig()
+		import DSDialogUI
+		# harness.py step_dialogs: the last .dlg GemRB's log opened before this line is this dialog
+		GemRB.Log(3, "DSHarness", "dialog %d" % DSDialogUI.dialog_no)
 		if Recording():
 			TrackDialogOpen()
 	DialogStarted.ds_harness = True
@@ -1817,6 +1820,7 @@ def _Tick():
 				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
 				import DSDialogUI
 				S["dialog_no"] = DSDialogUI.dialog_no
+				Emit("step_dialog", step=S["step"], no=S["dialog_no"], want=list(S["alts"] or (S["dlg"],)))   # checked by harness.py
 				S["state"] = S.pop("helper_root", None) or Root(d)
 				if IsHelper(S["dlg"], S["state"]):
 					S["page_wait"] = now + 3.0
