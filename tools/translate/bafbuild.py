@@ -332,6 +332,26 @@ def click_next_blocks(point, oid, guard):
                            (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
+CLICKED_COPY = 'DSCOPY'         # LOCALS of an info point: its click started the dialog
+
+
+def clicked_copy_block(oid):
+    """The copy of scenery `oid` whose click started a dialog that made a creature of it takes no more clicks."""
+    gone = A.clicked_gone_var(oid)
+    return (f'// a dialog made a creature of the clicked copy of object {oid}\nIF\n  Global("{gone}","GLOBAL",1)\n'
+            f'  Global("{CLICKED_COPY}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{gone}","GLOBAL",0)\n'
+            f'    SetGlobal("{CLICKED_COPY}","LOCALS",0)\n    TriggerActivation(Myself,0)\nEND\n\n')
+
+
+def makes_creature(ctx, chunk, addr):
+    """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into a creature (the body of a robbed
+    grave, GPL 324@0x0269)?"""
+    def hit(i):
+        oid = A._object_id(i.args[2]) if _transform_clicked_ins(i) and len(i.args) > 2 else None
+        return oid is not None and A.becomes_creature(oid, ctx)
+    return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'makes_creature', hit=hit)
+
+
 def point_turn_blocks(oid, made, ctx):
     """The info point of placed object `oid` once a dialog turned it into one of `made` (actions.point_turns). Of several
     placed ones it is the one Player1 stands at: he used the item there (usewith_entry's reach is 5)."""
@@ -705,7 +725,11 @@ class InitBuilder:
             if any(i.name == 'NEXTTO' for i in ins) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
                     self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
                     hit=_transform_clicked_ins)):
-                regs['_click_owner'] = env['_click_owner']
+                regs['_click_owner'] = src = env['_click_owner']
+                if C.GAME == 'ds2':                      # which copy, for a creature made of it
+                    actions += [f'SaveObjectLocation("GLOBAL{A.clicked_at_var(src)}","",Myself)',
+                                f'SetGlobal("{CLICKED_COPY}","LOCALS",1)']
+                    self.tells_copy = True
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
         if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
@@ -726,7 +750,10 @@ class InitBuilder:
             actions.append(f'SaveObjectLocation("GLOBAL{R.SPOKE_AT}","",Myself)')
         if env.get('_owner') and not env['_owner'][1] and 7 not in self.dlg_gname and env.get('_usewith_item') is None and \
                 C.reads_reg_from(self.ctx, key[1], addr, 'click_host', [(c[1], a) for c, a in stack], hit=R.clicked_place):
-            regs['_click_host'] = env['_owner'][0]   # gname[7], scenery: its place in the region
+            regs['_click_host'] = src = env['_owner'][0]      # gname[7], scenery: its place in the region
+            if self.click_owner == src and self.ctx.times_placed(self.rid, src) > 1:     # ... that of the clicked copy
+                regs['_click_at'] = A.clicked_at_var(src)
+                actions.append(f'SaveObjectLocation("GLOBAL{A.clicked_at_var(src)}","",Myself)')
         if env.get('_owner') and not env['_owner'][1] and self.pc.startswith(('PN', 'PL')) and '_reg6' not in env and \
                 6 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'idle_host', [(c[1], a) for c, a in stack], hit=byid.on_actor):
@@ -1443,6 +1470,17 @@ class InitBuilder:
             return None
         slot = C.PARTY_SLOTS[0] if at == 9999 else at + 1
         return C.var_key(tgt, cid), slot if slot in C.PARTY_SLOTS else None
+
+    @staticmethod
+    def party_lost(ins, env, cid):
+        """`v = GETPARTY(v)` whose v a cut inside the loop's body lost: the variable, else None. Its global has it, since
+        party_step writes each slot there."""
+        tgt, val = ins.args[0], C.unwrap(ins.args[1])
+        if tgt[0] != 'var' or tgt[1] not in ('lnum', 'gnum') or val[0] != 'call' or val[1].name != 'GETPARTY' \
+                or list(val[1].args) != [tgt] or env.get(C.var_key(tgt, cid)) is C.OPAQUE \
+                or C.static(tgt, env, cid) is not None:
+            return None
+        return tgt
 
     @staticmethod
     def party_loop(ch, start, wend, env, cid):
@@ -2289,6 +2327,8 @@ class InitBuilder:
                     return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
                 self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
+            if n not in ('IF', 'WHILE'):
+                C.HERE[:] = cid, addr
             if addr == E.TAIL and key == ('GPL ', E.CHUNK):   # DS1 GPL 98's tail: the encounter's area blocks
                 mas = any(k == ('MAS ', self.rid) for k, _ in stack)   # from the region's MAS: its region
                 acts, why = E.start_actions(env, cid, self.ctx, self.rid if mas else None)
@@ -2619,6 +2659,20 @@ class InitBuilder:
                 if at is not None:
                     env['cmp_at'] = at
                 addr = nxt; continue
+            if n == 'SET' and (lost := self.party_lost(ins, env, cid)):      # a path per slot the walk can be at
+                if self.side_ret is not None:
+                    raise _SideAbort
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                vk = C.var_key(lost, cid)
+                here = [self.cond(('bin', (lost, '==', ('num', slot))), env, key, None, actions) for slot in C.PARTY_SLOTS]
+                if None in here:
+                    return self.cut(key, addr, stack, env, path, actions, 'fresh values')
+                actions = self.prefix(path, actions)
+                for slot, f in zip(C.PARTY_SLOTS, here):
+                    self.run(key, addr, stack, {**env, vk: slot}, C.simplify(('and', [path, f])), list(actions), depth + 1)
+                    path = C.simplify(('and', [path, C.negate(f)]))
+                env[vk] = 9999; continue                  # the walk starts
             if n == 'SET' and (step := self.party_step(ins, env, cid)):
                 vk, slot = step
                 name = C.var_name(ins.args[0][1], ins.args[0][2], cid)
@@ -3642,6 +3696,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
+        acts = C.script_shakes(list(acts))
         if side:
             out += ['    ' + a for a in (first or ([HOLD] if held else [])) + attack_last(C.drop_idle_gathers(drop_dead_sets(list(acts))), True)]
         else:
@@ -5972,7 +6027,8 @@ def translate_inits(ctx, regions, src_dir):
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
             # a TRANSFORM of the clicked object (actions.map_action)
-            h.click_point = both or bool(click) and letter in CLICK_ORDER and byid.transforms_by_id(ctx, ch, off)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and (
+                byid.transforms_by_id(ctx, ch, off) or makes_creature(ctx, ch, off))
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
@@ -6040,6 +6096,8 @@ def translate_inits(ctx, regions, src_dir):
                 # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
+            if click and getattr(h, 'tells_copy', False):
+                add(blocks, hkey, (order - 0.1, clicked_copy_block(oid)))
             made_of = ctx.click_next.get(oid) if h.click_point else None
             if made_of is not None:
                 add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))

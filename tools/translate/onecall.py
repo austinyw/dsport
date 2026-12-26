@@ -9,6 +9,7 @@ kind and place until an unused one came up, one draw a pass, and was ready 12 to
     let(<variable>,<value>)     when(<test>,<statement>,...)     else(<test>,do(...),do(...))     loop(<test>,<statement>,...)
     acts(<k>,<id>)              the actions behind `#<k * 100000 + id>` (as DSExpr._case): what this statement orders object <id>
     clone(<n>,<k>,<id>,<cell>)  n creatures <id>, each with its actions, so that all copies get their orders
+    lay(<k>,<item>,<id>,..)     a new item for object <id>: into a creature's pack, on the ground where anything else is
 
 It starts in a pass of its own, never in the arrival's: until the party is there, nothing finds an object by its id. What a
 stretch may hold is what `_Program` knows; anything else leaves the code to the walk as before.
@@ -20,10 +21,15 @@ from translate import runtime as R
 
 # (game, chunk, first address) -> the address it goes on at
 SITES = {
-    ('ds2', 183, 0x0034): 0x004d,       # the camp's people of an earlier visit go to storage (GPL 27@0x0001)
+    ('ds2', 174, 0x0110): 0x0182,       # which of the slavers 204 to 213 is nearest, for what the guards 164 to 173 say
+    ('ds2', 183, 0x0034): 0x004d,      # the camp's people of an earlier visit go to storage (GPL 27@0x0001)
     ('ds2', 183, 0x0254): 0x02c3,       # those who are there turn neutral
     ('ds2', 183, 0x02dd): 0x06d9,       # one to four parties of raiders, each of another kind and at another place
+    ('ds2', 324, 0x0359): 0x03e6,       # the four to eight things in a grave, a drain or a sarcophagus, for gname[12]
 }
+# The spectre that rises from a robbed grave (GPL 324@0x0336): of the objects the loot can go to the one creature that no
+# region places. Every other receiver without a mind is scenery: what it gets lies on it
+RISEN = 418
 # (game, chunk, first address) -> variables that are written, but not in what the code behind the stretch tests in the same
 # pass: gnum[85] counts the raids in its bits 1, 2 and 4, from below 6, and MAS 51 goes on to test bits from 64 up
 KEPT = {('ds2', 183, 0x02dd): {('gnum', 85)}}
@@ -41,7 +47,7 @@ class _No(Exception):
 class _Program:
     def __init__(self, chunk, start, end, env, ctx):
         self.chunk, self.ctx = chunk, ctx
-        self.notes, self.groups, self.other = [], [], None
+        self.notes, self.groups, self.other, self.set_other = [], [], None, False
         code = [i for i in ctx.chunk(chunk).ins if start <= i.addr < end]
         if code and code[-1].addr + code[-1].size != end:
             raise _No('end')
@@ -49,8 +55,16 @@ class _Program:
         for i in code:
             if i.name == 'CALL_GLOBAL':
                 self.code[i.args[1][1]] = self.routine(i)
+        self.local = {}                             # address -> the instructions of a routine of this chunk
+        todo = list(code)
+        while todo:
+            i = todo.pop()
+            if i.name == 'CALL_LOCAL' and (at := gplir.addr_of(i.args[0])) not in self.local:
+                self.local[at] = self.routine_at(chunk, at, 'LOCAL_RET')
+                todo += self.local[at]
+        self.all = {**self.code, chunk: code + [i for r in self.local.values() for i in r]}
         self.written, self.consts = {}, {}          # variable -> its name; -> the constants it is set to
-        for c, ins in self.code.items():
+        for c, ins in self.all.items():
             for i in ins:
                 if i.name in STEP or i.name in ('SET', 'WORD+='):
                     key = C.var_key(i.args[0], c)
@@ -73,9 +87,15 @@ class _Program:
         at, chunk = gplir.addr_of(call.args[0]), call.args[1]
         if at is None or chunk[0] != 'num':
             raise _No('call')
-        code = [i for i in self.ctx.chunk(chunk[1]).ins if i.addr >= at]
-        n = next((n for n, i in enumerate(code) if i.name == 'END_FUNCTION'), None)
-        if n is None or any(i.name.startswith('CALL') for i in code[:n]):
+        code = self.routine_at(chunk[1], at, 'END_FUNCTION')
+        if any(i.name.startswith('CALL') for i in code):
+            raise _No('call')
+        return code
+
+    def routine_at(self, chunk, at, end):
+        code = [i for i in self.ctx.chunk(chunk).ins if i.addr >= at]
+        n = next((n for n, i in enumerate(code) if i.name == end), None)
+        if n is None:
             raise _No('call')
         return code[:n]
 
@@ -85,8 +105,8 @@ class _Program:
         got = self.consts.get(key, set())
         if not got or not all(isinstance(v, int) for v in got):
             raise _No('object')
-        if any(i.name in STEP and C.var_key(i.args[0], c) == key for c, ins in self.code.items() for i in ins):
-            for c, ins in self.code.items():        # it counts: up to the constant it is compared with
+        if any(i.name in STEP and C.var_key(i.args[0], c) == key for c, ins in self.all.items() for i in ins):
+            for c, ins in self.all.items():         # it counts: up to the constant it is compared with
                 for i in ins:
                     e = C.unwrap(i.args[0]) if i.name == 'ACCUM' else ('',)
                     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '>' and C.var_key(C.unwrap(e[1][0]), c) == key:
@@ -100,7 +120,8 @@ class _Program:
     def object(self, e, chunk):
         """(expression text of the id, the ids it can be) of an object that a statement names."""
         e = C.unwrap(e)
-        if e[0] == 'field' and e[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(e) == C.F_ID:
+        if e[:3] == ('var', 'gname', C.REG_OTHER) or \
+                e[0] == 'field' and e[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(e) == C.F_ID:
             if self.other is None:
                 raise _No('gname[8]')
             return self.other
@@ -139,6 +160,18 @@ class _Program:
             self.groups.append(orders)
         return self.groups.index(orders)
 
+    def lay(self, ins, chunk):
+        """GIVE of one new item to gname[12]: into a creature's pack, onto anything else (fields.lay_on_scenery)."""
+        n, item, to, frm = ins.args[:4]
+        if C.unwrap(to)[:3] != ('var', 'gname', C.REG_OTHER1) or n != ('num', 1) or frm != ('num', 9999):
+            raise _No('GIVE')
+        what, ids = self.object(item, chunk)
+        enc = self.enc[chunk]
+        k = self.group({o: [f'CreateCreatureImpassableAllowOverlap("{C.roll_name(o, 1)}",[@],0)'] for o in ids})
+        alive = sorted(o for o in (byid.creatures(self.ctx) or set()) | {RISEN} if o in C.MINDS)
+        enc.reads.add(C.OTHER1_GLOBAL)
+        return f'lay({",".join(map(str, (k, what, f"g({C.OTHER1_GLOBAL})", enc.point("Player1"), *alive)))})'
+
     def is_order(self, ins):
         if ins.name == 'REQUEST':
             return 1 if ins.args[0] == ('num', 18) else None
@@ -175,6 +208,9 @@ class _Program:
                 self.give(i, chunk, made, out)
                 k += 1; continue
             close()
+            if n == 'CALL_LOCAL' and chunk == self.chunk:
+                out += self.block(self.local[gplir.addr_of(i.args[0])], chunk)
+                k += 1; continue
             if n == 'ACCUM':
                 test, head = self.value(i.args[0], chunk), ins[k + 1]
                 k += 1
@@ -227,6 +263,15 @@ class _Program:
             elif n == 'TELEPORT' and C.static(i.args[1], self.env, chunk) == 255:
                 who, ids = self.object(i.args[0], chunk)
                 out.append(f'gone({",".join([who, *(str(o) for o in ids if o in self.ctx.returning)])})')
+            elif n == 'GIVE':
+                out.append(self.lay(i, chunk))
+            elif n == 'SET_OTHER':
+                out.append(f'let({C.OTHER1_GLOBAL},{self.object(i.args[0], chunk)[0]})')
+                self.set_other = True
+            elif n == 'GETXY' and C.unwrap(i.args[0])[:3] == ('var', 'gname', C.REG_OTHER1):
+                for key in C.GETXY_KEYS:
+                    self.env.pop(key, None)
+                self.env[C.CELL_OF] = C.REG_OTHER1          # gname[1|2]: the cell of the object in OTHER1_GLOBAL
             else:
                 raise _No(n)
             k += 1
@@ -274,4 +319,6 @@ def translate(key, addr, env, ctx):
     for k in [k for k in env if prog.about(k)]:
         del env[k]
     C.set_register(env, C.REG_OTHER, None)
+    if prog.set_other:
+        C.set_register(env, C.REG_OTHER1, None)
     return R._call(prog.enc[key[1]], text, ctx), prog.notes, end

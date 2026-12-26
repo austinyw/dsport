@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, renameloop, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, onecall, partymenu, patrol, renameloop, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -62,6 +62,7 @@ def arithmetic_writes(actions):
 
 
 _INCREMENT = re.compile(r'IncrementGlobal\("(\w+)","GLOBAL",(-?\d+)\)')
+_ADDS = re.compile(r'AddGlobals\("(\w+)","(\w+)"\)')
 _QUOTED = re.compile(r'"(\w+)"')
 STEP_TMP = 'DSINC'
 
@@ -76,7 +77,13 @@ def counts_first(actions, reads):
     override (cull_gate), so v += k becomes SetGlobal(DSINC,k) and AddGlobals(v,DSINC), both in dlginst.ids. With
     other delayed actions in the list, every action on the counter (and on what those use) goes in front of them and
     a BreakInstants() (dsrc.starts_immediate)."""
-    hit = {m[1] for a in actions if (m := _INCREMENT.fullmatch(a)) and m[1] in reads}
+    used, size = set(reads), -1
+    while len(used) != size:                               # `lnum[1] = lnum[2]; lnum[2]++`, a test of lnum[1] (GPL 277)
+        size = len(used)
+        for a in actions:
+            if (m := _ADDS.fullmatch(a)) and m[1] in used:
+                used.add(m[2])
+    hit = {m[1] for a in actions if (m := _INCREMENT.fullmatch(a)) and m[1] in used}
     if not hit:
         return actions
     head, rest = [], actions
@@ -752,7 +759,13 @@ class DialogBuilder:
             ins = ch.ins[k]
             nxt = addr + ins.size
             n = ins.name
-            root = self.depth == 0                         # no state yet: nothing to attach actions to
+            if n not in ('IF', 'WHILE'):
+                C.HERE[:] = chunk, addr
+            root = self.depth == 0                        # no state yet: nothing to attach actions to
+            if (C.GAME, chunk, addr) in C.KNOWN_STRETCHES and C.known_routine(chunk, addr, env):
+                addr = C.KNOWN_STRETCHES[C.GAME, chunk, addr]; continue
+            if onecall.starts(('GPL ', chunk), addr, self.ctx) and (alts := self.one_call(chunk, addr, stack, env, actions)):
+                return alts
             if (forks := A.path_forks(chunk, addr, env)) is not None:      # one path per value of a variable
                 ways = []
                 for f, t_env in forks:
@@ -921,6 +934,8 @@ class DialogBuilder:
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_LOCAL':
+                if C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
+                    addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
                 tchunk = C.static(ins.args[1], env, chunk)
@@ -966,6 +981,9 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
+                rolled = self.rolled_text(chunk, k, env) if self.collapse else None
+                if rolled:
+                    return self.roll_page(chunk, ins, rolled, stack, env, actions)
                 C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
@@ -1904,6 +1922,8 @@ class DialogBuilder:
         bits, a sum) gets the mark `_sum` (core.forget_bits): from the next page on tests read the global, and a
         computed expression may at once (runtime.held). Without such a write a mark of an earlier value goes."""
         tgt, val = ins.args
+        if tgt[:2] == ('var', 'lflag') and env.get(f'_cases{C.var_key(tgt, chunk)}') in C.CARRIED and C.static(val, env, chunk) == 0:
+            return                                         # the fruit is given away: the flag asks the party's packs
         key = C.var_key(tgt, chunk) if tgt[0] == 'var' and tgt[1] in condstore.NUMBERS else None
         n, held = len(actions), key is not None and (env.get(key) is not C.OPAQUE or f'_sum{key}' in env)
         self._do_set(ins, env, actions, chunk)
@@ -2280,6 +2300,81 @@ class DialogBuilder:
             return self.quiet_set(ins, env, chunk)
         return n in self.PREFIX_NOOP or n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND',
                                               'CALL_LOCAL', 'CALL_GLOBAL')
+
+    def rolled_text(self, chunk, k, env):
+        """`COMPARE(RAND(n))` at instruction k whose cases only print constant text (GPL 209@0x00a5, a guard's three
+        greetings) -> (address after its CMPEND, [(case value, text)]), else None."""
+        ch = self.chunk(chunk)
+        if not C.has_call(ch.ins[k].args[0], lambda c: getattr(c, 'name', None) == 'RAND'):
+            return None
+        cases, i = [], k + 1
+        while i < len(ch.ins):
+            ins = ch.ins[i]
+            if ins.name == 'IFCOMPARE':
+                cases.append((ins.args[0], []))
+            elif ins.name == 'CMPEND':
+                return (ins.addr + ins.size, [(v, ''.join(t)) for v, t in cases]) if cases else None
+            elif not cases:
+                return None
+            elif ins.name == 'PRINT_NEWLINE':
+                cases[-1][1].append('\n')
+            elif ins.name == 'PRINT_STRING' and not self.control(ins, env, chunk):
+                text = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
+                if not isinstance(text, str):
+                    return None
+                cases[-1][1].append(text)
+            else:
+                return None
+            i += 1
+        return None
+
+    def one_call(self, chunk, addr, stack, env, actions):
+        """A stretch with loops that the game runs in one Python call (translate/onecall.py): the call goes into the
+        transition's actions, and a page of its own (dsrc.HELPER) goes on behind it. None: the walk takes it."""
+        env = dict(env)
+        got = onecall.translate(('GPL ', chunk), addr, env, self.ctx)
+        acts = None if got is None else R.before_page(actions, got[0], {'@'} | R.read_names(got[0]))
+        if acts is None:
+            return None
+        for where, i, why in got[1]:
+            self.note(where, i, why)
+        self.exact.add(self.depth)                         # the call may stand among the pending actions
+        key = ('one call', chunk, addr, stack, self.fz(env))
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.depth += 1
+            try:
+                self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, got[2], stack, env, [])))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), acts, idx)]
+
+    def roll_page(self, chunk, ins, rolled, stack, env, actions):
+        """rolled_text in a dialog too big to fork at every roll: a page of its own (dsrc.HELPER) puts the text of the
+        case it rolls into a token, and every case goes on the same way, with the token as the text."""
+        end, cases = rolled
+        tok = f'DSR{chunk}_{ins.addr:X}'
+        key = ('roll', chunk, ins.addr, stack, self.fz(env))
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.depth += 1
+            try:
+                alts = self.run(chunk, end, stack, {**env, 'prefix': env.get('prefix', ()) + (f'<{tok}>',)}, [])
+                if len(alts) != 1 or alts[0].actions or alts[0].cond != ('const', True):
+                    on = self.new_state(('rolled',) + key, HELPER)
+                    self.states[on]['trans'] = self.capped(self.continue_trans(alts))
+                    alts = [Alt(('const', True), [], on)]
+                out = []
+                for i, (v, text) in enumerate(cases):
+                    f = self.cond_of(('bin', (ins.args[0], '==', v)), env, chunk, ins, quiet=True)
+                    out.append(Alt(('const', True) if i == len(cases) - 1 else f,
+                                   [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
+                self.states[idx]['trans'] = self.capped(self.continue_trans(out))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), actions, idx)]
 
     def flush_prefix(self, chunk, addr, stack, env, actions, root):
         """The carried text as its own page, going on from `addr` (where it was cut short)."""

@@ -257,6 +257,21 @@ def merge_shakes(acts):
     return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
 
 
+def script_shakes(acts):
+    """merge_shakes for a script's response: a wait ends a run of shakes, as no script goes on while the screen shakes
+    (GlobalTimer::Update). No SmallWait between the shakes instead: the response would end its pass there, before the
+    actions behind it that keep its own block from firing again (GPL 87@0x1d94 in D2RG3A: TP5095 goes last)."""
+    if sum(1 for a in acts if _SHAKE.match(a)) < 2:
+        return acts
+    out, run = [], []
+    for a in acts:
+        run.append(a)
+        if 'Wait(' in a:
+            out += merge_shakes(run)
+            run = []
+    return out + merge_shakes(run)
+
+
 _COPY_EA = re.compile(r'^SetGlobal\("((?:AL|FS)\d+)","GLOBAL",(\d+)\)$')
 
 
@@ -363,6 +378,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
     env.pop(f'_reg{k}_slot', None)
+    env.pop(f'_reg{k}_var', None)         # the variable that holds the id of the creature just made (actions CLONE)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -839,10 +855,10 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 21 (the difficulty) and 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions) and 45 (on screen; GPL 8@0x03fd) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
-            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40)))
+            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40), ('num', 45)))
 
 
 def _sleeper_field(i, env):
@@ -858,7 +874,9 @@ def _sleeper_field(i, env):
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
-REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
+HERE = [None, None]               # (chunk, address) of the statement being translated, an IF's or WHILE's being its
+                                  # ACCUM's: the encoder asks byid.held what gname[8] is there (fields.register_id)
+REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
@@ -5071,13 +5089,31 @@ def scan_times(gpldata, field_types):
 # Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
 # address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
 # (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
-# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255.
+# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255. DS2 GPL 27@0x0162 is the
+# same for its healers (GPL 127, 140, 182): gflag[74] = 1, else 0.
 def _party_hurt():
     return ('or', [('lit', f'HPPercentLT(Player{p},100)') for p in PARTY_SLOTS]
             + [('lit', f'StateCheck(Player{p},{STATE_STUNNED})') for p in PARTY_SLOTS])
 
 
-KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
+# "Which fruit do you toss to the man?" (GPL 304@0x1396) and "Which gem do you trade for the mushroom?" (GPL 286@0x0d02)
+# search the party for one id after the other: lflag[20..] = has that one, lflag[19] = has any of `every`.
+def _carried(chunk, ids, every):
+    has = {o: ('lit', f'PartyHasItem("{item_res(o)}")') for o in every if item_res(o)}
+    flags = {19: ('or', list(has.values())), **{20 + n: has.get(o, ('const', False)) for n, o in enumerate(ids)}}
+    return {('lflag', n, chunk): ((1, f), (0, ('not', f))) for n, f in flags.items()}
+
+
+FRUIT = (31940, 31941, 31942, 31950, 31951, 31952, 31960, 31961, 31962, 31970, 31971, 31972, 31973, 31980, 31981, 31990)
+
+KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))},
+                  ('ds2', 27, 0x0162): lambda: {('gflag', 74): ((1, _party_hurt()), (0, ('not', _party_hurt())))},
+                  ('ds2', 304, 0x1396): lambda: _carried(304, FRUIT, range(31940, 31991)),
+                  ('ds2', 286, 0x0d02): lambda: _carried(286, range(951, 959), range(951, 959))}
+# ... whose flags say what the party carries. The scripts clear one as its thing is given away: nothing to do then
+CARRIED = {('ds2', 304, 0x1396), ('ds2', 286, 0x0d02)}
+# ... those that no call runs, but a menu's answer: where the walk goes on
+KNOWN_STRETCHES = {('ds2', 286, 0x0d02): 0x0db3}
 
 # Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
 # None now: DS1 GPL 74@0x016a, the cull loop, was one (task gap-cull-count-gnum62) until task

@@ -100,6 +100,13 @@ def register_id(enc, base):
         if base[1] == 0x20 + C.REG_OTHER1:           # SET_OTHER ran in an earlier script
             enc.reads.add(C.OTHER1_GLOBAL)
             return f'some(g({C.OTHER1_GLOBAL}))'
+        if base[1] == 0x20 + C.REG_OTHER and (var := env.get(f'_reg{C.REG_OTHER}_var')):
+            return object_number(enc, var)
+        if base[1] == 0x20 + C.REG_OTHER and o is None and not env.get(f'_reg{C.REG_OTHER}_party') and C.HERE[0] == enc.chunk:
+            from translate import byid               # the match of `RANGE(.., NUMTONAME(v))`, v unchanged since
+            ids = byid.held(*C.HERE, C.REG_OTHER, enc.ctx)
+            if len(ids) == 1 and isinstance(var := next(iter(ids)), tuple):
+                return object_number(enc, var)
     raise _no('object')
 
 
@@ -115,8 +122,9 @@ def object_number(enc, e):
     if e[0] == 'var' and e[1] == 'gname' and e[2] >= 5 and e[2] not in (C.REG_MONEY, 9):
         return register_id(enc, ('special', 0x20 + e[2]))
     if e[0] == 'var' and e[1] != 'gname':
+        from translate import runtime as R
         v = C.name_value(C.static(e, enc.env, enc.chunk))
-        return str(v) if v is not None else enc(e)
+        return str(v) if v is not None else R._coord(enc, e)          # a rolled id is in its global
     if e[0] in ('num', 'bin', 'call'):
         return enc(e)
     raise _no('object number')
@@ -404,12 +412,16 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
     TRANSFORM made the object (chest -> 2210), at the feet of the party's first member."""
     from translate import runtime as R
     oid = C.obj_id(to, env, chunk)
+    if oid is None and C.unwrap(to)[:3] == ('var', 'gname', 7):
+        oid = env.get('_click_host')                       # a dialog the click on it started
     if not isinstance(oid, int) or not C.MINDS or abs(oid) in C.MINDS or ctx.placed_actor(oid):
         return None
     times = [ctx.times_placed(r, oid) for r in getattr(ctx, 'areas', None) or ()]
     enc = R._Encoder(env, chunk, ctx)
     n_here = max(times, default=0)
     text = f'spot({oid})' if n_here == 1 else (f'laid({oid},' if n_here else 'feet(') + f'{enc.point("Player1")})'
+    if n_here > 1 and env.get('_click_at') and oid == env.get('_click_host'):
+        text = f'g({env["_click_at"]})'                    # the clicked copy told where it stands (bafbuild.start_dialog)
     make = f'CreateCreatureImpassableAllowOverlap("{C.roll_name(item_id, 1)}",[@],0)'
     return R._call(enc, '|'.join([text] + [make] * n), ctx)
 
