@@ -1163,9 +1163,10 @@ def add_id_blocks(src, oids):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
-    copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read)."""
+    copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
+    object) created in the area's script or moved to it (COMES))."""
     paths, counts, kind, areas, facts, culls, marks = args
-    added, reads, sweeps, marked = 0, set(), set(), set()
+    added, reads, sweeps, marked, come = 0, set(), set(), set(), set()
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -1192,12 +1193,15 @@ def _expand_chunk(args):
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
         reads.update(COUNT_READ.findall(n))
-    return added, reads, sweeps, marked
+        come.update((to.upper(), int(b)) if b else (script_area(stem, {x: x for x in areas}) if kind == 'baf' else None,
+                                                    int(a)) for a, to, b in COMES.findall(n))
+    return added, reads, sweeps, marked, come
 
 
 # what makes a creature's script keep a living-copy count (core.others_formula, alive_var) or a near-cull range
 # (actions.near_cull: DSNC<object>_<range in search-map units>_<the object it is measured to>), in scripts and dialogs
 COUNT_READ = re.compile(r'GlobalGT\("(DSAL\d+)","MYAREA"|SetGlobalTimer\("(DSNC\d+_\d+_\d+)"')
+COMES = re.compile(r'CreateCreature\w*\("D1C(\d{5})"|MoveGlobal\w*\("(\w+)","DS(\d+)')
 COUNT_HELD = re.compile(r'^// (?:RANGE mirror|alive-copy count): (\w+) \(MYAREA\)', re.M)
 COUNT_MARK = '// copy counts and near culls (instances.count_blocks)'
 
@@ -1233,10 +1237,12 @@ def cull_blocks(var, held):
 
 def alive_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
-    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
+    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0). DSDY<oid> (GLOBAL)
+    counts the dying passes that ran (lost_pass_blocks).
     Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
     v = core.alive_var(oid)
     return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
+            f'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSDY{oid}","GLOBAL",1)\n    Continue()\nEND\n\n'
             f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
             f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
@@ -1268,6 +1274,53 @@ def count_blocks(src, reads):
     return added
 
 
+def lost_pass_blocks(oid, n):
+    """BAF for the script of an area where object oid lives: a dead copy whose dying pass never ran leaves its
+    living-copy count (alive_blocks) here. GemRB uses that one pass up without running the script when an
+    ActionOverride reached the copy just before it (Scriptable::ExecuteScript returns while the order waits), and
+    the attack handlers order every guard to attack as the guards fall; the count then said for good that one is
+    left (DS2's conche, S027A913: no victory pages; task ds2-conche-guards-dead-flaky). The engine counts each
+    death by name (SPRITE_IS_DEAD<name>, Actor::CheckOnDeath) once that pass is over, so a death more than the
+    dying passes that ran (DSDY<oid>, alive_blocks) is a lost pass. DSDK<name>: deaths of that name seen here,
+    DSDK<oid>N: of all names. The first block takes over the deaths from before a save made without these
+    blocks; its SetGlobal stands last, so it waits for the copies in the queue and the next blocks start a pass later."""
+    v, ran, dead = core.alive_var(oid), f'DSDY{oid}', f'DSDK{oid}N'
+    names = [f'{oid}'] + [f'{oid}_{k}' for k in range(2, n + 1)]
+    more = f'IF\n  GlobalsGT("{dead}","{ran}")\n'
+    return (f'// lost dying passes of object {oid}: {v} (instances.lost_pass_blocks)\n'
+            f'IF\n  Global("DSDK{oid}I","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+            + ''.join(f'    AddGlobals("DSDK{x}","SPRITE_IS_DEADDS{x}")\n' for x in names)
+            + f'    SetGlobal("DSDK{oid}I","GLOBAL",1)\n    Continue()\nEND\n\n'
+            + ''.join(f'IF\n  !Global("DSDK{oid}I","GLOBAL",0)\n  GlobalsGT("SPRITE_IS_DEADDS{x}","DSDK{x}")\n'
+                      f'THEN\n  RESPONSE #100\n    IncrementGlobal("DSDK{x}","GLOBAL",1)\n'
+                      f'    IncrementGlobal("{dead}","GLOBAL",1)\n    Continue()\nEND\n\n' for x in names)
+            + f'{more}  GlobalGT("{v}","MYAREA",0)\nTHEN\n  RESPONSE #100\n    IncrementGlobal("{ran}","GLOBAL",1)\n'
+            f'    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
+            f'{more}  !GlobalGT("{v}","MYAREA",0)\nTHEN\n  RESPONSE #100\n    IncrementGlobal("{ran}","GLOBAL",1)\n'
+            f'    Continue()\nEND\n\n')
+
+
+def count_lost_passes(src, areas, reads, come):
+    """Prepend lost_pass_blocks to the own script of each area where a counted object is placed, created or moved
+    to (`come`: {(area, oid)}) -> lines added."""
+    oids = sorted({int(a[4:]) for a, _c in reads if a})
+    names = {o: max(1, *(placed[o] for placed in areas.values())) for o in oids}
+    added = 0
+    for area, placed in areas.items():
+        out = ''.join(lost_pass_blocks(o, names[o]) for o in oids if placed[o] or (area, o) in come)
+        p = os.path.join(src, 'baf', f'{area}.baf')
+        if not out or not os.path.exists(p):
+            continue
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        if 'instances.lost_pass_blocks' in t:
+            continue                        # done already (a rerun on the same sources)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(out + t)
+        added += out.count('\n')
+    return added
+
+
 def expand_sources(src, counts, pool=None, areas=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
     `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
@@ -1285,10 +1338,12 @@ def expand_sources(src, counts, pool=None, areas=None):
             done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, marks)))
         else:
             done += pool.map(_expand_chunk, [(ps, counts, kind, areas, facts, culls, marks) for ps in by_size(paths)])
-    added = sum(n for n, *_ in done) + count_blocks(src, set().union(*(r for _, r, _, _ in done)))
+    reads = set().union(*(r for _, r, *_ in done))
+    added = sum(n for n, *_ in done) + count_blocks(src, reads)
+    added += count_lost_passes(src, areas, reads, set().union(*(c for *_, c in done)))
     added += forward_copy_deaths(src, areas)
-    added += add_id_blocks(src, set().union(*(m for *_, m in done)))    # last: id_block is a script's first block
-    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s, _ in done)))
+    added += add_id_blocks(src, set().union(*(m for *_, m, _ in done)))    # last: id_block is a script's first block
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s, *_ in done)))
 
 
 # a created copy's instance name (DS428 -> DS428_2), or a placed copy's new id (DS369_2 -> DS363_2: expand_line)
