@@ -551,8 +551,46 @@ def ordered_oids(text):
 TRIGGER_OBJ = re.compile(r'"DS(\d+)"')
 
 
+PASS_BLOCKS = re.compile(r'^// resume point [^\n]*' + re.escape(core.OBJECT_PASS) + r'\n(?:(?!// ).*\n?)*', re.M)
+IS_HERE = re.compile(r'^  InMyArea\("DS(\d+)"\)\n  !StateCheck\("DS\1",2048\)\n(?:  IsActive\("DS\1"\)\n)?', re.M)
+NOT_HERE = re.compile(r'^  OR\([23]\)\n  !InMyArea\("DS(\d+)"\)\n  StateCheck\("DS\1",2048\)\n'
+                      r'(?:  !IsActive\("DS\1"\)\n)?', re.M)
+
+
+def pass_copies(text, names):
+    """BAF `text` with the tests of its object loop passes (core.OBJECT_PASS: `RANGE(gname[5], NUMTONAME(gnum[34])) <
+    999`) made to see every copy of the object, as DS's do: one is here when DS<oid> or a copy DS<oid>_<k>, k up to
+    names(oid), is. "None is here" repeats its triggers for each name; "one is here" is a block per name, each
+    after the test that the names before it are not here, so that one block runs. The passes are no reason
+    then to leave the created copies without names of their own (trigger_oids, renamed_oids)."""
+    def test(m, name, here):                          # the triggers of match `m` for another name, or their opposite
+        t = m.group(0).replace(f'"DS{m.group(1)}"', f'"{name}"')
+        if here:
+            return t
+        lines = [x.strip() for x in t.splitlines()]
+        return f'  OR({len(lines)})\n' + ''.join(f'  {x[1:] if x[0] == "!" else "!" + x}\n' for x in lines)
+
+    def block(m):
+        cond, rest = m.group(1), m.group(2)
+        cond = NOT_HERE.sub(lambda t: ''.join(t.group(0).replace(f'"DS{t.group(1)}"', f'"{_name(int(t.group(1)), k)}"')
+                                              for k in range(1, names(int(t.group(1))) + 1)), cond)
+        out = ['']
+        at = 0
+        for t in IS_HERE.finditer(cond):
+            oid = int(t.group(1))
+            alts = [''.join(test(t, _name(oid, j), False) for j in range(1, k)) + test(t, _name(oid, k), True)
+                    for k in range(1, names(oid) + 1)]
+            out = [o + cond[at:t.start()] + x for o in out for x in alts]
+            at = t.end()
+        return '\n'.join(f'IF\n{o}{cond[at:]}THEN\n{rest}END\n' for o in out)
+    return PASS_BLOCKS.sub(lambda p: re.sub(r'^IF\n(.*?)^THEN\n(.*?)^END\n', block, p.group(0), flags=re.S | re.M), text)
+
+
 def trigger_oids(text):
-    """Objects a trigger (IF ... THEN) of BAF `text` names ("DS<oid>")."""
+    """Objects a trigger (IF ... THEN) of BAF `text` names ("DS<oid>"), but for the passes of an object loop, which
+    see the copies too (pass_copies)."""
+    if core.OBJECT_PASS in text:
+        text = PASS_BLOCKS.sub(lambda p: NOT_HERE.sub('', IS_HERE.sub('', p.group(0))), text)
     out, cond = set(), False
     for line in text.split('\n'):
         s = line.strip()
@@ -1135,7 +1173,7 @@ def _expand_chunk(args):
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
-        n = expand_text(t, counts, kind, stem=stem,
+        n = expand_text(pass_copies(t, names) if core.OBJECT_PASS in t else t, counts, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
                         facts=script_area(stem, facts) if kind == 'baf' else None, names=names)
         if CULLED in n:

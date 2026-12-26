@@ -1078,6 +1078,8 @@ class DialogBuilder:
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
+        if C.var_key(C.OBJECT_COUNTER, None) in reads:
+            seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
@@ -2508,6 +2510,8 @@ class DialogBuilder:
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
+        if C.var_key(C.OBJECT_COUNTER, None) in reads:
+            seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True
         var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
