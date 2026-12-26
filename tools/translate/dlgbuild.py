@@ -21,13 +21,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, byid, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
 
 END = 'END'
 BLANK = '...\0'      # the text of a page whose original prints only blank lines, until build() ends (blank_pages)
+# actions no player notices when nothing follows them: a chunk's own locals and the OTHER register
+_NO_EFFECT = re.compile(r'SetGlobal\("(?:L\d{3}[FNB]\d\d|DS_OTHER1)"')
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
@@ -1073,7 +1075,7 @@ class DialogBuilder:
             if i.name == 'ACCUM':
                 self._reads(i.args, chunk, tested)
         self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+        seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
@@ -1083,7 +1085,7 @@ class DialogBuilder:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
-        for v in written:
+        for v in sorted(written, key=repr):                # env's order: not Python's hash seed's
             was = env.get(v) if v[0] == 'lflag' and self.collapse else None
             C.forget(env, v)
             env.pop(f'_sum{v}', None)
@@ -1173,7 +1175,7 @@ class DialogBuilder:
         finally:
             del self.todo[todos:]
         out = {}
-        for key in {k for _, sets in paths for k in sets}:
+        for key in dict.fromkeys(k for _, sets in paths for k in sets):     # not a set: its order is the marks' numbers
             hits = [(sets[key], cond) for cond, sets in paths if key in sets]
             old = env.get(key); names = C.formula_globals(('or', [g for _, g in hits]))
             if type(old) is int:
@@ -1658,7 +1660,7 @@ class DialogBuilder:
             paths = self._choice_paths(chunk, ins.addr, end, dict(env), {}, ('const', True), len(stack))
         except _NoChoice:
             return None
-        keys = {key for _, w in paths for key in w}
+        keys = dict.fromkeys(key for _, w in paths for key in w)            # not a set: its order numbers the choices
         if not keys or len(paths) < 2:
             return None
         for key in keys:
@@ -2505,7 +2507,7 @@ class DialogBuilder:
         if written is None or not forks:
             return None
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+        seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
@@ -2713,6 +2715,19 @@ class DialogBuilder:
         return bool(writes) and not writes.isdisjoint(_QUOTED.findall(
             ' '.join(C.formula_text(t['cond']) for t in state['trans'])))
 
+    def silent_page(self, alt, n):
+        """A click dialog's path that ends without text but does something (`alt`; its first `n` actions are resets):
+        a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click did
+        nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7)."""
+        if alt.target != END or alt.cond == ('const', False) or \
+                all(_NO_EFFECT.match(a) for a in _split_pic(alt.actions)[0][n:]):
+            return alt
+        key = ('silent', 0, tuple(alt.actions), ())
+        if key not in self.memo:
+            self.states[self.new_state(key, HELPER)]['trans'] = self.continue_trans(
+                [Alt(('const', True), list(alt.actions), END)])
+        return Alt(alt.cond, [], self.memo[key])
+
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
@@ -2727,6 +2742,11 @@ class DialogBuilder:
             env['getxy'] = env['_reg_getxy'] = 'Player1'
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
+            if self.ctx.clicks.get(self.name) and C.reads_reg_from(
+                    self.ctx, chunk, addr, 'actor_read', hit=C.reads_actor):
+                # a creature's LOOK or USE handler: gname[6] is who looked or used, as in the scripts of these
+                # (bafbuild.build_units), never the creature. In a talk it stays the speaker
+                C.set_register(env, 6, 'Player1')
         env.update(seed or {})
         self.entry = (chunk, addr) if fresh and not stack and not seed else None
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
@@ -2746,6 +2766,8 @@ class DialogBuilder:
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
+        if fresh and self.ctx.clicks.get(self.name):
+            alts = [self.silent_page(a, len(resets)) for a in alts]
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
         self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
         groups, root_pic_groups = {}, {}
@@ -2771,11 +2793,6 @@ class DialogBuilder:
                 self.states.append(clone)
                 tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
-        if fresh and byid.transforms_by_id(self.ctx, chunk, addr):     # a click on a picked berry bush: picking says nothing
-            for a in alts:
-                if a.target == END and a.actions and a.cond != ('const', False):
-                    self.states.append({'text': HELPER, 'trans': self.continue_trans([Alt(('const', True), list(a.actions), END)])})
-                    self.roots.append((a.cond, len(self.states) - 1))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
         if self.num_vars:

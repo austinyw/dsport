@@ -506,6 +506,28 @@ _ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|m
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
+def reset_calls():
+    """Forget the calls (call_scope): for a dialog job, and for each try of one (driver._start_try)."""
+    global _ACTS, _READS
+    _ACTS, _READS = set(), {}
+
+
+class call_scope:
+    """`with call_scope():` one dialog job runs on empty _ACTS and _READS, and the caller's are back afterwards. A job
+    names its texts by their place in its own list (driver._TRA_BASE), so @900000005 is another text in the next job:
+    kept over, a pool worker took its calls for those of whatever job it did before, and the dialog depended on which
+    worker built it (GPL 164@0x03ed a TODO or not, G016005A's reset of L016N00; dialog-action-order-hash-seed)."""
+    def __enter__(self):
+        self.saved = _ACTS, _READS
+        reset_calls()
+        return self
+
+    def __exit__(self, *exc):
+        global _ACTS, _READS
+        _ACTS, _READS = self.saved
+        return False
+
+
 def _call(enc, text, ctx):
     pre, post = (enc.operands(), enc.post) if isinstance(enc, _Encoder) else (enc, [])
     token = f'SetToken("DSOP",{ctx.string_ref(text)})'
@@ -771,7 +793,7 @@ def assign_time(tgt, name, val, env, chunk, ctx):
         for p in ('_clock', '_clockd', '_sum'):
             env.pop(f'{p}{key}', None)
         env[key] = C.OPAQUE
-        acts = _call(got[0], got[1], ctx)
+        acts = _call(got[0], got[1], ctx) + C.clock_mark(name)
         for K in sorted(ctx.clock[name]):
             t = C.clock_timer(name, K)
             acts += [f'SetGlobalTimer("{t}","GLOBAL",0)', f'AddGlobals("{t}","DSOV")']

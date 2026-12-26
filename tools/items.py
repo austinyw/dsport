@@ -360,6 +360,16 @@ def quantity_counts(bt):
     return bt.placement != 12 or bool(bt.flags & 0x02)
 
 
+def made_count(types, rec):
+    """The first number of a CreateItem that makes record `rec`: how many of a stack (ammunition, darts and thrown daggers:
+    row flag 0x02), else its charges. The quantity of anything else is its effect id: a DS2 one-use scroll with quantity 70
+    and 1 charge works once."""
+    i = rec.get('item_index', -1)
+    if 0 <= i < len(types) and types[i].placement in (11, 12) and types[i].flags & 0x02 and rec.get('quantity', 0) > 1:
+        return rec['quantity']
+    return rec.get('charges', 0)
+
+
 def weapon_effect(bt, rec, ds2):
     """(name, packed on-hit features) of a hand weapon (melee, thrown or self-contained missile weapon, gloves) that
     carries a ported effect id (WEAPON_EFFECTS), or None: never ammo (the exe reads the attack item only) or a bow

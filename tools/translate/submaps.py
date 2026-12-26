@@ -440,7 +440,7 @@ def table(game='ds2'):
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
     site (GPL 38 grows the room as its doors open), are variants of the largest; the parts of JOIN are
     variants of their room, which spans them all. A part keeps its own row (the area names count the
-    rows) and stands in DROP."""
+    rows) and stands in DROP. rects: what a room with EDGE cells holds; its rect stays the border DS2 sets."""
     if game != 'ds2':
         return {r: [SubMap(_bounds(p.rects + p.walls + p.ground), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
     out = {r: list(subs) for r, subs in _rects(game).items()}
@@ -451,6 +451,9 @@ def table(game='ds2'):
             rect = _bounds([s.rect for s in all_])
             out[r][i] = SubMap(rect, tuple(sorted(seen - {rect})), tuple(sorted({b for s in all_ for b in s.bmps})),
                                tuple(sorted({e for s in all_ for e in s.entries})), tuple(sorted({k for s in all_ for k in s.sites})))
+    for r, edges in EDGE.items():
+        for i, cells in edges.items() if r in out else ():
+            out[r][i] = out[r][i]._replace(rects=(out[r][i].rect, *cells))
     return out
 
 
@@ -527,6 +530,12 @@ CLAIMS = {
     0x36: (((84, 25, 42, 1), 1),),                              # the last row of ground of room 1
     0x3C: (((27, 46, 4, 51), 4),),                              # the west bulges of the winding path
     0x41: (((65, 29, 7, 11), 1), ((65, 40, 12, 7), 1)),         # two capes of the main island, one with a cave mouth
+}
+# Cells just outside a room's border where a door or an exit of that room stands, no other room as near: the room's
+# area holds them too ({region: {index: rects}}; ds2-room-edge-objects). submap_rooms.edge_objects finds them.
+EDGE = {
+    0x34: {1: ((104, 49, 1, 2),)},                              # the last two cells of its row of cell doors
+    0x42: {1: ((117, 0, 8, 1),)},                               # the tunnel at the top of the cave ("Enter the tunnel?")
 }
 # region areas whose picture no sub-map gives; D2RG32's (21350) comes from its one whole-region border
 REGION_BMPS = {}
@@ -628,6 +637,11 @@ def floor(region, i, game):
 def own(sub):
     """The rects of cells a sub-map holds."""
     return sub.rects or (sub.rect,)
+
+
+def box(sub):
+    """The rect of cells round all a sub-map's area shows: its border or part, and its EDGE cells."""
+    return _bounds((sub.rect, *sub.rects))
 
 
 def open_rooms(game='ds2'):
@@ -807,6 +821,9 @@ def selftest():
           (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
           (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
+          (all((r, i) in OPEN_ROOMS and room_at(r, x + a, y + b) == i and not any(_inside(s.rect, (x + a, y + b)) for s in t[r])
+               for r, edges in EDGE.items() for i, cells in edges.items() for x, y, w, h in cells for a in range(w) for b in range(h)),
+           'EDGE: cells of no other room, beside an open one'),
           ('D23E00' in closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)), 'GPL 218 leads into region 62'),
           ('D23601' in closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)), 'GPL 38: every case is D23601'),
           (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
