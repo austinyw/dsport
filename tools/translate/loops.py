@@ -15,11 +15,12 @@ need a page per member, the loop becomes one value per variable its body writes 
 <test> is asked for each member (DSExpr._party): mx(..), my(..) are the member's cell, mst(<stat>) a stat, and `me` the
 member where an object is expected. A body that does anything else is left alone.
 
-`n = 9999; WHILE SETTHING(who, n): <body>; n--` walks the things someone carries (gname[11], `obj_special(0x2b)`). Two of
+`n = 9999; WHILE SETTHING(who, n): <body>; n--` walks the things someone carries (gname[11], `obj_special(0x2b)`). Three of
 these loops are known (`pack_step`):
 
     GPL 153@0x087e  is the 30120 that TAKE has just handed over spent (field 86 = 0)? Its counter tells.
     GPL 66@0x0f6d   a second one of what is held in a hand (field 85): dup(<who>,<slot>)
+    GPL 137@0x0a65  the weapon in the hand (gpl._GRATE): hold(<who>,<slot>), its id into the counter
 
 `cell_loop` is another kind, for both builders: a loop over doors and cells whose counters are known. It lives here and
 not in bafbuild, since dlgbuild must not import that (dialog-cache-dlgbuild-imports-bafbuild).
@@ -215,6 +216,20 @@ def pack_step(ch, k, env, chunk, ctx, stale):
             if ref is None:
                 return None
             text = f'dup({fields.doer(enc, ref)},{slot})'       # DS never clears the flag, and starts it at 0
+        elif names == ['ACCUM', 'IF', 'SET', 'SET_OTHER', 'ENDIF'] and test[1][:2] == (('field', THING, F_WORN), '==') \
+                and C.static(test[1][2], env, chunk) == 3 and value == 1:
+            enc.reads.add('@')
+            ref = fields.ref_of(enc, who)
+            if ref is None:
+                return None
+            held = f'hold({fields.doer(enc, ref)},3)'
+            acts = []
+            for v, text in ((n, held), (flag, f'if({held},1,0)')):
+                name = C.var_name(v[1], v[2], chunk)
+                acts += R._call(enc, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+            _computed(env, [C.var_key(n, chunk), C.var_key(flag, chunk)], stale)
+            C.set_register(env, C.REG_THING, None)
+            return acts, ch.false_target(ch.ins[k])
         else:
             return None
     except R._No:

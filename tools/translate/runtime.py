@@ -510,7 +510,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone)\(')
+_ACTING = re.compile(r'\b(?:put|turn|dup|snap|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 

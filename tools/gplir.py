@@ -302,8 +302,8 @@ class Chunk:
                 self.ins[k].size = at - after[0]
         for addr, name, args, new, *cmd in gpl.REWRITES.get((tag, num), ()):
             for i in self.ins:
-                if (i.addr, i.name, i.args) == (addr, name, args):
-                    i.args = list(new)
+                if (i.addr, i.name) == (addr, name) and args in (None, i.args):
+                    i.args = new(i.args, Instr) if callable(new) else list(new)
                     if cmd:
                         i.op, i.name = cmd[0]
         for (addr, name, args), new in gpl.ADDED.get((tag, num), ()):

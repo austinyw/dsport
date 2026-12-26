@@ -72,7 +72,10 @@ _ALHENA = [(0x18, 'ACCUM', [('bin', (('bin', (_flag(138, 1), '&&', _flag(163, 0)
            (0x67, 'ENDIF', [])]
 ADDED = {('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
          ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
-         ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)]}
+         ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)],
+         # DS1 GPL 137 (the sewer grate): a hacked lock opens it, as a picked one does (0x0993, 0x0998)
+         ('GPL ', 137): [((0xa14, 'PRINT_STRING', [('num', 98), ('str', '. ')]),
+                          [(0x4f, 'PRINT_STRING', [('num', 98), ('var', 'lstr', 0)]), (0x16, 'SET', [('var', 'gflag', 505), ('num', 1)])])]}
 
 # Tests and commands the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)], with
 # (op, name) behind it if the command itself changes; applied only where the instruction has those args.
@@ -82,7 +85,20 @@ ADDED = {('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('na
 # him if he fled, or if he sent it for the pieces (gflag[285]) and never got them (bit 16 is the finished statue, GPL 72
 # 0x1ab0); one who got them keeps the stranger's speech, for "Fool!" would be wrong (ds1-wyrmias-refused-quest-lines).
 _bit = lambda n, op: ('bin', (('bin', (('var', 'gnum', 52), '&', ('num', n))), op, ('num', 0)))
-REWRITES = {('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
+# DS1 GPL 137 (the sewer grate, ds1-sewer-grate-hack): "Hack the lock off." is for who has a weapon in the hand, but the
+# search for one (0x0a65) also asks for the flag that only the search sets, so it never began. It now runs through; the
+# weapon's id goes into its counter (loops.pack_step), where 0x09c5 asks for 1576. The texts name "the weapon", for the port
+# has no token for a thing's name. The attack (0x0b5c) asked the grate, an item, for hit points below 220, which always
+# holds: it rolls against the attacker's Strength, as "Rip it open." does (0x0a97).
+_GRATE = [(0xa65, 'ACCUM', None, lambda a, Instr: [a[0][1][0]]),
+          (0x9c5, 'ACCUM', None, lambda a, Instr: [('bin', (a[0][1][0], '||', ('bin', (('var', 'lnum', 0), '==', ('num', 1576)))))]),
+          (0x9e0, 'PRINT_STRING', None, [('num', 98), ('str', ' successfully hacks the lock off with the ')]),
+          (0xa0b, 'PRINT_STRING', None, [('num', 98), ('str', 'weapon')]),
+          (0xa28, 'PRINT_STRING', None, [('num', 98), ('str', 'weapon')]),
+          (0xb5c, 'ACCUM', None, lambda a, Instr: [('bin', (('call', Instr(0xb5c, 0x52, 'RAND', [('num', 30)])), '<',
+                                                            ('field', ('special', 0x25), (23,))))])]
+REWRITES = {('GPL ', 137): _GRATE,
+            ('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
                             [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
                                                                      '&&', _bit(16, '==')))))])],
             # DS2 GPL 129 (Acar's secrets, D2RG32): he asks "Is it worth 200$ to you?", turns away who has less

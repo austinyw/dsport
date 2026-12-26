@@ -2308,6 +2308,12 @@ def _map_action(ins, env, chunk, ctx):
             if r is not None:
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
+            if (C.GAME, chunk, ins.addr) == ('ds1', 137, 0x34b):      # the weapon that broke on the sewer grate (gpl._GRATE)
+                from translate import fields, runtime as R
+                enc = R._Encoder(env, chunk, ctx)
+                ref = fields.ref_of(enc, ('var', 'gname', 5))
+                if ref is not None:
+                    return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if ins.args[1][0] == 'name' and oid is not None and item_swap(ins.args[1][1], ctx) == oid:
                 return [f'SetGlobal("{swap_var(ins.args[1][1])}","GLOBAL",1)'], None

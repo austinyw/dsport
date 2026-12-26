@@ -782,9 +782,9 @@ def _ranged(res):
 	return GemRB.GetItem(res)["Type"] in (15, 18, 24, 27)          # items.py: BOW, SLING, DART, XBOW
 
 
-def _dup(who, hand):
-	"""One more of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
-	slots). The port keeps melee and missile weapons in the same slots, the one in use first. -> 1, or 0 for nothing"""
+def _in_hand(who, hand):
+	"""The resref of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
+	slots), or None. The port keeps melee and missile weapons in the same slots, the one in use first."""
 	from ie_slots import SLOT_SHIELD, SLOT_WEAPON
 	pc = _pc(who)
 	# GetSlots counts the pack's slots (type -1) in, and the left hand (weapon or shield) as a weapon slot
@@ -794,9 +794,31 @@ def _dup(who, hand):
 	for slot in sorted(slots, key=lambda s: s != used):
 		it = GemRB.GetSlotItem(pc, slot)
 		if it and it["ItemResRef"].upper().startswith("DI") and (hand == 10 or _ranged(it["ItemResRef"]) == (hand == 2)):
-			_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (it["ItemResRef"], pc))
-			return 1
-	return 0
+			return it["ItemResRef"]
+	return None
+
+
+def _dup(who, hand):
+	"""One more of the thing in a hand (_in_hand). -> 1, or 0 for nothing"""
+	res = _in_hand(who, hand)
+	if res:
+		_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (res, _pc(who)))
+	return int(bool(res))
+
+
+def _hold(who, hand):
+	"""The DS id of the thing in a hand (_in_hand), 0 for nothing."""
+	res = _in_hand(who, hand)
+	return int(res[2:]) if res else 0
+
+
+def _snap(who, hand):
+	"""The weapon in a hand breaks: it becomes DS1's Broken Weapon 13000 in the pack. -> 1, or 0 for nothing"""
+	res = _in_hand(who, hand)
+	if res:
+		_queue.append('ActionOverride(Player%d,DestroyItem("%s"))' % (_pc(who), res))
+		_queue.append('GiveItemCreate("DI13000",Player%d,0,0,0)' % _pc(who))
+	return int(bool(res))
 
 
 def _drop(item, who):
@@ -1061,7 +1083,7 @@ FUNCS = {
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
-	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
+	"dup": _dup, "hold": _hold, "snap": _snap, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"track": _track, "monster": _monster, "monsters": _monsters,
