@@ -1931,7 +1931,8 @@ class DialogBuilder:
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
             if name and isinstance(v, int):
-                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v
+                actions.extend(C.clock_zero(name, v, env, key, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
             a = C.rand_global_set(name, val, env, chunk, key)
