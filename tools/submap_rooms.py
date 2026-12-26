@@ -38,6 +38,7 @@ LEAVE = re.compile(r'LeaveAreaLUA\("(D[12]\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
 MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})","(\w+)",\[(\d+)\.(\d+)\]')
 SELF_MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})",(Myself),\[(\d+)\.(\d+)\]')     # a creature's own script moves it
 JUMP = re.compile(r'ActionOverride\("(DS\d+)",JumpToPoint\(\[(\d+)\.(\d+)\]')
+SIDE = re.compile(r'Change(?:EnemyAlly|Specifics)\(')
 SELF_JUMP = re.compile(r'(?m)^\s*JumpToPoint\(\[(\d+)\.(\d+)\]')
 OVER = re.compile(r'ActionOverride\("(\w+)",(.*)\)$')
 VERB = re.compile(r'(\w+)\("(\w+)"[,)]')
@@ -475,6 +476,8 @@ class World:
                     if only == 'many':
                         self.bad(r, MAIN, 'meets', who, ln)                  # place by place, then
                     continue
+                if o == who and only == 'many' and SIDE.match(ln):
+                    out.append(ln)                        # his own turn of side holds at once; the mail is for his copies
                 jump = re.fullmatch(r'JumpToPoint\((\[\d+\.\d+\])\)', over[2]) if over else None
                 for p in [made[o]] if o in made and (r, obj) not in self.copies else sorted(hs, key=str):
                     if pts and pts[0] != p and over and over[2].startswith('MoveToPoint('):
@@ -1282,6 +1285,12 @@ def selftest():
     assert '"DS6540"' not in far and 'DSK3A' not in far and \
         far.index('D1C06540') < far.index('ActionOverride("DS540",DestroySelf())') < far.index('LeaveAreaLUA'), far
     assert room.index('ActionOverride("DS6540",CreateCreature') < room.index('ActionOverride("DS6540",DestroySelf())'), room
+    # a creature that can stand in two places turns its own side at once, and by mail for a copy in the other place
+    pair = dict(area, script='D2RG3A', actors=[actor(8, 1263, 267, ''), actor(8, 2600, 200, '')])
+    w = World({0x3A: pair}, {'D2RG3A': init.replace('D2RG42', 'D2RG3A').replace('1066', '1058'),
+                             'DS8': 'IF\n  See(Player1)\nTHEN\n  RESPONSE #100\n    ChangeEnemyAlly("DS8",255)\nEND\n'}, {}, {(0x3A, 0)})
+    own = w.run()[0]['DS8']
+    assert own.index('ChangeEnemyAlly("DS8",255)') and own.count('SetGlobal("DSQ3A') == 2, own
     # two rooms side by side: ground between them joins them, a wall does not, nor its fog face (value 8)
     import numpy as np
     import rgn2area
