@@ -42,13 +42,18 @@ LATER = {
 # and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
 # a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
 WHOLE = {(10, 0x00f0): (55, 261, 10, 0x010f)}
+# DS2 GPL 5@0x0019, a Draxan of region 43 sees the party: `lnum[0]` = 200 .. 212, and while RANGE(gname[12], one of that id)
+# < 25 it becomes gname[12], hostile, a 188 (so the next pass finds the next one) and hunts. The alarm goes from one to the
+# next, each measured from the last (task gap-assign-request-gname-range). (chunk, WHILE) -> (ids, cells, what each is ordered)
+ALARMS = {(5, 0x0019): (range(200, 213), 25, ['ChangeEnemyAlly([@],255)', 'ChangeSpecifics([@],7)', ATTACK])}
+SHARED = 3         # copies of one id made by scripts (all named DS<id>) that an alarm looks at
 CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
 
 def translate(ch, k, env, chunk, ctx):
     """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
-    if C.GAME != 'ds1':
-        return None
+    if C.GAME == 'ds2':
+        return alarm(ch, k, env, chunk, ctx)
     from translate import actions as A
     at = (chunk, ch.ins[k].addr)
     if at in WHOLE:
@@ -94,6 +99,33 @@ def translate(ch, k, env, chunk, ctx):
         stamp = [A._stamp(new, '[@]')] if i == 0 else []
         out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
     return out + _end(ch, k, env, chunk)
+
+
+def alarm(ch, k, env, chunk, ctx):
+    """The actions of a loop of ALARMS, or None."""
+    at = (chunk, ch.ins[k].addr)
+    if at not in ALARMS:
+        return None
+    oids, reach, acts = ALARMS[at]
+    enc, copies = R._Encoder(env, chunk, ctx), []
+    try:
+        geo, me = enc.geometry(), enc.point('Myself')
+        for oid in oids:
+            placed, made = ctx.times_placed(ctx.region, oid), ctx.is_made(oid)
+            if placed or made:
+                copies.append(enc.copies(oid, placed, SHARED if made else 1, True)[3:-1])
+    except R._No:
+        return None
+    if not copies:
+        return None
+    enc.post = []                               # DSExpr gives the names back, behind the orders
+    from translate import loops
+    counter = C.var_key(('var', 'lnum', 0), chunk)
+    loops._computed(env, [C.var_key(('var', 'lnum', 1), chunk), C.var_key(('var', 'lflag', 0), chunk), counter], C.STALE)
+    env[counter] = oids[-1] + 1
+    C.set_register(env, C.REG_OTHER, None)
+    C.set_register(env, C.REG_OTHER1, None)
+    return R._call(enc, '|'.join([f'alarm({reach},of({me}),of({",".join(copies)}),{geo})', *acts]), ctx)
 
 
 def orders(ins, chunk, ctx):

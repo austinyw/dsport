@@ -414,6 +414,32 @@ def _each(cond, r, me, copies, same, *geometry):
 	return len(_each_names)
 
 
+def _alarm(r, me, copies, *geometry):
+	"""The living `copies` (as in _each, by id) that the alarm of `me` reaches: the nearest of the first id within less
+	than r cells of `me`, the next one within r cells of that one, and so on; then the next id, from the last one
+	reached (translate/renameloop.py ALARMS). One that is hostile already passes nothing on. -> how many"""
+	_given_back.extend(n for n in (c[1][1] for c in copies[1]) if "_P" in n)
+	at, by_id = _objects(me, *geometry), {}
+	if not at:
+		return 0
+	start = at = at[0]
+	for c in copies[1]:
+		name = c[1][1]
+		there = _objects(("of", [c]), *geometry)
+		if there and there[0] != start and not _is('Allegiance("%s",ENEMY)' % name):
+			by_id.setdefault(int(name[2:].split("_")[0]), []).append((there[0], name))
+	for oid in sorted(by_id):
+		left = by_id[oid]
+		while left:
+			near = min(left, key=lambda c: _distance(at[0], c[0][0]))
+			if _distance(at[0], near[0][0]) >= r:
+				break
+			left.remove(near)
+			at = near[0]
+			_each_names.append(near[1])
+	return len(_each_names)
+
+
 def _called(oid, copies):
 	"""The living `copies` (as in _each) that wear the id now: Run gives each of them the actions. -> how many"""
 	_each_names.extend(c[1][1] for c in copies[1] if _there(c[1][1]) and _is('CheckStat("%s",%d,179)' % (c[1][1], Eval(oid))))
@@ -1056,7 +1082,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "called": _called, "rise": _rise, "reroll": _reroll,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
 }
 
 
@@ -1117,7 +1143,7 @@ def Run(text):
 			_execute(_queue)
 		if text.startswith("rise("):
 			_execute([a.replace("[@]", at) for at in _each_names for a in actions])
-		elif text.startswith(("each(", "called(")):
+		elif text.startswith(("each(", "called(", "alarm(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)
