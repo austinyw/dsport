@@ -795,7 +795,8 @@ class _RecordCtx:
         self.call_names = set(snap['call_names'])
         self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
-        self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
+        # set once by stores.scan, before any dialog; a partial build knows fewer merchants
+        self.shop_talkers = dialogcache.Tracked(snap['shop_talkers'], 'shop_talkers', reads)
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
         self.clicks = dialogcache.Tracked(snap['clicks'], 'clicks', reads)
         self.creatures = set(snap['creatures'])
