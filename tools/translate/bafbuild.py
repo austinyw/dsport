@@ -3640,6 +3640,15 @@ def lead_blocks(oid, copies, guard):
     return '\n'.join(out) + '\n'
 
 
+def beside_party(units, oid):
+    """The units the area script runs for a dead creature `oid` (dying_cut), with what they CLONE beside it made beside
+    Player1. An action's name lookup passes over the dead, and CreateCreatureObjectOffset then counts from its sender:
+    the area, so the newcomer stood in the map's corner (creature 2200, the look-alike DS174 of DS2's camp, GPL 162@0x0001). The party has
+    just killed the creature, so it is near, and on the map the player sees."""
+    at = re.compile(rf'^(CreateCreatureObjectOffset\("D1C\d{{5}}",)"DS{oid}"(?=,)')
+    return [(uid, [(f, [at.sub(r'\1Player1', a) for a in acts]) for f, acts in paths]) for uid, paths in units]
+
+
 def handover_baf(h, oid):
     """AttackedBy holds from the swing on, the damage lands some ticks later: the killing blow may have started
     the handler while its target still lived, and the start of the dying pass then finds what that wrote (GPL 173's
@@ -5735,6 +5744,7 @@ def translate_inits(ctx, regions, src_dir):
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
+                gone = beside_party(gone, oid)
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
