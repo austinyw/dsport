@@ -69,6 +69,8 @@ JOIN_BIG_MAX = 60
 # up to eight of them behind its loops (task ds2-rg33-init-slow)
 FEW_PASSES = {'PD2RG33'}
 FEW_DEPTH, FEW_PATHS = 9, 128
+# (game, chunk, address of the loop's test) -> loops over object ids whose passes all run at once (InitBuilder.sweep)
+SWEEPS = {('ds2', 162, 0x0065)}
 
 
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
@@ -2036,6 +2038,52 @@ class InitBuilder:
                 merged[k] = env[k]
         return merged, actions
 
+    def sweep(self, key, addr, env):
+        """Task ds2-rg33-camp-alarm-slow: the passes of a loop of SWEEPS as side blocks of one resume point, one
+        `<the object is here>` -> its orders, Continue() per object from OBJECT_COUNTER to OBJECT_LAST. With a resume
+        point per pass (loop_counter) the camp turned on the party one by one, about one a second. The loop is
+            x = RANGE(gname[5], NUMTONAME(gnum[34])); IF x < 999: CALL_LOCAL; gnum[34]++; IF gnum[34] > gnum[35]: flag = 0
+        No test of a block reads what the blocks above it write. An object that is not here gets no block.
+        -> (env, actions, address) behind the loop, or None: walk it pass by pass."""
+        ch, cid = self.chunk(key), self.cid(key)
+        k = ch.index(addr)
+        body = ch.ins[k:k + 11]
+        if [i.name for i in body] != ['ACCUM', 'WHILE', 'SET', 'ACCUM', 'IF', 'CALL_LOCAL', 'ENDIF', 'WORD_INC', 'ACCUM',
+                                      'IF', 'SET']:
+            return None
+        counter, last = (C.var_key(v, None) for v in (C.OBJECT_COUNTER, C.OBJECT_LAST))
+        held = C.object_counter(env)
+        _, loop, find, test, _, call, _, _, _, _, stop = body
+        start, back = gplir.addr_of(call.args[0]), ((key, call.addr + call.size),)
+        saved, ntodo, found = self.paths, len(self.todo), []
+        for oid in range(held[counter], held[last] + 1):
+            here = {**env, counter: oid}
+            sets = []
+            self.do_set(find, here, sets, key)
+            f = self.cond(test.args[0], here, key, None, sets)
+            self.paths, self.side_ret = [], back
+            try:
+                self.run(key, start, back, here, ('const', True), [])
+                got = self.paths
+            except _SideAbort:
+                got = []
+            finally:
+                self.paths, self.side_ret = saved, None
+            if f is None or any(not a.startswith('SetGlobal(') for a in sets) or len(got) != 1 or got[0][0] != ('const', True) \
+                    or instant_hits([x for x, _ in found] + [f], sets + got[0][1]):
+                del self.todo[ntodo:]
+                return None
+            if f != ('const', False):
+                found.append((f, sets + got[0][1]))
+        for f, acts in found:
+            self.finish(f, acts, reset=False, cont=True)
+        flag = C.var_key(stop.args[0], cid)
+        env = {**env, counter: held[last] + 1, flag: 0, C.var_key(find.args[0], cid): C.STALE}
+        C.set_register(env, C.REG_OTHER, None)
+        C.set_register(env, C.REG_OTHER1, None)
+        return env, [f'SetGlobal("{C.var_name(*C.OBJECT_COUNTER[1:], cid)}","GLOBAL",{held[last] + 1})',
+                     f'SetGlobal("{C.var_name(*flag)}","GLOBAL",0)'], ch.false_target(loop)
+
     def dead_after(self, keys, key, addr, stack, limit=6000):
         """True if no walk from (key, addr, stack) reads one of `keys` (variable keys, or 'accum' for the ACCUM an
         IF/WHILE tests) before writing it. Text or a menu reads everything (a dialog reads locals at runtime)."""
@@ -2151,6 +2199,12 @@ class InitBuilder:
                     for where, i, why in got[1]:
                         self.note(('GPL ', where), i, why, actions)
                     addr = got[2]; continue
+            if (self.ctx.game, key[1], addr) in SWEEPS and key[0] == 'GPL ' and self.side_ret is None and C.object_counter(env):
+                if not self.unit or path != ('const', True) or actions:      # a resume point of its own
+                    return self.cut(key, addr, stack, env, path, actions, 'object loop')
+                got = self.sweep(key, addr, env)
+                if got is not None:
+                    return self.cut(key, got[2], stack, got[0], path, got[1], 'loop')
             way = idvars.pick(ins, env, cid, ch)
             if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
