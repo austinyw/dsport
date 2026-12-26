@@ -1180,7 +1180,7 @@ def name_woken(text, c, s, n):
     if f'"DS{c}"' not in text and f'"D1C{c:05d}"' not in text:
         return text
     wake = re.compile(rf'^( *)ActionOverride\("DS{s}(_\d+)",CreateCreatureObjectOffset\("D1C{c:05d}",Myself,')
-    order = re.compile(rf'^( *ActionOverride\("DS{c})(",.*)$')
+    order = re.compile(rf'^( *(?:ActionOverride|ChangeEnemyAlly|ChangeSpecifics)\("DS{c})(",.*)$')
     down = f'CreateCreatureObjectOffset("D1C{s:05d}",Myself,'
     out = []
     for ln in text.split('\n'):
