@@ -3251,7 +3251,9 @@ class ArmSets:
         sets = {_arm_var(a) for a in arms if a.startswith('SetGlobal')}
         arms = [a for a in arms if (names[_arm_var(a)] == 1 or _arm_var(a) not in sets)
                 and not (_arm_var(a) in ors and _arm_var(a) in sets)
-                and f'"{_arm_var(a)}"' not in rest]
+                and f'"{_arm_var(a)}"' not in rest
+                and not a.endswith(',"GLOBAL",0)')]     # off means now: DS2 GPL 124@0x08eb ends the fight-over handler
+        # before gnum[26] = 1024 lets it speak, and the area script runs before the next tick's arm blocks
         if len(arms) < MIN_ARMS:
             return acts
         self.paths.append(arms)
