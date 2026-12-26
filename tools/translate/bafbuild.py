@@ -3115,6 +3115,8 @@ class ArmSets:
 # a dialog that an attack handler started: 1 = in Player1's queue, 2 = started, 3 = ended a script pass ago, 0 = done
 # (attack_dialog_block)
 ATTACK_DLG = 'DSATTDLG'
+# the same count for a dialog that a script of several move boxes started, and which script (box_dialog_id)
+BOX_DLG, BOX_DLG_OF = 'DSBOXDLG', 'DSBOXOF'
 
 
 def dialog_wait(dlg_guard=True):
@@ -3128,27 +3130,50 @@ def dialog_wait(dlg_guard=True):
     return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
 
 
-def mark_attack_dialog(acts):
-    """The actions of an attack handler's block with ATTACK_DLG = 1 behind each dialog start; Player1 sets it to 2
-    from its own queue, behind the dialog's start action."""
+def mark_dialog(acts, var=ATTACK_DLG):
+    """The actions of a block with `var` = 1 behind each dialog start; Player1 sets it to 2 from its own queue,
+    behind the dialog's start action (attack_dialog_block counts it down)."""
     out = []
     for a in acts:
         out.append(a)
         if a.startswith(DIALOG_START[:40]):
-            out += [f'SetGlobal("{ATTACK_DLG}","GLOBAL",1)',
-                    f'ActionOverride(Player1,SetGlobal("{ATTACK_DLG}","GLOBAL",2))']
+            out += [f'SetGlobal("{var}","GLOBAL",1)',
+                    f'ActionOverride(Player1,SetGlobal("{var}","GLOBAL",2))']
     return out
 
 
+def one_box_dialog(units, rid, name):
+    """(units, leading block) of the script `name` that several move boxes share, when it starts a dialog; else the
+    units as they are and ''. The dialog waits in Player1's queue while he walks on, and a step into the next box is
+    a new Entered: D2RG3F's last stone paid its 10,000 xp twice and lost the ambush (task
+    ds2-two-boxes-one-handler). DS runs the handler and its text on the spot, and the stone's teleport takes the party
+    off the second box. So an Entered is dropped while the script's own dialog is pending (BOX_DLG). Dropped, not
+    held back: a held Entered would run the handler when the dialog is over. Boxes whose handler answers them
+    differently have scripts of their own (box_scripts) and still run one after the other."""
+    if not any(a.startswith(DIALOG_START[:40]) for _uid, paths in units for _f, acts in paths for a in acts):
+        return units, ''
+    who = rid << 8 | int(name[-2:], 16)
+    of = f'SetGlobal("{BOX_DLG_OF}","GLOBAL",{who})'
+    units = [(uid, [(f, [x for a in mark_dialog(acts, BOX_DLG)
+                         for x in ([of, a] if a.startswith(f'SetGlobal("{BOX_DLG}"') else [a])])
+                    for f, acts in paths]) for uid, paths in units]
+    return units, ('// a second box of this handler, entered before its dialog is over (bafbuild.one_box_dialog)\n'
+                   f'IF\n  Entered(Player1)\n  !Global("{BOX_DLG}","GLOBAL",0)\n'
+                   f'  Global("{BOX_DLG_OF}","GLOBAL",{who})\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
+
+
 def attack_dialog_block():
-    """Global-script blocks counting ATTACK_DLG down to 0, one step per pass (last step first). Scripts stand still
+    """Global-script blocks counting ATTACK_DLG and BOX_DLG down to 0, one step per pass (last step first). Scripts stand still
     while a dialog is open, but the actions of its last page (GF138 = 1, the xp) run on its owner's queue only after
     it closed: cleared at once, the next handler still read the old GF138 and opened its copy. 1 with an idle
     Player1: a new order cleared the queue and the dialog never opened."""
-    out = ["// an attack handler's dialog has ended (bafbuild.dialog_wait)\n"]
-    for old, new, trigger in ((3, 0, ''), (2, 3, ''), (1, 3, '  ObjectActionListEmpty(Player1)\n')):
-        out.append(f'IF\n  Global("{ATTACK_DLG}","GLOBAL",{old})\n{trigger}THEN\n  RESPONSE #100\n'
-                   f'    SetGlobal("{ATTACK_DLG}","GLOBAL",{new})\n    Continue()\nEND\n')
+    out = []
+    for var, what in ((ATTACK_DLG, "an attack handler's dialog has ended (bafbuild.dialog_wait)"),
+                      (BOX_DLG, "a move box's dialog has ended (bafbuild.one_box_dialog)")):
+        out.append(f'// {what}\n')
+        for old, new, trigger in ((3, 0, ''), (2, 3, ''), (1, 3, '  ObjectActionListEmpty(Player1)\n')):
+            out.append(f'IF\n  Global("{var}","GLOBAL",{old})\n{trigger}THEN\n  RESPONSE #100\n'
+                       f'    SetGlobal("{var}","GLOBAL",{new})\n    Continue()\nEND\n')
     return '\n'.join(out)
 
 
@@ -3512,7 +3537,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         else:
             acts = last + copy_order_first(C.drop_idle_gathers(drop_dead_sets(list(head) + list(acts) + list(tail))))
             if dlg_guard == 'attack':
-                acts = mark_attack_dialog(acts)
+                acts = mark_dialog(acts)
             acts = arms.apply(acts) if arms else acts
             if any(a.startswith(c) for a in acts for c in chain) and not any(s for _, _, s in blocks) and \
                     all(a.startswith('//') or _INSTANT_SET.match(a) or _ORDER.match(a) for a in acts):
@@ -5300,9 +5325,12 @@ def translate_inits(ctx, regions, src_dir):
                 who = '[ANYONE]' if kind == 'travel region' else 'Player1'
                 latch = [f'Global("{movelatch.var(rid, ch, off)}","GLOBAL",1)'] if any(
                     m[1:3] == (off, ch) for m in movelatch.boxes(ctx.g, ctx.game, rid)) else []
-                region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'] + latch, hhead,
-                                              start_head=EXIT_RELEASE if exit_head else (),
-                                              arm_sets=True, counting=h.counting())
+                once = ''
+                if len(grp) > 1 and kind != 'travel region':
+                    hu, once = one_box_dialog(hu, rid, name)
+                region_text[name] = once + units_baf(hu, h.pc, [f'Entered({who})'] + latch, hhead,
+                                                     start_head=EXIT_RELEASE if exit_head else (),
+                                                     arm_sets=True, counting=h.counting())
                 if kind == 'walk-in region':
                     region_text[name] = walk_in_guard(a.name, rid) + region_text[name]
                 _write(bdir, name, region_text[name])
