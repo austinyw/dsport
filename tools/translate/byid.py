@@ -239,14 +239,40 @@ def _mind(ins, env, chunk, ctx, plain):
     return runtime.by_case(f'g({C.OTHER1_GLOBAL})', cases, env, chunk, ctx)
 
 
+def transforms_by_id(ctx, chunk, addr):
+    """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into one counted from its own id
+    (`REQUEST(9, gname[7], lnum[0] + 3)`, lnum[0] = the id used: the berry bushes 3535-3540 of GPL 38@0x013a)?"""
+    def hit(i):
+        if i.name != 'REQUEST' or len(i.args) < 3 or i.args[0] != ('num', 9) or C.unwrap(i.args[1]) != ('var', 'gname', 7):
+            return False
+        e = C.unwrap(i.args[2])
+        v = C.unwrap(e[1][0]) if e[0] == 'bin' else e
+        return v[0] == 'var' and (chunk, C.var_key(v, chunk)) in C.USED_LOCALS
+    return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'transforms_by_id', hit=hit)
+
+
+def _used_local(ins, chunk, ctx):
+    """The variable set to the id of the object used right before `ins`, or None: `lnum[0] = NAMETONUM(gname[7])`,
+    `TRANSFORM(gname[7], lnum[0] + 3)` (the picked berry bushes 3538-3540, GPL 38@0x01bf)."""
+    ch = ctx.chunk(chunk)
+    at = ch.index(ins.addr)
+    last = ch.ins[at - 1] if at else None
+    if last is None or last.name != 'SET' or C.unwrap(last.args[0])[0] != 'var' or not C.is_used_id(C.unwrap(last.args[1])):
+        return None
+    return C.var_key(C.unwrap(last.args[0]), chunk)
+
+
 def _cases(ins, k, known, who, env, chunk, ctx, plain):
     """... for each of the objects `known`; who: 'Myself', the variable that holds the id, or None for
     gname[12]. An object that is none of them is not in the region: the statement finds nobody."""
     if not known or len(known) > (MOST_HANDLERS if ins.name in HANDLERS else MOST):
         return None
     cases, after = [], []
+    used = _used_local(ins, chunk, ctx) if who == 'Myself' else None
     for oid in sorted(known):
         env2 = dict(env)
+        if used:
+            env2[used] = oid
         acts, why = plain(_with(ins, k, oid), env2, chunk, ctx)
         if why or any('Myself' in a and not a.startswith('ActionOverride(') or '|' in a or 'LastTalkedToBy' in a for a in acts):
             return None
