@@ -15,7 +15,7 @@
 import random
 
 import GemRB
-from GUIDefines import GTV_STR
+from GUIDefines import GTV_STR, SV_HEIGHT, SV_WIDTH
 
 RESULT = "DSOV"
 ABSENT = 999          # DS's RANGE to an object that is not in the region
@@ -221,9 +221,18 @@ def _pairs(a, b, same, *geometry):
 	a, b = _objects(a, *geometry), _objects(b, *geometry)
 	if not a:
 		return None, []
-	if same and a[0] in b:
-		b.remove(a[0])
+	if same:
+		b = [o for o in b if not _same_place(a[0], o)]
 	return a[0][0], [c for c, _p in b]
+
+
+def _same_place(a, b):
+	"""One place read twice: a captured one and one that _locate worked out can differ by a pixel or two, less than two
+	creatures can."""
+	(cell, p), (cell2, q) = a, b
+	if p is None or q is None:
+		return p is q and cell == cell2
+	return max(abs(p[0] - q[0]), abs(p[1] - q[1])) <= 3
 
 
 def _isqrt_up(n):
@@ -358,6 +367,19 @@ def _seek(r, me, x0, y0, scale, *oids):
 
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
+
+
+def _seen(who, *geometry):
+	"""DS2's REQUEST 45: is a match of `who` in the view? No Python function tells where the view is, and the trigger
+	OnScreen asks it of the script's own creature only. The view follows the leader, so: within half a window of him."""
+	me = _by_id(PC + 1, *geometry)
+	if not me:
+		raise ExprError("no leader")
+	at = _row("AT")
+	cell = CELL * (int(at.split(".")[2]) if at else geometry[2])
+	x, y = me[0][0]
+	return int(any(abs(a - x) * cell <= GemRB.GetSystemVariable(SV_WIDTH) // 2 and
+		abs(b - y) * cell <= GemRB.GetSystemVariable(SV_HEIGHT) // 2 for (a, b), _p in _objects(who, *geometry)))
 
 
 def _names_back():
@@ -825,6 +847,8 @@ def _level():
 def _make(n, cre, *at):
 	"""n new creatures at a cell, at once: the script's next action may name them. -> n"""
 	n, (x, y) = max(0, Eval(n)), _px(*at)
+	if not (isinstance(cre, str) and cre.startswith("D")):            # an id the game computed
+		cre = "D1C%05d" % _some(cre)
 	if _where()[1]:
 		for _ in range(n):
 			GemRB.CreateCreature(0, cre, x, y)
@@ -973,6 +997,24 @@ def _clone(n, k, oid, *at):
 	return n
 
 
+def _lay(k, item, who, slot, *creatures):
+	"""A new item for object `who`. One of `creatures` takes it. Anything else has no pack: group k's actions for the item
+	lay it where the object is: a body that a TRANSFORM made, the copy that was clicked, the region's only one; else at
+	the feet of captured object `slot`."""
+	oid, item = _some(who), Eval(item)
+	if oid in creatures and _there("DS%d" % oid):
+		_queue.append('GiveItemCreate("DI%05d","DS%d",0,0,0)' % (item, oid))
+		return 1
+	at = _locate('"DS%d"' % oid)
+	if at:
+		v = at[1] << 16 | at[0]
+	else:
+		v = Global("LP_%d" % oid) or (_spot(oid) if len(_cells("O%d" % oid)) == 1 else _feet(slot))
+	place = "[%d.%d]" % (v & 0xFFFF, v >> 16)
+	_queue.extend(a.replace("[@]", place) for a in _groups.get(k * PC + item, ()))
+	return 1
+
+
 def _walk(point):
 	"""The point the calling creature walks to (translate/runtime.walk_self)."""
 	v = Eval(point)
@@ -985,7 +1027,7 @@ FUNCS = {
 	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
-	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone,
+	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone, "lay": _lay,
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,
@@ -998,13 +1040,15 @@ FUNCS = {
 	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"track": _track, "monster": _monster, "monsters": _monsters,
 	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
+	"under": lambda spl: int(GemRB.CountEffects(1, "", -1, -1, "", spl) > 0),              # is Player1 under this spell?
+	"same": lambda a, b: int((GemRB.GetToken(a) or "") == (GemRB.GetToken(b) or "")),      # STRING_COMPARE of two string tokens
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "seen": _seen, "each": _each,
 }
 
 

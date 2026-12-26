@@ -373,13 +373,16 @@ MISSILE_POINT = 'DSMISS'        # global: the point of a computed PROJECTILE_TAR
 
 
 def ds2_missile(ins, env, chunk, ctx):
-    """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
-    9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
+    """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source, cell a, and its missile
+    sprite at the target: the object `who`, or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
+    [45AA], and with it ovr24+0x55 takes the source from [43DB], cell a, whoever `who` is; ovr35+0x198F passes caster -1
+    and `who` as the target. The healer of GPL 182@0x0bf3 is the source, the member the target.) b % 1000
     is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx. GemRB
     has no caster-less projectile, so the missile does not fly (ds2-missile-projectile)."""
     b = C.static(ins.args[3], env, chunk)
+    at_object = C.static(ins.args[1], env, chunk) != 9999
     tgt = getattr(ctx, 'missile_to', (None, None))
-    tgt = tgt[1] if tgt[0] == chunk else None
+    tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
     if not isinstance(b, int):
         return [], 'MISSILE of a computed spell'
     cast, missile = ctx.missile_fx(b % 1000)
@@ -389,31 +392,33 @@ def ds2_missile(ins, env, chunk, ctx):
         acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
     elif healed:
         acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
+    elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+        # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
+        # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
+        acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
     if cast:
-        if C.static(ins.args[1], env, chunk) == 9999:
-            a = C.static(ins.args[2], env, chunk)
-            if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
-                _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
-                acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
-            elif not isinstance(a, int):
-                from translate import runtime
-                kept = runtime.keep_code(MISSILE_POINT + 'S', ins.args[2], env, chunk, ctx)
-                if kept is None:
-                    return [], f'MISSILE of spell {b % 1000}: from a computed cell'
-                acts += kept + runtime.orders_at(MISSILE_POINT + 'S', [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
-        else:
-            who = C.obj_ref(ins.args[1], env, chunk)
-            if who:
-                acts.append(f'CreateVisualEffectObject("{ctx.effect(cast)}",{who})')
+        a = C.static(ins.args[2], env, chunk)
+        if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
+            _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
+            acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
+        elif not isinstance(a, int):
+            from translate import runtime
+            kept = runtime.keep_code(MISSILE_POINT + 'S', ins.args[2], env, chunk, ctx)
+            if kept is None:
+                return [], f'MISSILE of spell {b % 1000}: from a computed cell'
+            acts += kept + runtime.orders_at(MISSILE_POINT + 'S', [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
     if tgt and (missile or cast):
         fx = ctx.missile(missile) if missile else ctx.effect(cast)
-        if tgt == MISSILE_POINT:
+        if at_object:
+            acts.append(f'CreateVisualEffectObject("{fx}",{tgt})')
+        elif tgt == MISSILE_POINT:
             from translate import runtime
             acts += runtime.orders_at(tgt, [f'CreateVisualEffect("{fx}",[@])'], ctx)
         else:
             acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
     if not acts:
-        return [], f'MISSILE of spell {b % 1000}: ' + ('no target cell' if not tgt else 'no effect objects')
+        return [], f'MISSILE of spell {b % 1000}: ' + (
+            'no effect objects' if not (cast or missile) else 'at an unknown object' if at_object else 'no target cell')
     return acts, None
 
 
@@ -2125,6 +2130,17 @@ def _map_action(ins, env, chunk, ctx):
                 if env.get('_gone'):
                     env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
                 return new_copy(oid, ctx) + acts, None
+        if oid is None and named[0] == 'call' and named[1].name == 'NUMTONAME':
+            from translate import idvars, runtime
+            var = _unwrap(named[1].args[0])
+            ids = idvars.VALUES.get(C.var_key(var, chunk), ()) if var[0] == 'var' else ()
+            if ids and all(o > 0 and o in C.MINDS for o in ids):     # a creature, one of a few (GPL 184@0x04f0: 422 or 423)
+                acts = runtime.copies_of(var, *ins.args[1:4], env, chunk, ctx)
+                if acts is not None:
+                    new = [a for o in sorted(ids) if ctx.creature(o) for a in new_copy(o, ctx)]
+                    C.set_register(env, C.REG_OTHER, None)
+                    env[f'_reg{C.REG_OTHER}_var'] = tuple(var[:3])
+                    return new + acts, None
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,

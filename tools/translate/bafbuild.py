@@ -1316,6 +1316,17 @@ class InitBuilder:
         return C.var_key(tgt, cid), slot if slot in C.PARTY_SLOTS else None
 
     @staticmethod
+    def party_lost(ins, env, cid):
+        """`v = GETPARTY(v)` whose v a cut inside the loop's body lost: the variable, else None. Its global has it, since
+        party_step writes each slot there."""
+        tgt, val = ins.args[0], C.unwrap(ins.args[1])
+        if tgt[0] != 'var' or tgt[1] not in ('lnum', 'gnum') or val[0] != 'call' or val[1].name != 'GETPARTY' \
+                or list(val[1].args) != [tgt] or env.get(C.var_key(tgt, cid)) is C.OPAQUE \
+                or C.static(tgt, env, cid) is not None:
+            return None
+        return tgt
+
+    @staticmethod
     def party_loop(ch, start, wend, env, cid):
         """Is start..wend a walk over the party (`WHILE ..: v = GETPARTY(v)`, v known)? DS does it in one go, so its
         passes, five at most, follow each other in one response as far as the branch budget lets them."""
@@ -2110,6 +2121,8 @@ class InitBuilder:
                     return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
                 self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
+            if n not in ('IF', 'WHILE'):
+                C.HERE[:] = cid, addr
             if addr == E.TAIL and key == ('GPL ', E.CHUNK):   # DS1 GPL 98's tail: the encounter's area blocks
                 mas = any(k == ('MAS ', self.rid) for k, _ in stack)   # from the region's MAS: its region
                 acts, why = E.start_actions(env, cid, self.ctx, self.rid if mas else None)
@@ -2423,6 +2436,20 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
+            if n == 'SET' and (lost := self.party_lost(ins, env, cid)):      # a path per slot the walk can be at
+                if self.side_ret is not None:
+                    raise _SideAbort
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                vk = C.var_key(lost, cid)
+                here = [self.cond(('bin', (lost, '==', ('num', slot))), env, key, None, actions) for slot in C.PARTY_SLOTS]
+                if None in here:
+                    return self.cut(key, addr, stack, env, path, actions, 'fresh values')
+                actions = self.prefix(path, actions)
+                for slot, f in zip(C.PARTY_SLOTS, here):
+                    self.run(key, addr, stack, {**env, vk: slot}, C.simplify(('and', [path, f])), list(actions), depth + 1)
+                    path = C.simplify(('and', [path, C.negate(f)]))
+                env[vk] = 9999; continue                  # the walk starts
             if n == 'SET' and (step := self.party_step(ins, env, cid)):
                 vk, slot = step
                 name = C.var_name(ins.args[0][1], ins.args[0][2], cid)
@@ -3437,6 +3464,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
+        acts = C.script_shakes(list(acts))
         if side:
             out += ['    ' + a for a in (first or ([HOLD] if held else [])) + C.drop_idle_gathers(drop_dead_sets(list(acts)))]
         else:
