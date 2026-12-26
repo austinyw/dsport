@@ -378,7 +378,7 @@ def selftest():
     ctx = types.SimpleNamespace(owner=None, creatures={5}, _pics=({5, 6}, set()))
     ctx.toggle_sets = lambda: ctx._pics
     snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores',
-                          'shop_talkers'), {}) \
+                          'shop_talkers', 'clicks'), {}) \
         | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
     for oid, ok, change in ((5, True, set()), (6, False, {5, 6})):      # a hit and a miss of toggle_actor
         rc = driver._RecordCtx(ctx, snap, 1)

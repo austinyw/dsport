@@ -86,6 +86,7 @@ class Ctx:
         self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
+        self.clicks = {}              # click dialog name -> the creatures' oids (bafbuild; read by DialogBuilder.build)
         self.click_next = {}          # placed object -> the usable creature its USE makes of it (actions, TRANSFORM)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self.talker_clicks = {}       # talker oid -> [(U/K, handler number, UC<oid> mark)]: [Use]/[Look] replies
@@ -796,6 +797,7 @@ class _RecordCtx:
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
         self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
+        self.clicks = dialogcache.Tracked(snap['clicks'], 'clicks', reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
         self.allegiances = {}
@@ -1389,6 +1391,7 @@ def _snapshot(ctx):
         'speakers': {k: set(v) for k, v in ctx.speakers.items()},
         'shop_talkers': {k: set(v) for k, v in getattr(ctx, 'shop_talkers', {}).items()},
         'stores': dict(getattr(ctx, 'stores', {})),
+        'clicks': {k: set(v) for k, v in getattr(ctx, 'clicks', {}).items()},
         'creatures': set(ctx.creatures),
         'requested': set(ctx.requested),
     }
