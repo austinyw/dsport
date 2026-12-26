@@ -4831,20 +4831,34 @@ FOLLOW_TRIES = 6                # seconds a FOLLOW walk may take before it goes 
 FOLLOW_ASIDE = ((72, 0), (-72, 0), (0, 54), (0, -54))        # px from the followed creature
 
 
+def solid(on):
+    """The actor's own actions that let it walk through others (on = 0) or make it solid again: stat 75 DONOTJUMP = 2
+    skips Movable::DoStep's test. The jump to its own place, once the stat holds, takes its mark off the search map, and
+    moves one that turns solid to a free cell (as patrol.passage_blocks)."""
+    return (f'    ChangeStat(Myself,75,{0 if on else 2},FALSE)\n    SmallWait(2)\n'
+            '    SaveObjectLocation("LOCALSDSHERE","",Myself)\n    MoveToSavedLocation("DSHERE","LOCALS")\n')
+
+
 def follow_aside(oid, fw, test, tgt):
-    """The FOLLOW walk of `oid` is on and has not arrived in FOLLOW_TRIES seconds: it goes to a point beside `tgt`. When
-    others stand round a target, GemRB's walk ignores them all and leads through a creature it may not push aside;
-    there Movable::DoStep waits for good, and as the target stands still nothing searches again (task
-    follow-walk-stuck-behind-npc). The point beside it is free, so that search goes round. {fw} = 2 keeps the walk
-    block from taking the walk back; it goes on once this walk has ended."""
-    out = f'// FOLLOW: object {oid} has walked for {FOLLOW_TRIES} s: on to a spot beside {tgt}\n'
+    """The FOLLOW walk of `oid` is on and has not arrived in FOLLOW_TRIES seconds: it goes to a point beside `tgt`, and
+    through whoever stands in its way. When others stand round a target, GemRB's walk ignores them all and may lead up
+    to a creature it may not push aside. Once their circles touch, Movable::DoStep holds every step, whatever the
+    direction, so another goal alone frees nobody (task follow-walk-stuck-behind-npc: Alhena's guard at Jerrid).
+    {fw} = 2 while that walk is on (follow_solid ends it); it can't be held up, so it is given once."""
+    out = f'// FOLLOW: object {oid} has walked for {FOLLOW_TRIES} s: through the others, to a spot beside {tgt}\n'
     for k, (x, y) in enumerate(FOLLOW_ASIDE, 1):
         dice = f'  RandomNum({len(FOLLOW_ASIDE)},{k})\n' if k < len(FOLLOW_ASIDE) else ''
-        out += (f'IF\n{test}  GlobalGT("{fw}","LOCALS",0)\n  GlobalTimerExpired("{fw}T","LOCALS")\n{dice}THEN\n'
-                f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",2)\n'
-                f'    SetGlobalTimer("{fw}T","LOCALS",{FOLLOW_TRIES})\n    StopMoving()\n'
+        out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  GlobalTimerExpired("{fw}T","LOCALS")\n{dice}THEN\n'
+                f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",2)\n    StopMoving()\n{solid(0)}'
                 f'    MoveToObjectOffset({tgt},[{x}.{y}])\nEND\n')
     return out
+
+
+def follow_solid(oid, fw):
+    """Before every walk block of `oid`: its walk through the others (follow_aside) is over, it is solid again."""
+    return (f'\n// FOLLOW: the walk of object {oid} through the others is over\n'
+            f'IF\n  Global("{fw}","LOCALS",2)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{fw}","LOCALS",0)\n{solid(1)}END\n')
 
 
 def follow_blocks(ctx, oid):
@@ -4863,8 +4877,8 @@ def follow_blocks(ctx, oid):
     fw = C.follow_walk_var(oid)
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
-        if mates and not out:
-            out = patrol.lane_blocks(oid)
+        if not out:
+            out = patrol.lane_blocks(oid) if mates else follow_solid(oid, fw)
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n')
@@ -4876,9 +4890,8 @@ def follow_blocks(ctx, oid):
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{timer}    {walk}\nEND\n')
     if out:
         out += f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
-        for on in ('1)',) if mates else ('1)', '2)\n  ActionListEmpty()'):      # 2: the walk aside is still on
-            out += (f'IF\n  Global("{fw}","LOCALS",{on}\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",0)\n'
-                    f'    Continue()\nEND\n')
+        out += (f'IF\n  Global("{fw}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",0)\n'
+                f'    Continue()\nEND\n')
     return out
 
 
