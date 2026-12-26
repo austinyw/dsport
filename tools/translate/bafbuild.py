@@ -35,8 +35,8 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, partymenu, patrol, presence, renameloop, \
-    toggles, tryhints
+from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, onecall, partymenu, patrol, presence, \
+    renameloop, toggles, tryhints
 from translate import runtime as R
 from translate.instances import alive_blocks
 from translate.dlgportraits import default_pic, wrap_file
@@ -64,6 +64,10 @@ JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below 
 JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
 JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-5%)
 JOIN_BIG_MAX = 60
+# inits that must be over soon: no joins, whatever the size, and deeper splits. Each join or cut costs a pass, and D2RG33 took
+# up to eight of them behind its loops (task ds2-rg33-init-slow)
+FEW_PASSES = {'PD2RG33'}
+FEW_DEPTH, FEW_PATHS = 9, 128
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.cell_loop: the REQUESTs (doors, toggles, cells, allegiance) and the other instructions of a loop that
@@ -349,6 +353,17 @@ def gname_maps(host, owner):
         me = C.obj_script_name(owner)
         return {5: 'Player1', 6: 'Myself', 7: 'Myself'}, {5: 'Player1', 6: f'"{me}"', 7: f'"{me}"'}
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
+
+
+def click_next_blocks(point, oid, guard):
+    """The info point of placed object `point` once its USE made creature `oid` of it (actions, TRANSFORM): a click
+    starts the creature's click dialog while the creature is there, and switches the point off after that (the berry
+    bush 3535, picked once: 3538; picked twice: the bare 3541)."""
+    who, made = C.obj_script_name(oid), f'Global("{A.click_next_var(point)}","GLOBAL",1)'
+    return f'// clicks on object {point} after its USE made creature {oid} of it\n\n' + '\n'.join(
+        'IF\n' + ''.join(f'  {t}\n' for t in [*guard, made, there]) + f'THEN\n  RESPONSE #100\n    {act}\nEND\n'
+        for there, act in ((f'Exists("{who}")', f'ActionOverride("{who}",StartDialogNoSet(Player1))'),
+                           (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
 def _transform_clicked_ins(i):
@@ -777,11 +792,12 @@ class InitBuilder:
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
         code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
-        (actions.award_counters)."""
+        (actions.award_counters); and the id of the object used (core.USED_LOCALS: GPL 79's fan, one dialog each)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c) \
+                | {k for n, k in C.USED_LOCALS if n == c}
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -910,6 +926,8 @@ class InitBuilder:
         size = lambda us: sum(bcs_estimate(ps) for _, ps in us)
         job = (key, addr, first, self.rid, self.host, self.owner, self.pc, self.gname, getattr(self, 'stop', None),
                getattr(self, 'seed', None))
+        if self.pc in FEW_PASSES:
+            return self.walk_units(key, addr, first)
         hint = tryhints.find_joins(self.ctx.game, job)
         if hint:
             self.joins = frozenset(hint[0])
@@ -1105,8 +1123,6 @@ class InitBuilder:
         env0.update(self.seed)
         if self.handler and self.host == 'actor':
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
-        if self.pc == 'PD2RG33':
-            env0['_camp_init'] = True
         self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -1114,12 +1130,12 @@ class InitBuilder:
         self.resets, self.dlg_code = set(resets), set()
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
-            self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
+            self.unit, self.paths, self.max_depth = uid, [], FEW_DEPTH if self.pc in FEW_PASSES else MAX_DEPTH
             self.dying = (DEAD_OWNER, True) in locs
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
                 self.dying_units[uid] = None
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
-            self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
+            self.max_paths = MAX_SWITCH_PATHS if self.wide else FEW_PATHS if self.pc in FEW_PASSES else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             env.update(env.pop(CELLS, ()))                 # the cells a TELEPORT ahead reads (teleport_locals)
@@ -1737,7 +1753,7 @@ class InitBuilder:
                 break
             for i in more:
                 stay[i] = True
-        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
+        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets and not C.is_copy_clear(a)
                for s, a in zip(stay, actions)) < PREFIX_MIN:
             return actions
         kept = [a for s, a in zip(stay, actions) if s]
@@ -1812,7 +1828,8 @@ class InitBuilder:
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
             # SetGlobals under 14 triggers)
             saved = (len({flat(acts) for acts in finals}) - 1) * sum(len(a) + 5 for a in body[pid]
-                                                                      if not a.startswith(('//', self.PREFIX)))
+                                                                      if not a.startswith(('//', self.PREFIX))
+                                                                      and not C.is_copy_clear(a))
             # an earlier prefix in its body that goes back inline: so does this one (its actions that stayed with
             # the path are below this one's placeholder, not in this block)
             inner_ok = all(a in good for a in body[pid] if a.startswith(self.PREFIX))
@@ -2083,6 +2100,16 @@ class InitBuilder:
                 actions.extend(patrol.fresh_group(env))       # and on to its CLONE
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
                 actions.extend(patrol.count_new(addr, env))
+            if onecall.starts(key, addr, self.ctx) and self.side_ret is None:
+                if not self.unit:                         # not in the arrival's pass: no object is found by its id yet
+                    return self.cut(key, addr, stack, env, path, actions, 'one call')
+                self.flush(env, actions)
+                got = onecall.translate(key, addr, env, self.ctx)
+                if got is not None:                       # a stretch with loops: the game runs it at once
+                    actions.extend(got[0])
+                    for where, i, why in got[1]:
+                        self.note(('GPL ', where), i, why, actions)
+                    addr = got[2]; continue
             way = idvars.pick(ins, env, cid, ch)
             if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
@@ -2804,7 +2831,10 @@ class InitBuilder:
 
 def bcs_estimate(paths):
     """Rough BCS bytes of a unit's blocks (InitBuilder.resolve_prefixes): Continue() blocks stand alone, the
-    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300."""
+    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300.
+    A new copy's allegiance clears (C.is_copy_clear) count nothing: they are instant and few, but with them D1RG1D's
+    init took other joins, and its lever answered 3 s later (task allegiance-template-carryover, lever_guards)."""
+    paths = [(f, [a for a in acts if not C.is_copy_clear(a)]) for f, acts in paths]
     def triggers(f):
         try:
             t = C.to_triggers(f)
@@ -4906,10 +4936,11 @@ def rest_cure_blocks():
 
 
 def charges_block():
-    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    """Global-script block: the drinks in DS2's font and Cup of Life, the fans' facings (core.FIELD7_CHARGED), once
+    per game."""
     acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
                    if C.ITEM_CHARGES.get(o))
-    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+    return (f'// the drinks in the font and the Cup of Life, the way the fans face (bafbuild.charges_block)\n'
             f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
             f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
 
@@ -5386,6 +5417,8 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
+                if byid.transforms_by_id(ctx, ch, off):    # it must know which of its creatures speaks
+                    ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']
@@ -5556,7 +5589,8 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
-            h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
+            # a TRANSFORM of the clicked object (actions.map_action)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and byid.transforms_by_id(ctx, ch, off)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
@@ -5606,6 +5640,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if letter == 'N':
+                    guard = guard + S.arrival_guard(ch, off, oid, ctx)
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
@@ -5622,6 +5658,10 @@ def translate_inits(ctx, regions, src_dir):
                 # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
+            made_of = ctx.click_next.get(oid) if h.click_point else None
+            if made_of is not None:
+                add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
+                guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
