@@ -610,6 +610,23 @@ PARTS = {
              (Way((44, 85, 3, 2), (49, 86), (42, 86)),)),
         Part('house by the gate', ((86, 80, 20, 13),), False, ((88, 81, 16, 9),), (Way((86, 86, 3, 2), (83, 87), (91, 87)),)),
     ),
+    0x0B: (                                               # Teaquetzl
+        Part('house with the porch', ((6, 10, 33, 21), (20, 31, 5, 1)), False, ((8, 11, 29, 17),),
+             (Way((21, 28, 3, 4), (22, 34), (22, 25)), Way((36, 18, 3, 3), (41, 19), (33, 21)))),
+        Part('council hall', ((44, 10, 37, 23), (57, 33, 11, 1)), False, ((46, 11, 33, 19),),
+             (Way((61, 30, 3, 4), (62, 36), (62, 27)), Way((52, 11, 3, 2), (53, 8), (53, 15)),
+              Way((61, 11, 3, 2), (62, 8), (62, 15)), Way((71, 11, 3, 2), (72, 8), (72, 15)))),
+        Part('north-east house', ((86, 12, 33, 21),), False, ((88, 13, 29, 17),),
+             (Way((100, 30, 3, 3), (101, 35), (101, 27)), Way((94, 13, 3, 2), (95, 10), (94, 17)))),
+        Part('east house', ((98, 40, 19, 11),), False, ((100, 41, 15, 7),), (Way((102, 48, 3, 3), (103, 53), (103, 46)),)),
+        Part("Father Garyn's house", ((6, 50, 23, 23),), False, ((8, 51, 19, 19),), (Way((26, 59, 3, 4), (31, 60), (23, 60)),)),
+        Part('house with the corner door', ((80, 53, 14, 20), (93, 56, 6, 17)), False,
+             ((82, 54, 10, 16), (92, 59, 5, 11), (95, 57, 2, 2)), (Way((92, 57, 3, 2), (94, 54), (92, 62)),)),
+        Part('house of the banners', ((102, 56, 19, 17),), False, ((104, 57, 15, 13),), (Way((102, 63, 3, 2), (99, 64), (107, 63)),)),
+        Part("the armourer's", ((6, 76, 19, 11),), False, ((8, 77, 15, 7),), (Way((10, 84, 3, 3), (11, 89), (14, 83)),)),
+        Part("the Visionary's house", ((78, 76, 19, 13),), False, ((80, 77, 15, 9),), (Way((82, 77, 3, 2), (83, 74), (83, 81)),)),
+        Part('south-east house', ((100, 76, 19, 11),), False, ((102, 77, 15, 7),), (Way((104, 84, 3, 3), (105, 89), (105, 81)),)),
+    ),
     # The castle keeps DS1's move triggers in the three openings (GPL 17@0x0916 cells 79..82,38; 11@0x0001 67,62..65;
     # 17@0x0964 69,76..79): DS fires them on every crossing, so the party coming in arrives on them. The fourth link is
     # the secret passage from the terrace's south end up into the hidden rooms, open once the wall 1354/1355 is gone.
@@ -623,6 +640,12 @@ PARTS = {
                        Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
 }
+
+
+# Creatures a region's scripts make all round a town and send at the party ({region: object ids}): the Drajian soldiers
+# at Teaquetzl (GPL 177), at round cells like 20,20 and 100,80, two of which lie in the walls of houses. They start in
+# front of the house's doorway; in the house they would wait in a room nobody fights in (submap_rooms.made_at).
+BESIEGERS = {0x0B: {214}}
 
 
 def _bounds(rects):
