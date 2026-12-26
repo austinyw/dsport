@@ -7,13 +7,14 @@ and PLName is the first line of the .mus, so all playlists share one folder). Ru
 
   DJ.DAT: byte count, word 1000, then count records of 6 bytes:
           A region (0xFF = any), B chance, C intensity bucket 1-3, D class word (1 explore,
-          2 post-theme pool, dead in 1.10, 3 combat), E song.
+          2 cinematic layers, never played by 1.10, 3 combat), E song.
 
 Playlists written (ds2*.mus; GemRB has one day/night slot and one battle slot per area, no pool):
-  ds2x<rr>  exploration for DJ region rr (hex): the region's class-1 theme, or for a region without
-            one a theme from the 0xFF pool (songs 11-20, chosen by region so areas differ), then the
-            class-2 songs (region-matched records, else the 0xFF ones; user decision 2026-12-02 to
-            keep tracks 22-36), then back to the theme.
+  ds2r<rr>  exploration for DJ region rr (hex) with records of its own: its class-1 theme, or for one
+            without a theme (0x38, 0x42) the pool theme it would get below. One entry, so it loops.
+  ds2x<nn>  the same for a region without records: theme nn of the 0xFF pool (songs 11-20), chosen by
+            region so areas differ. Class 2 (tracks 22-36) is in no playlist and not copied: they are
+            layers of the cinematics' scores, not area music (user, 2026-12-25).
   ds2b<c>   combat, bucket C = 1 low, 2 mid, 3 high: that bucket's class-3 songs in turn.
   ds2title  track 02 (song 1, after the startup cinematic); also written as theme.mus, the
             start-menu playlist the shared darksun Start.py loads (not a songlist.2da row).
@@ -58,20 +59,16 @@ def _songs(recs, cls, region=None, bucket=None):
 
 
 def regions(recs) -> list:
-    """DJ regions that have their own record (class 1 or 2)."""
+    """DJ regions that have their own record (class 1 or 2). 0x38 and 0x42 have only class-2 ones, but keep
+    their playlist: a saved game's areas hold songlist.2da row numbers, which must not shift."""
     return sorted({r['region'] for r in recs if r['region'] != POOL and r['cls'] in (1, 2)})
 
 
-def explore_songs(recs, region: int) -> list:
-    """Theme, then the class-2 pool, for one DJ region (POOL = a region with no records)."""
+def theme_song(recs, region: int) -> int:
+    """The exploration theme of one DJ region: its own class-1 song, else one of the pool."""
     own = _songs(recs, 1, region)
-    if own:
-        theme = own[0]
-    else:
-        pool = _songs(recs, 1, POOL)
-        theme = pool[region % len(pool)] if region != POOL else pool[0]
-    extra = _songs(recs, 2, region) or _songs(recs, 2, POOL)
-    return [theme] + [s for s in extra if s != theme]
+    pool = _songs(recs, 1, POOL)
+    return own[0] if own else pool[region % len(pool)]
 
 
 def plan(recs) -> dict:
@@ -79,9 +76,9 @@ def plan(recs) -> dict:
     out = {}
     pool = _songs(recs, 1, POOL)
     for i, s in enumerate(pool):                       # one per pool theme, for regions without records
-        out[f'ds2x{i:02d}'] = [track(x) for x in [s] + [y for y in _songs(recs, 2, POOL) if y != s]]
+        out[f'ds2x{i:02d}'] = [track(s)]
     for rg in regions(recs):
-        out[f'ds2r{rg:02x}'] = [track(x) for x in explore_songs(recs, rg)]
+        out[f'ds2r{rg:02x}'] = [track(theme_song(recs, rg))]
     for c in (1, 2, 3):
         out[f'ds2b{c}'] = [track(x) for x in _songs(recs, 3, bucket=c)]
     out['ds2title'] = [track(1)]
@@ -100,7 +97,8 @@ TITLE_ALIAS = 'theme'                      # start-menu playlist name Start.py l
 
 
 def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
-    """Write every ds2*.mus into music_dir and copy the tracks they use to music_dir/DS2/."""
+    """Write every ds2*.mus into music_dir and copy the tracks they use to music_dir/DS2/ (an earlier
+    build's other tracks there are removed)."""
     recs = parse_dj(open(os.path.join(ds2_dir, 'DJ.DAT'), 'rb').read())
     pls = plan(recs)
     sub = os.path.join(music_dir, PL)
@@ -114,6 +112,8 @@ def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
             raise FileNotFoundError(os.path.join(ds2_dir, name))
         if copy and (not os.path.isfile(dst) or os.path.getsize(dst) != os.path.getsize(src)):
             shutil.copyfile(src, dst)
+    for f in set(os.listdir(sub)) - {f'{PL}T{t:02d}.ogg' for t in used}:
+        os.remove(os.path.join(sub, f))
     for name, ts in pls.items():
         with open(os.path.join(music_dir, name + '.mus'), 'w', encoding='ascii', newline='\n') as f:
             f.write(mus_text(ts))
@@ -167,14 +167,15 @@ def selftest(ds2_dir: str) -> int:
         (len(recs) == 38, '38 DJ records'),
         (_songs(recs, 3) == list(range(1, 11)), 'combat songs 1-10'),
         (_songs(recs, 1, POOL) == [s for s in range(11, 21) if s != 18], 'pool songs 11-20 minus 18'),
-        (p['ds2r01'][0] == 19, 'region 1 theme = track 19'),
-        (p['ds2r01'][1:] == [35, 36], 'region 1 class-2 = tracks 35, 36'),
-        (p['ds2r38'] == [p['ds2x%02d' % (0x38 % 9)][0], 30, 31], 'region 0x38: pool theme + tracks 30, 31'),
-        (p['ds2r42'][1:] == [32, 33], 'region 0x42 class-2 = tracks 32, 33'),
+        (p['ds2r01'] == [19], 'region 1 theme = track 19'),
+        (all(p[f'ds2r{r:02x}'] == p['ds2x%02d' % (r % 9)] for r in (0x38, 0x42)), 'regions 0x38, 0x42: pool theme'),
+        (not [t for ts in p.values() for t in ts if 22 <= t <= 36], 'no playlist has a cinematic layer (22-36)'),
+        (list(p)[9:15] == ['ds2r01', 'ds2r38', 'ds2r42', 'ds2b1', 'ds2b2', 'ds2b3'], 'songlist rows as in older saves'),
         (sorted(p['ds2b1'] + p['ds2b2'] + p['ds2b3']) == list(range(2, 12)), 'combat buckets cover tracks 2-11'),
         (p['ds2b3'] == [2, 4, 6], 'high bucket = tracks 2, 4, 6'),
         (p['ds2fli1'] == [37] and p['ds2fli5'] == [41], 'n.FLI = track n + 36'),
-        (all(22 <= t <= 36 for t in p['ds2x00'][1:]) and len(p['ds2x00']) == 10, 'pool playlist: theme + 9 class-2'),
+        ([p[f'ds2x{i:02d}'] for i in range(9)] == [[t] for t in (12, 13, 14, 15, 16, 17, 18, 20, 21)],
+         'pool playlists: one theme each'),
         (explore_playlist(p, 0x3A) == 'ds2r38' and explore_playlist(p, 0x01) == 'ds2r01', 'RGN03A, RGN001 own lists'),
         (explore_playlist(p, 0x10) == 'ds2x%02d' % (0x10 % 9), 'region without records: pool theme'),
     ]
@@ -182,9 +183,12 @@ def selftest(ds2_dir: str) -> int:
     checks.append((area_songs(idx, p, 0x42) == [idx['ds2r42']] * 2 + [0, idx['ds2b1'], 0], 'RGN042 ARE song slots'))
     checks.append((sl.count('.mus') == len(p), 'songlist.2da: one row per playlist'))
     with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, PL))
+        open(os.path.join(td, PL, 'DS2T22.ogg'), 'wb').close()          # left by an earlier build
         write(ds2_dir, td, copy=False)
+        checks.append((not os.listdir(os.path.join(td, PL)), 'an unused track of an earlier build is removed'))
         txt = open(os.path.join(td, 'ds2r01.mus'), encoding='ascii').read()
-        checks.append((txt == 'DS2\n3\nT19\nT35\nT36\n', 'ds2r01.mus text'))
+        checks.append((txt == 'DS2\n1\nT19\n', 'ds2r01.mus text'))
         checks.append((len([f for f in os.listdir(td) if f.endswith('.mus')]) == len(p) + 1,
                        'one .mus per playlist, plus the theme alias'))
         alias = open(os.path.join(td, TITLE_ALIAS + '.mus'), encoding='ascii').read()

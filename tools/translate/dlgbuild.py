@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, gamelevel, idvars, loops, partymenu, patrol, stores
+from translate import arith, byid, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -227,10 +227,10 @@ def subst_yes_no(e, v):
 
 
 class Alt:
-    __slots__ = ('cond', 'actions', 'target')
+    __slots__ = ('cond', 'actions', 'target', 'label')    # label: the player's 'Yes' / 'No', None = goes on
 
-    def __init__(self, cond, actions, target):
-        self.cond, self.actions, self.target = cond, actions, target
+    def __init__(self, cond, actions, target, label=None):
+        self.cond, self.actions, self.target, self.label = cond, actions, target, label
 
 
 class TooBig(Exception):
@@ -265,9 +265,10 @@ class _NoChoice(Exception):
 
 @functools.lru_cache(maxsize=1 << 15)
 def _action_facts(actions):
-    """What of the pending actions a run() depends on (_memo_run)."""
+    """What of the pending actions a run() depends on (_memo_run); what else it depends on, `self.exact` says."""
+    pics = _pic_facts(actions)
     return (written(actions), arithmetic_writes(actions), frozenset(pending_steps(actions).items()),
-            not stale_writes(actions))
+            not actions or immediate(actions), pics and pics[1])
 
 
 @functools.lru_cache(maxsize=1 << 15)
@@ -275,6 +276,21 @@ def _pic_facts(actions):
     """_split_pic of a tuple of actions, None when no portrait is among them."""
     out, pic = _split_pic(actions)
     return None if pic is None else (tuple(out), pic)
+
+
+def _added(alts, actions):
+    """[(did a SHOW_PIC drop the pending portrait?, the actions the run added)] of a run()'s `alts`, whose pending
+    actions were `actions`; None when one does not start with them (runtime.before_page puts a call among them)."""
+    out, n, bare = [], len(actions), None
+    for a in alts:
+        if a.actions[:n] == actions:
+            out.append((False, a.actions[n:]))
+            continue
+        bare = _split_pic(actions)[0] if bare is None else bare
+        if len(bare) == n or a.actions[:len(bare)] != bare:
+            return None
+        out.append((True, a.actions[len(bare):]))
+    return out
 
 
 def push(stack, frame):
@@ -323,7 +339,8 @@ class DialogBuilder:
         self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
-        self.run_memo = {}          # see run()
+        self.run_memo = {}          # see _memo_run
+        self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
         self.todo = []
         self.roots = []             # (cond formula, state)
         self.exits = []             # conds of the handler's paths that end without text (driver.dialog_source)
@@ -660,8 +677,10 @@ class DialogBuilder:
     def _memo_run(self, chunk, addr, stack, env, actions):
         """Execute from (chunk, addr) until a state is produced or the script ends -> list[Alt].
         Below the root it is memoized on (location, stack, environment, variables the pending actions
-        write): every returned Alt's actions start with `actions`, so a hit swaps that prefix (many paths
+        write): a returned Alt's actions start with `actions`, so a hit swaps that prefix (many paths
         reach one exit function with the same environment). widen() only looks at the written variables.
+        A run that put a call among the pending actions, or could not (`computed`), is reused for the very same
+        pending actions only: swapping the prefix would lose or repeat actions (`exact`; _added checks the rest).
         At the root the pending actions are part of the state key (carry), so no memo there."""
         if self.depth == 0:
             return self._run(chunk, addr, stack, env, actions)
@@ -671,7 +690,10 @@ class DialogBuilder:
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
+        same = (key, tuple(actions))
         hit = self.run_memo.get(key)
+        if hit is None and (hit := self.run_memo.get(same)) is not None:
+            self.exact.add(self.depth)
         if hit is None and key in self.dry_memo:
             self.copies += self.dry_memo[key]
             self.dry_len[self.nest] = self.dry_memo[key]
@@ -679,17 +701,26 @@ class DialogBuilder:
                 raise NotDoomed(self.name)
             return []
         if hit is None:
+            outer = self.depth in self.exact
+            self.exact.discard(self.depth)
             alts = self._run(chunk, addr, stack, env, actions)
             if self.doomed:
                 self.dry_memo[key] = self.dry_len.get(self.nest, 0) + len(alts)
                 return alts
-            self.run_memo[key] = (len(actions), alts)
+            added = None if self.depth in self.exact else _added(alts, list(actions))
+            self.run_memo[same if added is None else key] = (alts, added)
+            if outer or added is None:
+                self.exact.add(self.depth)
             return alts
-        n, alts = hit
+        alts, added = hit
         self.copies += len(alts)                       # a hit still copies its alternatives (memory)
         if self.copies > MAX_COPIES:
             raise TooBig(self.name)
-        return [Alt(a.cond, list(actions) + a.actions[n:], a.target) for a in alts]
+        if added is None:
+            return [Alt(a.cond, list(a.actions), a.target, a.label) for a in alts]
+        whole, bare = list(actions), _split_pic(actions)[0]
+        return [Alt(a.cond, (bare if dropped else whole) + new, a.target, a.label)
+                for a, (dropped, new) in zip(alts, added)]
 
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
@@ -720,6 +751,10 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
+                if len(ways) > 1:
+                    return self.fork(chunk, stack, ways)
+                (_, addr, env, actions), = ways; continue
             if self.fork_sets and (way := idvars.pick(ins, env, chunk, ch)) is not None:    # an object id in a variable
                 if way[0] == ('num', 1):                   # only one object it can be
                     env = idvars.split(env, way[1]); continue
@@ -767,6 +802,11 @@ class DialogBuilder:
                     self.note(chunk, ins, why)
                 env['accum'] = e; env.pop('accumv', None)
                 addr = nxt; continue
+            if n in ('IF', 'WHILE') and has_yes_no(env.get('accum')) and not root and not self.in_reply():
+                # the question was printed on the page run() goes on from, with a call or an IF in between
+                # (GPL 120@0x0df9 "Do you want to leave the sewers?"): the answers are that page's replies
+                return [Alt(t['cond'], t['actions'], t['next'], t['text'])
+                        for t in self.yes_no_trans(chunk, addr, stack, env, actions)]
             if n in ('IF', 'WHILE'):
                 tgt = ch.false_target(ins)
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
@@ -1386,6 +1426,8 @@ class DialogBuilder:
         acts = None if got is None else R.before_page(actions, got[0], got[2])
         if got is not None and acts is None and (first := counts_first(actions, got[2])) is not None:
             acts = R.before_page(first, got[0], got[2])    # `lnum[4] += 2` ahead of the test (GPL 210@0x06d6)
+        if got is not None and immediate(got[0]) and (acts is None or acts[:len(actions)] != actions):
+            self.exact.add(self.depth)                     # what became of the call depends on every pending action
         if acts is None:
             return None
         key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
@@ -1396,7 +1438,7 @@ class DialogBuilder:
             try:
                 f = got[1]
                 t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
-                alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target)
+                alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target, a.label)
                         for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
                         for a in self.run(chunk, at, stack, en, [])]
                 self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
@@ -1464,7 +1506,7 @@ class DialogBuilder:
                 frame[0] = frame[1] = f
                 frame[3] = frame[3] or None                # none among the ways so far: look again
                 for a in self.run(chunk, at, stack, env, actions):
-                    out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+                    out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target, a.label))
         finally:
             self.frames.pop()
         return out
@@ -1473,14 +1515,14 @@ class DialogBuilder:
         """branch(): both sides' alternatives."""
         f, _, out, _ = frame
         for a in self.run(chunk, then_addr, stack, t_env, actions):
-            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target, a.label))
         if self.may_doom and not self.doomed and self.runs >= self.next_doom:
             self.doomed = self.doom()
         # RandomNum re-rolls per evaluation, so a random switch is expressed by ordering:
         # cases carry RandomNum(n,k) only, the fall-through gets no condition (lowest priority).
         nf = frame[1] = ('const', True) if self.is_random(f) else C.negate(f)
         for a in self.run(chunk, else_addr, stack, e_env, actions):
-            out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target))
+            out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target, a.label))
         if self.doomed:
             return out
         return out if self.has_random(f) else self.merge_alts(out)
@@ -1535,15 +1577,15 @@ class DialogBuilder:
             if pics is not None:
                 whole = pics[0] if a.target == END else (*pics[0], portrait_action(pics[1]))
                 acts = list(whole)
-            key = (whole, a.target)
+            key = (whole, a.target, a.label)
             i = at.get(key)
             if i is not None:
                 f = C.simplify(('or', [out[i].cond, a.cond]))
                 if self.budgeted(C.formula_text(f), lambda: C.cnf_ok(f), merge=True):
-                    out[i] = Alt(f, acts, a.target)
+                    out[i] = Alt(f, acts, a.target, a.label)
                     continue
             at[key] = len(out)
-            out.append(Alt(a.cond, acts, a.target) if acts is not a.actions else a)
+            out.append(Alt(a.cond, acts, a.target, a.label) if acts is not a.actions else a)
         return out
 
     def budgeted(self, text, check, merge=False):
@@ -1804,7 +1846,8 @@ class DialogBuilder:
         exits = self.run(chunk, nxt, stack, env, actions + first)
         if self.doomed:
             raise NotDoomed(self.name)
-        return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target)
+        return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target,
+                    a.label)
                 for f, n in cases for a in exits]
 
     def set_forks(self, ins, env, chunk):
@@ -1925,7 +1968,8 @@ class DialogBuilder:
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
             if name and isinstance(v, int):
-                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v
+                actions.extend(C.clock_zero(name, v, env, key, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
             a = C.rand_global_set(name, val, env, chunk, key)
@@ -2313,10 +2357,6 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post))
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k]))
-        elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env, post)):
-            self.states[idx]['trans'] = self.capped([
-                {**t, 'cond': C.simplify(('and', [f, t['cond']]))}
-                for f, at, e in asks for t in self.yes_no_trans(chunk, at, stack, e, post)])
         else:
             # trial: the text-free rest after the last text ("<CHARNAME> falls headlong into the pit!", S0090707)
             alts = self.reply_tail_call(chunk, addr, stack, env, post, False) \
@@ -2400,7 +2440,7 @@ class DialogBuilder:
             if self.has_random(a.cond):
                 prev.append(a.cond)
             if g != ('const', False):
-                out.append(Alt(g, a.actions, a.target))
+                out.append(Alt(g, a.actions, a.target, a.label))
         return out
 
     def capped(self, trans):
@@ -2417,26 +2457,6 @@ class DialogBuilder:
     def yes_no_set(ins):
         """SET(var, ASK_YES_NO()): a prompt whose answer is stored and tested later (DS2's usual form)."""
         return ins.name == 'SET' and ins.args[0][0] == 'var' and has_yes_no(ins.args[1])
-
-    def yes_no_forks(self, chunk, ch, k, env, post):
-        """A prompt whose ASK_YES_NO stands in both branches of an IF (GPL 120@0x0bb5, the sewer wall: one answer for
-        the climber on its north side, another on the south) -> [(the branch's condition, address of the IF testing
-        the answer, env)], else None."""
-        ins = ch.ins[k]
-        if ins.name != 'IF':
-            return None
-        ats = [ch.index(a) for a in (ins.addr + ins.size, ch.false_target(ins))]
-        if not all(j is not None and j + 1 < len(ch.ins) and ch.ins[j].name == 'ACCUM' and
-                   has_yes_no(ch.ins[j].args[0]) and ch.ins[j + 1].name == 'IF' for j in ats):
-            return None
-        f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, actions=post)
-        out = []
-        for j, g in zip(ats, (f, C.negate(f))):
-            e = {**env, 'accum': ch.ins[j].args[0]}
-            e.pop('accumv', None)
-            if g != ('const', False):
-                out.append((g, ch.ins[j + 1].addr, e))
-        return out
 
     def yes_no_trans(self, chunk, addr, stack, env, post, set_ins=None):
         """ASK_YES_NO (DS1's yes/no prompt after a text) -> 'Yes' / 'No' replies; each runs on with the
@@ -2566,7 +2586,7 @@ class DialogBuilder:
     def continue_trans(alts):
         alts = [a for a in alts if a.cond != ('const', False)]
         alts.sort(key=lambda a: a.cond != ('const', True))      # unconditional first (lowest priority)
-        return [{'text': None, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
+        return [{'text': a.label, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
 
     # ---------------------------------------------------------------- entry
     def fresh_locals(self, chunk):
@@ -2748,6 +2768,11 @@ class DialogBuilder:
                 self.states.append(clone)
                 tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
+        if fresh and byid.transforms_by_id(self.ctx, chunk, addr):     # a click on a picked berry bush: picking says nothing
+            for a in alts:
+                if a.target == END and a.actions and a.cond != ('const', False):
+                    self.states.append({'text': HELPER, 'trans': self.continue_trans([Alt(('const', True), list(a.actions), END)])})
+                    self.roots.append((a.cond, len(self.states) - 1))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
         if self.num_vars:
