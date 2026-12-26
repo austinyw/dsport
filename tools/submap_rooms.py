@@ -236,8 +236,6 @@ class World:
             got = {(base(x), f'DS{int(y)}') for x, y in TURNS.findall(t)}
             turns |= got
             self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TURNS.sub('', t))} 
-        while any(x in self.mobile and y not in self.mobile for x, y in turns):
-            self.mobile |= {y for x, y in turns if x in self.mobile}
         self.mobile |= {y for _, y in turns if y not in fixed}
         for r in self.areas:
             for x, y in sorted(turns):
