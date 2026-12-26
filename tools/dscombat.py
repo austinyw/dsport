@@ -484,7 +484,7 @@ def fruit_blocks(game):
 # fails would match again on every pass and stall the script (picked_targets). Out of ammo, the engine itself goes
 # back to melee.
 MISSILE_NEAR, MISSILE_FAR = TOUCH_RANGE, 6
-LAUNCHER_SLOT, THROWN_SLOT, QUIVER_SLOTS = 36, 37, (11, 12, 13)     # slottype.2da ID; items.LAUNCHER_WORD...
+LAUNCHER_SLOT, THROWN_SLOT, QUIVER_SLOTS = 36, 37, (11, 12, 13)     # slottype.2da row names; items.LAUNCHER_WORD...
 
 
 def missile_blocks(gate):
@@ -1004,7 +1004,7 @@ def selftest():
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
         # missile weapons: the slots tested are where actors.carried_items puts them (CRE word i = slottype.2da row i + 1)
         rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da')).read().splitlines()[3:]]
-        slot = lambda w: int(rows[w + 1][2])
+        slot = lambda w: int(rows[w + 1][0])
         assert (slot(items.LAUNCHER_WORD), slot(items.THROWN_WORD)) == (LAUNCHER_SLOT, THROWN_SLOT) and \
             tuple(map(slot, items.QUIVER_WORDS)) == QUIVER_SLOTS
         assert [b.count('EquipRanged()') for b in shots] == [1, 1, 0] and 'EquipMostDamagingMelee()' in shots[2]
