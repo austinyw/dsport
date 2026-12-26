@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, gamelevel, idvars, loops, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -722,6 +722,10 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
+                if len(ways) > 1:
+                    return self.fork(chunk, stack, ways)
+                (_, addr, env, actions), = ways; continue
             if self.fork_sets and (way := idvars.pick(ins, env, chunk, ch)) is not None:    # an object id in a variable
                 if way[0] == ('num', 1):                   # only one object it can be
                     env = idvars.split(env, way[1]); continue
@@ -1933,7 +1937,8 @@ class DialogBuilder:
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
             if name and isinstance(v, int):
-                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v
+                actions.extend(C.clock_zero(name, v, env, key, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
             a = C.rand_global_set(name, val, env, chunk, key)
@@ -2718,13 +2723,11 @@ class DialogBuilder:
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
-        C.DIALOG_CLICKED = tuple(sorted(self.ctx.clicks.get(self.name) or ())) if fresh else ()
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
-            C.DIALOG_CLICKED = ()
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         if fresh and self.ctx.clicks.get(self.name):

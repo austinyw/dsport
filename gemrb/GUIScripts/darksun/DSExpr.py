@@ -909,6 +909,64 @@ def _gone(oid, *back):
 	return oid
 
 
+# ---------------------------------------------------------------- statements (translate/onecall.py)
+
+MOST_ROUNDS = 2000    # of one loop
+_groups = {}          # number of `#<number>` -> the actions behind it
+
+
+def _do(*steps):
+	for s in steps:
+		Eval(s)
+	return 0
+
+
+def _when(test, *steps):
+	return _do(*steps) if Eval(test) else 0
+
+
+def _loop(test, *steps):
+	for _ in range(MOST_ROUNDS):
+		if not Eval(test):
+			return 0
+		_do(*steps)
+	raise ExprError("a loop without an end")
+
+
+def _grouped(actions):
+	"""The actions behind each `#<number>`."""
+	out, mine = {}, []
+	for a in actions:
+		if a[0] == "#":
+			mine = out.setdefault(int(a[1:]), [])
+		else:
+			mine.append(a)
+	return out
+
+
+def _acts(k, oid):
+	"""Object oid gets the actions of group k. Variables change at once, as a later test may read them."""
+	oid = Eval(oid)
+	if not _where()[1]:
+		raise ExprError("orders for %d while the party arrives" % oid)
+	for a in _groups.get(k * PC + oid, ()):
+		if a.startswith('SetGlobal("'):
+			name, scope, v = a[10:-1].replace('"', "").split(",")
+			GemRB.SetGlobal(name, scope, int(v))
+		else:
+			_queue.append(a)
+	return oid
+
+
+def _clone(n, k, oid, *at):
+	"""n new creatures oid at a cell. Copies share a name, which finds the newest: each gets its orders before the next."""
+	n, oid, (x, y) = Eval(n), Eval(oid), _px(*at)
+	for _ in range(n):
+		_queue.append('CreateCreature("D1C%05d",[%d.%d],0)' % (oid, x, y))
+		_acts(k, oid)
+	return n
+
+
 def _walk(point):
 	"""The point the calling creature walks to (translate/runtime.walk_self)."""
 	v = Eval(point)
@@ -921,6 +979,7 @@ FUNCS = {
 	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
+	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone,
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,
@@ -986,10 +1045,15 @@ def _case(oid, actions):
 
 def Run(text):
 	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives.
-	`expression|#<id>|action|...`: the actions of the object whose id the value is."""
+	`expression|#<id>|action|...`: the actions of the object whose id the value is.
+	`do(...)|#<number>|action|...`: statements, which name the actions they give (_acts)."""
 	del _queue[:], _place[:], _each_names[:], _given_back[:]
 	try:
 		text, *actions = text.split("|")
+		_groups.clear()
+		if text.startswith("do("):
+			_groups.update(_grouped(actions))
+			actions = []
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
