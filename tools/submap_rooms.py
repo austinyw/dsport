@@ -111,6 +111,7 @@ class World:
         self.problems = collections.defaultdict(lambda: collections.defaultdict(set))
         self.mail = collections.defaultdict(dict)         # (r, place) -> {tuple(actions): number}
         self.recall = collections.defaultdict(set)        # region -> names
+        self.fetched = collections.defaultdict(set)       # region -> who a room takes out of the region area
         self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
@@ -513,6 +514,8 @@ class World:
         taken = [(k, *m) for k, ln in enumerate(out) if ln for m in MOVED.findall(ln)]
         to = lambda a, x: (OVER.match(a) or [0, 0])[1] == x or (VERB.match(a) or [0, 0, 0])[2] == x
         for k, a, x, _, _ in taken:
+            if self.game == 'ds2' and only is not MAIN and base(x) in self.placed[r, MAIN]:
+                self.fetched[r].add(x)
             if only != 'many' and a == self.name(r, only) and base(x) not in made and homes.get(base(x), {only}) != {only}:
                 for j in range(k):                        # orders before he is here
                     if out[j] and to(out[j], x) and 'DestroySelf' not in out[j] and not TRANSFORM.match(out[j]):
@@ -796,6 +799,10 @@ class World:
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
             block([f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
                   [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+        # GemRB finds someone of another area only if he is global (D2RG3B's jann)
+        for n in sorted(self.fetched[r]) if p is MAIN else ():
+            block([f'Global("DSG{r:02X}_{n}","GLOBAL",0)', f'InMyArea("{n}")'],
+                  [f'SetGlobal("DSG{r:02X}_{n}","GLOBAL",1)', f'ActionOverride("{n}",MakeGlobal())'])
         for n, what in sorted(x for x in self.watch[r] if mine(x[0])):
             v = self.flag(r, p, n, what)
             if what[0] == '[':
@@ -1228,7 +1235,9 @@ def selftest():
     assert near.index('MoveGlobal("D24202","DS8",[936.216])') < near.index('Activate("DS8")') < near.index('ChangeEnemyAlly("DS8",255)'), near
     w = World({0x42: dict(area, regions=[{'name': 'Move1', 'type': 0, 'script': 'D2RG4201', 'poly': [[3864, 2760]]}])},
               {'D2RG42': init, 'D2RG4201': call.replace(names[0], 'G0020001')}, {'G0020001': take}, {(0x42, 2)})
-    room = w.run()[1][0x42, 2]['D2RG42']
+    got = w.run()[1]
+    room = got[0x42, 2]['D2RG42']
+    assert 'ActionOverride("DS8",MakeGlobal())' in got[0x42, MAIN]['D2RG42'] and 'MakeGlobal' not in room, room
     assert not w.problems, dict(w.problems)
     gone = call.replace(names[0], 'G0020001').replace('END', '    ActionOverride("DS9",DestroySelf())\nEND')
     w = World({0x42: dict(area, regions=[{'name': 'Move1', 'type': 0, 'script': 'D2RG4201', 'poly': [[3864, 2760]]}])},
