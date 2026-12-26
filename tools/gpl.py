@@ -30,8 +30,12 @@ def field_types(gpldata: GFF) -> bytes:
 # object reference needs B1; DS2's evaluator (DSUN.EXE file 0xF738) sends B3 to its error stub, so
 # the game aborted the peacekeeper's talk there and never saved field 25 bits 0-1 (the NPC's copy of
 # gflag[31]/gflag[93], loaded back at 0xA44). Fixed, the tail clears those bits and sets them to 3.
+# DS1 GPL 100 0x684: when the party leaves the Lava Rifts ranger (21), the original arms him again with entry 86, the
+# scene of the hermit (81), copied from the line for 81 at 0x693. Fixed: 445, his own, as MAS 27 registers him (task
+# ds1-hermit-scene-at-ranger; DS2's GPL 100 has other bytes there).
 PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e1'),
-                                  bytes.fromhex('77b180270119e2b180270119dd8f03e1'))]}
+                                  bytes.fromhex('77b180270119e2b180270119dd8f03e1'))],
+           ('GPL ', 100): [(0x684, bytes.fromhex('1b00560064910015'), bytes.fromhex('1b01bd0064910015'))]}
 
 # Orders the writers forgot, for the IR readers (gplir.Chunk): (tag, num) -> [(after, copy, at)]: the instruction of
 # address `copy` is repeated behind the one of address `after`, with the address `at` (inside the operands of `after`,
