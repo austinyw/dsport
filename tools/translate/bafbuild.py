@@ -4323,13 +4323,29 @@ def searched_copies(oid, text, spots):
     return script
 
 
-def loot_point(poly, use_x):
+LOOT_REACH = 28
+
+
+def loot_point(a, poly, use_x):
     """Where a searched body's items lie: on the body, near its end away from the searcher, who stands at the use point
-    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell."""
+    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell. At half
+    height, or as far down (else up) as it takes to have floor within LOOT_REACH px: UseContainer lets a human take
+    from a pile at most 56 px away (40 + his circle), so at 55 px from the floor one single cell would do, and a
+    companion on it kept the party from the items (DS2 region 32, chest 2231)."""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    l, r = min(xs), max(xs)
+    l, r, t, b = min(xs), max(xs), min(ys), max(ys)
     inset = (r - l) // 6
-    return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
+    x, mid = (r - inset if use_x < (l + r) / 2 else l + inset), (t + b) // 2
+    sr = getattr(a, 'sr', None)
+    if sr is None:
+        return x, mid
+    cx, cy = int(x) // 16, int(mid) // 12
+    floor = [(nx * 16 + 8, ny * 12 + 6) for ny in range(max(cy - 24, 0), min(cy + 25, sr.shape[0]))
+             for nx in range(max(cx - 24, 0), min(cx + 25, sr.shape[1])) if sr[ny, nx] in (1, 3)]
+    if not floor:
+        return x, mid
+    far = lambda y: max(min(math.hypot(fx - x, fy - y) for fx, fy in floor), LOOT_REACH)
+    return x, min(range(int(t), int(b) + 1), key=lambda y: (far(y), abs(y - mid), -y))
 
 
 def box_copies(a, scale, oid):
@@ -5836,7 +5852,7 @@ def translate_inits(ctx, regions, src_dir):
                         n = n_search.get(rid, 0); n_search[rid] = n + 1
                         name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
-                           f'handler)\n' + copied(j, loot_point(poly, ux)))
+                           f'handler)\n' + copied(j, loot_point(a, poly, ux)))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
@@ -5844,7 +5860,7 @@ def translate_inits(ctx, regions, src_dir):
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
                 if searched:
-                    fx, fy = loot_point(poly, ux)
+                    fx, fy = loot_point(a, poly, ux)
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
