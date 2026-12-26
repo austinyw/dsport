@@ -14963,6 +14963,7 @@ IF
     See([PC])
   Global("DSMISS","LOCALS",0)
   HasItemSlot(Myself,36)
+  HasItem("DI00700",Myself)
   OR(3)
     HasItemSlot(Myself,11)
     HasItemSlot(Myself,12)
@@ -14972,7 +14973,55 @@ IF
 THEN
   RESPONSE #100
     SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI00700",512,0)
     EquipRanged()
+    SetItemFlags(Myself,"DI00700",512,1)
+    Continue()
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI00760",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI00760",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI00760",512,1)
+    Continue()
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI00776",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI00776",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI00776",512,1)
     Continue()
 END
 
@@ -14999,6 +15048,31 @@ IF
 THEN
   RESPONSE #100
     SetGlobal("DSMISS","LOCALS",0)
+    EquipMostDamagingMelee()
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",1)
+  HasItemSlot(Myself,36)
+  OR(14)
+    NumItems("DI00701",Myself,1)
+    NumItems("DI00701",Myself,2)
+    NumItems("DI00730",Myself,1)
+    NumItems("DI00730",Myself,2)
+    NumItems("DI00746",Myself,1)
+    NumItems("DI00746",Myself,2)
+    NumItems("DI00761",Myself,1)
+    NumItems("DI00761",Myself,2)
+    NumItems("DI06982",Myself,1)
+    NumItems("DI06982",Myself,2)
+    NumItems("DI30024",Myself,1)
+    NumItems("DI30024",Myself,2)
+    NumItems("DI30025",Myself,1)
+    NumItems("DI30025",Myself,2)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",2)
     EquipMostDamagingMelee()
     Continue()
 END
