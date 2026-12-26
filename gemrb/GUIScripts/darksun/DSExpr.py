@@ -545,6 +545,28 @@ def _passing(test):
 		_me[0] = 0
 
 
+def _member(at=None):
+	"""GETPARTY(at): the next member after slot `at` (9999: the first one) becomes `me`. -> his slot, 9999 after the last
+	one. Without `at`: the id of the member the walk is at."""
+	if at is None:
+		return PC + _me[0]
+	at = Eval(at)
+	n = 1 if at == 9999 else at + 1
+	if n > GemRB.GetPartySize():
+		return 9999
+	_me[0] = n
+	return n
+
+
+def _total(value):
+	"""The sum of `value` over the party members."""
+	n = 0
+	for _me[0] in range(1, GemRB.GetPartySize() + 1):
+		n += Eval(value)
+	_me[0] = 0
+	return n
+
+
 def _first_name(token, test):
 	"""The text token gets the name of the first member for whom `test` holds. -> 1, or 0 for none"""
 	for pc in _passing(test):
@@ -692,6 +714,85 @@ def _stock(oid):
 	n = GemRB.GetStore(1)["StoreItemCount"]
 	GemRB.CloseRighthandStore()
 	return n
+
+
+def _goods(oid):
+	"""[(resref, how many)] of the store of merchant oid."""
+	GemRB.LoadRighthandStore("ST%06d" % oid)
+	out = []
+	for i in range(GemRB.GetStore(1)["StoreItemCount"]):
+		it = GemRB.GetStoreItem(i, 1)
+		out.append((it["ItemResRef"].upper(), max(1, it["Amount"])))
+	GemRB.CloseRighthandStore()
+	return out
+
+
+def _sold(oid, item):
+	"""How many of an item merchant oid has."""
+	res = "DI%05d" % Eval(item)
+	return sum(n for r, n in _goods(Eval(oid)) if r == res)
+
+
+_thing = [None]       # the (resref, worn) that thing(...) is asked for
+
+
+def _things(who, *steps):
+	"""The statements once for each thing of a party member, or of a merchant (his number)."""
+	if isinstance(who, int):
+		have = [(r, 0) for r, n in _goods(who) for _ in range(n)]
+	else:
+		have = []
+		for name in _names(who):
+			if not name.startswith("Player"):
+				raise ExprError("everything that %s carries" % name)
+			for slot in GemRB.GetSlots(int(name[6:]), 0, 1):
+				it = GemRB.GetSlotItem(int(name[6:]), slot)
+				if it:
+					have.append((it["ItemResRef"].upper(), int(GemRB.GetSlotType(slot)["Type"] != -1)))
+	try:
+		for _thing[0] in have:
+			if _thing[0][0].startswith("DI"):
+				_do(*steps)
+	finally:
+		_thing[0] = None
+	return len(have)
+
+
+def _of_thing(f):
+	res, worn = _thing[0]
+	if f == 0:
+		return int(res[2:])
+	return worn if f == 10 else GemRB.GetItem(res)["Price"] or 9999      # 3: its value; 9999, no price, is 0 in the ITM
+
+
+def _skill(stat, enough, situation):
+	"""Does a thief of the party pass the skill check: the skill and the situation reach `enough`?"""
+	need = Eval(enough) - Eval(situation)
+	return int(any(GemRB.GetPlayerStat(n, stat) >= need and _is("LevelInClassGT(Player%d,0,4)" % n)
+		for n in range(1, GemRB.GetPartySize() + 1)))
+
+
+def _state(stunned):
+	"""DS's status field of the member the walk is at, as core.status_formula: 1 on his feet, 2 stunned, 3 down or dead."""
+	if GemRB.GetPlayerStat(_me[0], 0) < 1:
+		return 3
+	return 2 if _is("StateCheck(Player%d,%d)" % (_me[0], stunned)) else 1
+
+
+def _side(mark, ea):
+	"""DS2's allegiance number: the creature's mark (SPECIFIC, core.ds2_specific), else what its side tells."""
+	mark, ea = Eval(mark), Eval(ea)
+	if ea >= 200:                          # EVILCUTOFF; an attacked bystander has no mark
+		return mark if mark >= 7 else 7
+	return mark if 2 <= mark <= 11 else 0 if 0 < ea <= 30 else 1
+
+
+def _award(xp):
+	"""Everyone in the party gets `xp` experience (AWARD(32766, xp))."""
+	xp = Eval(xp)
+	for n in range(1, GemRB.GetPartySize() + 1):
+		GemRB.ExecuteString("AddXPObject(Player%d,%d)" % (n, xp), n)
+	return xp
 
 
 def _strip(who, to):
@@ -982,7 +1083,7 @@ def _walk(point):
 
 
 FUNCS = {
-	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
+	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name, "total": _total, "member": _member,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
 	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone,
@@ -992,7 +1093,7 @@ FUNCS = {
 	"g": Global,
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
-	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
+	"has": _has, "worn": _worn, "items": _items, "sold": _sold, "things": _things, "thing": _of_thing, "award": _award, "skill": _skill, "side": _side, "state": _state, "stock": _stock, "strip": _strip, "let": _let,
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,

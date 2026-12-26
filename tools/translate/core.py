@@ -1036,8 +1036,12 @@ def speakers_at(code, entry, addr, speakers):
 
 def usewith_pair(a, b):
     """CREATE_USEWITH_TRIGGER(a, b, ..) means 'use a with b' either way round (Key <- Door, Door <- Slavepen
-    key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item."""
-    return (b, a) if a in ITEMS and b not in ITEMS else (a, b)
+    key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item. Of two
+    items, the one that stands in the region is the target (STANDING)."""
+    return (b, a) if a in ITEMS and b not in ITEMS or (a, b) in STANDING else (a, b)
+
+
+STANDING = set()         # {(a, b)}: USEWITHs of two items where only b is placed in the region whose master registers them
 
 
 USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
@@ -1069,12 +1073,13 @@ def scan_use_hosts(gpldata, field_types):
                             USE_REGIONS.setdefault((abs(o[1]), c[1], a[1]), set()).add(num)
 
 
-def scan_usewith(gpldata, field_types):
+def scan_usewith(gpldata, field_types, placed=None):
     """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
-    Needs ITEMS."""
+    Needs ITEMS. placed: {region: object ids placed there}, for STANDING (DS2's test tube 5059 and its rack 5089)."""
     import gplir
-    out = {}
+    out, pairs = {}, []
     GLOBAL_PAIRS.clear()
+    STANDING.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1083,11 +1088,17 @@ def scan_usewith(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
-                    t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
-                    out.setdefault(t, set()).add(item)
-                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
-                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
-                        GLOBAL_PAIRS.append((t, item, ch, off))
+                    a, b = abs(ins.args[0][1]), abs(ins.args[1][1])
+                    here = (placed or {}).get(num, ()) if tag == 'MAS ' else ()
+                    if a in ITEMS and b in ITEMS and b in here and a not in here:
+                        STANDING.add((a, b))
+                    pairs.append((tag, num, ins, a, b))
+    for tag, num, ins, a, b in pairs:
+        t, item = usewith_pair(a, b)
+        out.setdefault(t, set()).add(item)
+        if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+            off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+            GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
@@ -4944,6 +4955,25 @@ def clock_add(tgt, amt, sign, env, chunk, offsets):
     return None
 
 
+SEARCH_DAY = 69, 0x1232
+
+
+def search_day(ins_list):
+    """DS2 GPL 69@0x1232: the Sultan does not believe the party's report on Magnolia before it has 'been gone for a day',
+    `gname[9] < gbignum[2] + 10 * 60`. DSUN.EXE works it out from left to right, (t + 10) * 60, so in the original he never
+    does and the reply that goes on is never offered. Read as meant: ten minutes after he sent them. In place."""
+    for i in ins_list:
+        if i.addr == SEARCH_DAY[1] and i.name == 'ACCUM':
+            i.args = _meant_sum(i.args)
+
+
+def _meant_sum(x):
+    if isinstance(x, tuple) and x[:1] == ('bin',) and len(x[1]) == 5 \
+            and x[1][1:] == ('+', ('num', 10), '*', ('num', 60)):
+        return ('bin', (x[1][0], '+', ('num', 600)))
+    return type(x)(_meant_sum(y) for y in x) if isinstance(x, (list, tuple)) else x
+
+
 def scan_clock(gpldata, field_types):
     """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK). Fills CLOCK_ZERO."""
     import gplir
@@ -4972,6 +5002,8 @@ def scan_clock(gpldata, field_types):
             cid = num if tag == 'GPL ' else 1000 + num
             if GAME == 'ds1':
                 clock_ages(ins_list)
+            elif (tag, num) == ('GPL ', SEARCH_DAY[0]):
+                search_day(ins_list)
             for ins in ins_list:
                 walk(ins.args, cid)
     return out
@@ -5382,6 +5414,16 @@ def flag_sums(ch):
             shot_contest(ch)
         if ch.num == TRACK_CHUNK:
             track_roll(ch)
+    else:
+        from translate import loops
+        loops.pack_ifs(ch)
+        loops.same_object(ch)
+        loops.all_money(ch)
+        loops.known_cells(ch)
+        loops.alcove(ch)
+        loops.gift_limit(ch)
+        if ch.num == SEARCH_DAY[0]:
+            search_day(ch.ins)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):

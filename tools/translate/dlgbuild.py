@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, onecall, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -816,7 +816,7 @@ class DialogBuilder:
                 if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
                                                         self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
-                if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
+                if n == 'WHILE' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
                     actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
@@ -1065,6 +1065,10 @@ class DialogBuilder:
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':
             entry = ch.ins[k - 1].addr
+            if C.GAME == 'ds2' and (got := onecall.compute(chunk, entry, stop, env, actions, self.ctx)) is not None:
+                actions[:] = got[0]                    # it only finds something out: done before the next page
+                loops._computed(env, got[1], None)
+                return
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads

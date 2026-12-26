@@ -28,6 +28,7 @@ STATS = {**C.ABILITY_STAT, **C.SAVE_STAT, C.F_HP: STAT_HP, F_HP2: STAT_HP,
 F_DEFENSE, F_VALUE = ('ds2', 19), ('ds2', 3)
 F_PSP, F_MAX_PSP = ((68,), ('ds2', 14)), ((45,), (71, 45), ('ds2', 39), ('ds2', 15, 39))
 STAT_LEVEL = 34
+STAT_EA, STAT_SPECIFIC = 201, 205
 STATS[('ds2', 15, 53)] = STATS[(71, 38)] = STAT_LEVEL           # the first class's level
 STAT_LEVELS = (STAT_LEVEL, 68, 69)                              # IE_LEVEL, IE_LEVEL2, IE_LEVEL3
 for _k in (1, 2):                                               # the second and third class's
@@ -90,6 +91,13 @@ def ref_of(enc, e):
 def register_id(enc, base):
     """The number of the object in `base` (an obj_special register or a fixed object)."""
     env = enc.env
+    if base[0] == 'special':
+        if base[1] == 0x20 + C.REG_THING and env.get('_in_pack'):
+            return 'thing(0)'
+        if env.get(f'_number{base[1] - 0x20}'):
+            return env[f'_number{base[1] - 0x20}']
+    if base[0] == 'special' and env.get(f'_reg{base[1] - 0x20}') == loops.ME:
+        return 'member()'
     oid = C._field_oid(base, env)
     if oid is not None:
         return str(abs(oid))
@@ -133,6 +141,10 @@ def read(enc, e):
         e = ('field', ('special', 0x25), e[2])
     if env.get(f'_lost{e[1:]}'):
         raise _no('its last write is missing')
+    if e[1] == ('special', 0x20 + C.REG_THING) and env.get('_in_pack'):
+        if path not in (C.F_ID, *THING_VALUE):
+            raise _no('field of a thing')
+        return 'thing(0)' if path == C.F_ID else 'thing(3)'
     f = scratch_field(path)
     if f is not None:
         sv = C.scratch_var(e, env)
@@ -171,6 +183,13 @@ def read(enc, e):
         return f'face({doer(enc, ref)})'
     if path in CLASS_CODES:
         raise _no('class code (its element is not kept)')          # only class_test asks it
+    if path == C.F_STATUS and env.get(f'_reg{C.REG_OTHER}') == loops.ME and e[1] == ('special', 0x20 + C.REG_OTHER):
+        return f'state({C.STATE_STUNNED})'                       # only the member that a walk over the party is at (onecall._Sum)
+    if path in C.F_DS2_ALLEGIANCE:
+        ref = ref_of_base(e[1], env, enc.chunk)
+        if ref is None or ref == loops.ME:
+            raise _no('allegiance of nobody')
+        return f'side({enc.stat(ref, STAT_SPECIFIC)},{enc.stat(ref, STAT_EA)})'
     if path == C.F_CLASS_BITS:
         ref = ref_of_base(e[1], env, enc.chunk)
         if ref is None:
@@ -299,6 +318,22 @@ S_COUNT, S_AMOUNT, S_VALUE = (72, 3, None), (82, 2, None), (('ds2', 3), 2, None)
 PACK = (77, 80), (0, 0)
 
 
+THING_VALUE = (('ds2', 3), (3,))
+
+
+def merchant(enc, who):
+    """The merchant whose pack `who` is, as the store that holds his things now, else None."""
+    who = C.unwrap(who)
+    stores = getattr(enc.ctx, 'stores', {})
+    oid = C.obj_id(who, enc.env, enc.chunk) if who[0] != 'num' else None
+    if oid is None and tuple(who[:3]) in (('var', 'gname', 6), ('var', 'gname', 7), ('var', 'gname', C.REG_OTHER1)):
+        sold = [s for s in C.DIALOG_SPEAKERS or () if s in stores]
+        oid = sold[0] if len(sold) == 1 and len(C.DIALOG_SPEAKERS) == 1 else None
+    if oid is None and (m := re.fullmatch(r'"DS(\d+)"', ref_of(enc, who) or '')):
+        oid = int(m[1])
+    return oid if oid in stores else None
+
+
 def search(enc, ins):
     """SEARCH -> how many of an item somebody has, what they are worth, or how much somebody carries in all."""
     who, words, crit = C._search_parts(ins)
@@ -315,6 +350,8 @@ def search(enc, ins):
         return f'items({owner_of_pack(enc, who)},{int(crit[0] == S_AMOUNT)})'
     if not crit or crit[0][:2] != (72, 4) or crit[0][2] is None:
         raise _no('SEARCH criteria')
+    if words in PACK and len(crit) == 1 and (oid := merchant(enc, who)) is not None:
+        return f'sold({oid},{object_number(enc, crit[0][2])})'
     what = item(enc, crit[0][2])
     if words == 'ready' and len(crit) == 1:
         return f'worn({what},{carrier(enc, who)})'
@@ -354,10 +391,19 @@ def held_count(enc, e):
 # what a script does after SHOP that later talks depend on; the lines it says there are dropped (dlgbuild, SHOP).
 # DS1 GPL 25@0x0452-0x04ae: gnum[33] = how many things Kel (107) has left; 0 makes him say so (@0x0054)
 AFTER_SHOP = {('ds1', 25, 0x044e): (('gnum', 33), 107)}
+# ... or the text itself. DS2 GPL 54@0x1ebb-0x1fc4, gifts of arms for Alhena (8): what she has now is worth more than before
+# (gnum[26], counted before the shop opened): everyone gets the difference as experience, 8000 at most
+AFTER_SHOP_TEXT = {('ds2', 54, 0x1eb8):
+                   'do(let(GN018,0),things(8,when(lt(thing(3),9999),let(GN018,add(g(GN018),thing(3))))),'
+                   'when(gt(g(GN018),g(GN026)),let(GN018,sub(g(GN018),g(GN026))),when(gt(g(GN018),8000),let(GN018,8000)),'
+                   'award(add(g(GN003),g(GN018))),let(GN003,0)))'}
 
 
 def after_shop(ins, chunk, ctx):
     """Actions in front of the StartStore: DSStore evaluates the token's text once the store closes."""
+    text = AFTER_SHOP_TEXT.get((C.GAME, chunk, ins.addr))
+    if text:
+        return [f'SetToken("DSCLOSE",{ctx.string_ref(text)})']
     site = AFTER_SHOP.get((C.GAME, chunk, ins.addr))
     if site is None:
         return []

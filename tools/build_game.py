@@ -565,6 +565,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            twice = bafbuild.replace_usewith(ctx, src)
+            if twice:
+                print(f'  USEWITH: pairs with several handlers, the last one registered counts: {twice}')
             ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
                   f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
