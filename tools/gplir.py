@@ -305,7 +305,7 @@ class Chunk:
                 if (i.addr, i.name, i.args) == (addr, name, args):
                     i.args = list(new)
         for (addr, name, args), new in gpl.ADDED.get((tag, num), ()):
-            k = next((n for n, i in enumerate(self.ins) if (i.addr, i.name, i.args) == (addr, name, args)), None)
+            k = next((n for n, i in enumerate(self.ins) if (i.addr, i.name) == (addr, name) and args in (None, i.args)), None)
             if k is None or self.ins[k].size <= len(new):
                 continue
             first, end = addr + self.ins[k].size - len(new), addr + self.ins[k].size

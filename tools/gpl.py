@@ -46,7 +46,8 @@ PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e
 REPEATS = {('GPL ', 141): [((0x163, 'CREATE_INLOS_TRIGGER'), (0x1c, 'SET'), 0x16b)]}
 
 # Instructions the writers forgot and no line of the same chunk holds, for the same readers: (tag, num) ->
-# [(address, name, args) of the instruction they follow, [(op, name, args), ...]]. The new ones get the addresses inside
+# [(address, name, args) of the instruction they follow (args None: any, for a call in them never compares equal),
+# [(op, name, args), ...]]. The new ones get the addresses inside
 # that instruction, one byte each; ('here', n) in args is the address of the n-th new one.
 # DS1 GPL 58 (the Drajian messenger, 194): gflag[245] says he has left or died, but only MAS 9, read when the party
 # enters region 09, arms the sight handler of 1297 for it (0x0063: Hototo's ambush, GPL 133). Who stayed in the region
@@ -54,7 +55,15 @@ REPEATS = {('GPL ', 141): [((0x163, 'CREATE_INLOS_TRIGGER'), (0x1c, 'SET'), 0x16
 # been yet (task ds1-dagger-ambush-needs-reentry).
 _AMBUSH = [(0x18, 'ACCUM', [('bin', (('var', 'gflag', 339), '==', ('num', 0)))]), (0x3e, 'IF', [('here', 3)]),
            (0x1b, 'CREATE_INLOS_TRIGGER', [('num', 1), ('num', 133), ('name', 1297), ('num', 15)]), (0x67, 'ENDIF', [])]
-ADDED = {('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)]}
+# DS1 GPL 204 (the Rebel Mindhome, 51, D1RG1E): 0x05c9 pays 5,000 XP for peace with the First Mindhome and sets gflag[695],
+# which only the First Mindhome reads. The folk who are still 51 gave the thanks and the XP again at each talk, or asked
+# for the spiders once more. With the flag set they now say what GPL 196 says then (0x1772: "Excuse us, but we're anxious
+# to rejoin the First Mindhome."), before any other test but the one for violence (task ds1-mindhome-award-repeats).
+_REJOIN = [(0x18, 'ACCUM', [('var', 'gflag', 695)]), (0x3e, 'IF', [('here', 6)]), (0x14, 'CALL_GLOBAL', [('num', 0x1772), ('num', 196)]),
+           (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 2)]), (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 3)]),
+           (0x31, 'EXIT_GPL', []), (0x67, 'ENDIF', [])]
+ADDED = {('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
+         ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)]}
 
 # Tests the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)]; applied only where
 # the instruction has those args.
