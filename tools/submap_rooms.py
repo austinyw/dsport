@@ -34,8 +34,10 @@ MAIL_FROM = re.compile(r'(?:CreateCreature|CreateVisualEffect|CreateItem\w*)\(')
 CREATED = re.compile(r'CreateCreature\("D[12]C0*(\d+)",\[(\d+)\.(\d+)\]')
 NEAR = re.compile(r'CreateCreatureObject\w*\("D[12]C0*(\d+)"')
 TRANSFORM = re.compile(r'ActionOverride\("\w+",CreateCreatureObject\w*\("\w+",Myself[,)]')    # X becomes Y where X stands
+TURNS = re.compile(r'ActionOverride\("(\w+)",CreateCreatureObject\w*\("D[12]C0*(\d+)",Myself[,)]')
 LEAVE = re.compile(r'LeaveAreaLUA\("(D[12]\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
 MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})","(\w+)",\[(\d+)\.(\d+)\]')
+SELF_MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})",(Myself),\[(\d+)\.(\d+)\]')     # a creature's own script moves it
 JUMP = re.compile(r'ActionOverride\("(DS\d+)",JumpToPoint\(\[(\d+)\.(\d+)\]')
 SELF_JUMP = re.compile(r'(?m)^\s*JumpToPoint\(\[(\d+)\.(\d+)\]')
 OVER = re.compile(r'ActionOverride\("(\w+)",(.*)\)$')
@@ -221,12 +223,24 @@ class World:
             """What script or dialog n makes and moves: (regions named, creates, moves, jumps) of each different
             action list, or of the whole text; found once, however many rounds the loop below takes."""
             t = self.bafs[n] if n in self.bafs else self.dlgs[n]
-            got = uniq((frozenset(self._regions_of(part)), tuple(uniq(CREATED.findall(part))), tuple(uniq(MOVED.findall(part))),
+            got = uniq((frozenset(self._regions_of(part)), tuple(uniq(CREATED.findall(part))), tuple(uniq(MOVED.findall(part)
+                        + ([(a, n, x, y) for a, _, x, y in SELF_MOVED.findall(part)] if n in self.bafs else []))),
                         tuple(uniq(JUMP.findall(part) + ([(n, *q) for q in SELF_JUMP.findall(part)] if n in self.bafs else []))))
                        for part in uniq(self.lists(t) if by_list else [t]))
             return [x for x in got if any(x[1:])]
+        # made beside someone: anywhere. One the areas place that is only made where another stood (D2RG36's Halla,
+        # who turns into a picture and back) stands where that one stands
+        fixed, turns = set().union(*self.placed.values()), set()
         for n, t in made:
-            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(t)}
+            got = {(base(x), f'DS{int(y)}') for x, y in TURNS.findall(t)}
+            turns |= {(x, y) for x, y in got if y in fixed}
+            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TURNS.sub('', t))} | {y for _, y in got if y not in fixed}
+        while any(x in self.mobile and y not in self.mobile for x, y in turns):
+            self.mobile |= {y for x, y in turns if x in self.mobile}
+        for r in self.areas:
+            for x, y in sorted(turns):
+                if y not in self.mobile and self.homes[r].get(x):
+                    self.homes[r][y] |= self.homes[r][x]
         done = set()
         while True:
             for r in self.areas:
@@ -838,11 +852,12 @@ class World:
             if p is MAIN:
                 return m[0]
             at, _ = self.frame(r, p)
-            return f'MoveGlobal("{self.name(r, p)}","{m[2]}",[{int(m[3]) - at[0]}.{int(m[4]) - at[1]}]'
+            who = m[2] if m.re is SELF_MOVED else f'"{m[2]}"'
+            return f'MoveGlobal("{self.name(r, p)}",{who},[{int(m[3]) - at[0]}.{int(m[4]) - at[1]}]'
         files, scripts = {}, {}
         for texts in (self.bafs, self.dlgs):
             for n, t in texts.items():
-                new = MOVED.sub(moved, t)
+                new = SELF_MOVED.sub(moved, MOVED.sub(moved, t))
                 if new != t:
                     texts[n] = files[n] = new
         regions = sorted({r for r, _ in self.opened})
@@ -1190,6 +1205,18 @@ def selftest():
                   {'D2RG42': init, 'D2RG4201': call}, {n: talks[n] for n in order}, {(0x42, 2)})
         files = w.run()[0]
         assert [re.findall(r'DSQ4202_\d+', files[n]) for n in names] == [[f'DSQ4202_{k}'] for k in range(9)], w.mail
+    # a still object that another is turned into stays one with a place: the region area asks its flag
+    far = 'IF\n  InMyArea("DS9")\nTHEN\n  RESPONSE #100\n    ActionOverride("DS7",CreateCreatureObjectOffset("D1C00009",Myself,[0.0]))\nEND\n'
+    w = World({0x42: crowd}, {'D2RG42': init + '\n' + far}, {}, {(0x42, 2)})
+    whole = w.run()[1][0x42, MAIN]['D2RG42']
+    assert '!Global("DSAT4202_DS9","GLOBAL",2)' in whole and 'InMyArea("DS9")' not in whole, whole
+    # a creature that moves itself out of its room goes on with its script there (D2RG01's Soothsurg)
+    trip = ''.join(f'IF\n  {q}Exists(Myself[0.2640.6144.4704])\nTHEN\n  RESPONSE #100\n    {a}\nEND\n' for q, a in
+                   (('!', 'MoveGlobal("D2RG42",Myself,[3864.2760])'), ('', 'MoveGlobal("D2RG42",Myself,[5736.2136])')))
+    w = World({0x42: area}, {'D2RG42': init, 'DS9': trip}, {}, {(0x42, 2)})
+    mine = w.run()[0]['DS9']
+    assert 'MoveGlobal("D2RG42",Myself,[3864.2760])' in mine and 'MoveGlobal("D24202",Myself,[936.216])' in mine, mine
+    assert 'Exists(Myself[0.2640.6144.4704])' in mine, mine
     # who is taken to a room gets his orders there after he has come (D2RG3B's jann stayed peaceful)
     take = talk % ('True()', '\n      '.join(('Activate("DS8")', 'ChangeEnemyAlly("DS8",255)', 'CreateCreature("D1C00007",[5736.2136],0)',
                                    'MoveGlobal("D2RG42","DS8",[5736.2136])')))
