@@ -818,6 +818,8 @@ class DialogBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
                     actions.extend(got[0]); addr = got[1]; continue
+                if n == 'WHILE' and (got := loops.reroll(ch, k, env, chunk, self.ctx, None)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':

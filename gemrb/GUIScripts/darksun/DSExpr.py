@@ -385,6 +385,17 @@ def _called(oid, copies):
 	return len(_each_names)
 
 
+def _reroll(v, x, n):
+	"""GPL `WHILE v == x: v = RAND(n)`: v, or one of the other numbers 0..n when v is x."""
+	v, x, n = Eval(v), Eval(x), Eval(n)
+	if v != x:
+		return v
+	if not 0 <= x <= n:
+		return FUNCS["rand"](n)
+	r = FUNCS["rand"](n - 1)
+	return r + (r >= x)
+
+
 def _id(k):
 	"""The DS object id that GetStat(<object>,179) put into DSX<k> (tools/objid.py); 0 is no converted creature."""
 	v = GemRB.GetGameVar("DSX%d" % k)
@@ -1010,7 +1021,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "called": _called,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "called": _called, "reroll": _reroll,
 }
 
 

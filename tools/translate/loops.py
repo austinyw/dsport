@@ -287,6 +287,31 @@ def step(ch, k, env, chunk, ctx, stale):
     return acts, end
 
 
+def reroll(ch, k, env, chunk, ctx, stale):
+    """`WHILE v == x: v = RAND(n)`: roll until it is something else than x (DS2 GPL 60@0x0301, the storyteller's next
+    story). -> as step. In a dialog the loop would run in the speaker's script after the talk, behind what the talk does
+    with v (task ds2-storyteller-random-story)."""
+    test, body = ch.ins[k - 1], ch.ins[k + 1:k + 3]
+    if test.name != 'ACCUM' or [i.name for i in body] != ['SET', 'WEND'] or ch.false_target(ch.ins[k]) != body[1].addr + body[1].size:
+        return None
+    e, v, roll = C.unwrap(test.args[0]), body[0].args[0], C.unwrap(body[0].args[1])
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '==' or C.unwrap(e[1][0]) != v or v[0] != 'var' or v[1] == 'gname' \
+            or roll[0] != 'call' or roll[1].name != 'RAND' or has_call(e):
+        return None
+    n, name = C.static(roll[1].args[0], env, chunk), C.var_name(v[1], v[2], chunk)
+    if not name or not isinstance(n, int) or n < 1:
+        return None
+    from translate import runtime as R
+    enc = R._Encoder(env, chunk, ctx)
+    try:
+        text = f'reroll({_held(enc, v)},{enc(e[1][2])},{n})'
+    except R._No:
+        return None
+    acts = R._call(enc, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+    _computed(env, [C.var_key(v, chunk)], stale)
+    return acts, ch.false_target(ch.ins[k])
+
+
 def has_call(x):
     """Does expression `x` hold a call (RAND, RANGE, a query)?"""
     return isinstance(x, (tuple, list)) and (x[:1] == ('call',) or any(has_call(y) for y in x))
