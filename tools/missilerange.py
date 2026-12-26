@@ -15,7 +15,8 @@ shoot from there.
 
 The rules' -2 to hit at medium range concerns only the weapons whose short range ends below the cap (FAR_TABLE):
 blocks() lets the global script note how far each PC's target is, DSMissileRange.py puts the penalty on the PC. The -5
-at long range cannot come up: no weapon's medium range ends below the cap. Creatures never shoot in the port.
+at long range cannot come up: no weapon's medium range ends below the cap. Creatures shoot from
+REACH too (dscombat.missile_blocks) but never get the -2 (task creature-medium-range-penalty).
 """
 import os
 

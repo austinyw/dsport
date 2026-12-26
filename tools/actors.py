@@ -109,7 +109,10 @@ def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
     charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
     take off, and the proficiency stats of the weapons carried ([wielded or None, others...]). Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
-    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
+    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9.
+    The same re-equip (6466:0854) puts a missile weapon in slot 2 and ammo in slot 1, and the AI shoots with them when
+    no enemy is in reach (612E:11A7): the best one that can fire is worn in LAUNCHER_WORD or THROWN_WORD, its ammo in
+    QUIVER_WORDS, for DSCOMBAT to equip (creatures-use-missile-weapons)."""
     entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
         rid = it['rdff_id']
@@ -129,12 +132,33 @@ def carried_items(builder, oid):
     for e in entries:
         if e[3] is not None and e[3].is_weapon and stat(e) and stat(e) not in profs:
             profs.append(stat(e))
-    worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
+    # the ammo by launcher number; a launcher without any never shoots
+    ammo = [(items.launcher_of(items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or '')), e)
+            for e in entries if e[3] is not None and e[3].placement == 11]
+    fires = lambda e: [a for n, a in ammo if n == items.launcher_of(
+        items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))]
+    missiles = [e for e in entries if e[3] is not None and items.is_missile(e[3])
+                and (not items.uses_ammo(e[3]) or fires(e) and sum(x[0] == e[0] for x in entries) == 1)]
+                # (a second copy of a launcher in the pack: dscombat.LAUNCHERS)
+    shot = max(missiles, key=lambda e: items.missile_score(e[3], e[4])) if missiles else None
+    ready = []                                               # [(entry, slot word)]
+    if shot and items.uses_ammo(shot[3]):
+        # one stack: all it has of its best ammo (dscombat.AMMO counts what is left of it)
+        first = max(fires(shot), key=lambda e: e[4].get('bonus', 0))
+        same = [e for e in entries if e[0] == first[0]]
+        entries = [e for e in entries if e is first or e[0] != first[0]]
+        first[1] = sum(e[1] for e in same)
+        ready = [(shot, items.LAUNCHER_WORD), (first, items.QUIVER_WORDS[0])]
+    elif shot:
+        ready = [(shot, items.THROWN_WORD)]
+    worn, pack, ac_off, used = [], [], 0, {w for _e, w in ready} | ({items.WEAPON_WORD} if best else set())
     for e in entries:
         res, n, slot, bt, rec = e
         word = None
         if e is best:
             word = items.WEAPON_WORD
+        elif any(e is r for r, _w in ready):
+            word = next(w for r, w in ready if r is e)
         elif slot < 14 and bt is not None and not items.is_melee(bt):   # an old hand weapon goes back to the pack
             bit = 4 if bt.equip & 0x04 else PLACEMENT_SLOT.get(bt.placement)
             word = next((w for w in builder.slot_types.get(bit, []) if w not in used), None)
@@ -806,8 +830,9 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
     DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
     and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
-    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
-    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    stays as the object's place mark instead. Invisible, except for an object a script tests with See(), which
+    skips invisible actors. IE_NOCIRCLE lets clicks through to the pile under the mark: GemRB offers a click to
+    hidden actors too before it looks for a container. Returns (count, sorted place marks)."""
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
         for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
@@ -822,7 +847,8 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
                                  script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
+                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]))
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name

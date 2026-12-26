@@ -484,6 +484,7 @@ def apr_code(halves):
 
 
 FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*
+IE_NOCIRCLE = 169             # no feet circle, and clicks pass through (GameControl::PerformSelectedAction)
 FX_PROFICIENCY = 0xE9                                             # param1 stars, param2 proficiency stat
 FX_NO_BACKSTAB = 0x124        # Protection:Backstab; param2 1 sets IE_DISABLEBACKSTAB 175 (fx_no_backstab_modifier)
 FX_REGENERATE = 0x62          # State:Regenerating; param2 3 (RPD_SECONDS): 1 hp every param1 seconds
