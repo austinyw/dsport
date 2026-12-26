@@ -424,6 +424,14 @@ class _Encoder:
                 [('num', 24), ('var', 'gname', 5), ('num', DETECT_TRAPS)]:     # GPL 9@0x0fdc, 137@0x02fb
             self.reads.add('@')
             return f'under({spells.resref(FIND_TRAPS)})'
+        if ins.name == 'REQUEST' and ins.args[0] == ('num', 3) and len(ins.args) > 3:
+            # a thief skill check whose situation was rolled (GPL 325@0x03ea: -20 to -30), by the rule of
+            # core.skill_check_formula
+            skill = C.static(ins.args[2], self.env, self.chunk)
+            if C.unwrap(ins.args[1]) not in C.PARTY_CHECK_WHO or skill not in C.DS_SKILL_STAT:
+                raise _No('skill')
+            self.reads.add('@')
+            return f'skill({C.DS_SKILL_STAT[skill]},sub({C.SKILL_PASS},{self(ins.args[3])}))'
         if ins.name == 'STRING_COMPARE':                 # two string variables: is this member the speaker (GPL 278@0x029b)?
             names = [C.token_name(a[1], a[2], self.chunk) for a in map(C.unwrap, ins.args[:2])
                      if a[0] == 'var' and a[1] in ('gstr', 'lstr')]

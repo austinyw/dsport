@@ -771,6 +771,13 @@ def _damage(who, n):
 	return n
 
 
+def _skill(stat, least):
+	"""Has a thief of the party at least `least` in thief skill `stat`? (translate/core.skill_check_formula's test)"""
+	least = Eval(least)
+	return int(any(_is("LevelInClassGT(Player%d,0,4)" % p) and _is("CheckStatGT(Player%d,%d,%d)" % (p, least - 1, stat))
+	               for p in range(1, GemRB.GetPartySize() + 1)))
+
+
 def _stat(who, stat, v):
 	v = Eval(v)
 	for name in _names(who):
@@ -1043,7 +1050,7 @@ FUNCS = {
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
-	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
+	"stat": _stat, "skill": _skill, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"track": _track, "monster": _monster, "monsters": _monsters,
 	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
