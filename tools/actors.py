@@ -451,6 +451,13 @@ def ds_alignment(a):
     return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
 
 
+# DS1 creatures that a script creates but the game's data lacks, so the original could never show them:
+# object -> (name, object whose picture it borrows, object whose character record it borrows). Alhena, who thanks the
+# party at the elven caravan's fire after the victory, has no OJFF and no record: she gets the human woman's party
+# figure and the record of the caravan's human Visitor (ds1-alhena-campfire-on-foot).
+STAND_INS = {212: ('Alhena', sprites.PC_FIGURE_OJFF + rules.pc_figure(1, True), 206)}
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
@@ -475,6 +482,10 @@ class ActorBuilder:
         for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
             if i in self.monsters:
                 self.monsters[i] = {**self.monsters[i], 'classes': cls}
+        self.art = {}                                # oid -> the object whose picture it borrows (STAND_INS)
+        for i, (name, art, record) in ({} if getattr(game, 'ds2', False) else STAND_INS).items():
+            self.art[i] = art
+            self.monsters[i] = {**self.monsters[record], 'rdff_id': i, 'name': name, 'carried': []}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
@@ -589,10 +600,11 @@ class ActorBuilder:
             cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
-        oj = o.get('OJFF', oid)
+        art = self.art.get(oid, oid)
+        oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
-        scmd = sprites.creature_scmd(o, oid, self.g.ds2)
+        scmd = sprites.creature_scmd(o, art, self.g.ds2)
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
         anim_id = ANIM_BASE + n
