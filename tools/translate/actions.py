@@ -567,9 +567,19 @@ def click_next_var(point):
     return f'TF{point}'
 
 
-# DS2 objects whose OBJEX.GFF RDFF holds items and that a TRANSFORM puts in a placed object's place -> those items: the
-# skeleton 5510 becomes the bones 5511 (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514
-CONTENTS = {5511: (5501,)}
+# DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
+# container) -> those items. bafbuild.contents_block lays them on a placed object at the first click on it. 5511: the
+# skeleton 5510 becomes these bones (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514. 5152: the
+# body a dead mind flayer becomes too (actors.BODY_ITEMS). Not here: 3124 (type 50, no container: GPL 234@0x01be gives the
+# scroll and the coins it tells of), and 2204 and 3254, which lie in the scratch region FF only.
+CONTENTS = {1015: (902,), 2217: (648, 901), 2231: (906,), 3086: (31942, 813, 818, 823, 652), 3087: (31350, 603, 761, 700),
+            3088: (902, 761, 31400), 3089: (1610, 1605, 1607, 609), 5152: (3139,), 5164: (5159, 5160, 5161, 5162),
+            5511: (5501,)}
+
+
+# The bodies DS2 makes where a creature died or falls (GPL 80@0x00bf, 123@0x0321, 126) are creatures in the port, whose click
+# box (16 px left and right, 12 up and down) would cover the pile of the dead one's items: they lie 24 px behind it.
+LAID_BODIES = (5152, 5158)
 
 
 def _transform_contents(target, oid, env, chunk, ctx):
@@ -740,6 +750,8 @@ def _create_at(cre, x, y, env, chunk, ctx):
                 return acts, None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
         ox, oy = cell_offset(ctx, dx, dy)
+        if C.GAME == 'ds2' and cre in map(C.cre_name, LAID_BODIES) and not ox and not oy:
+            oy = -24
         # a cell nobody can read (GETXY) still gets its creature, beside the player who set the script off, and a TODO: DS2 GPL
         # 16@0x05ae, the occupant of the sarcophagus just used
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], \

@@ -4372,6 +4372,16 @@ def searched_copies(oid, text, spots):
     return script
 
 
+def contents_block(oid, j):
+    """Top block of the info point of copy `j` of DS2 scenery `oid`: the items inside it (actions.CONTENTS) come to lie on
+    it with the first click, whatever its handlers do. In DS2 the player opens it; the port's scenery has no pack."""
+    make = ''.join(f'    {x}\n' for item in A.CONTENTS[oid] for x in A._on_clicked(C.roll_name(item, 1), 1))
+    guard = ''.join(f'  {t}\n' for t in CLICK_ARRIVE)
+    return (f'// the items inside object {oid} (its object record: actions.CONTENTS)\nIF\n{guard}'
+            f'  Global("CT{oid}_{j}","MYAREA",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("CT{oid}_{j}","MYAREA",1)\n'
+            f'{make}    Continue()\nEND\n\n')
+
+
 LOOT_REACH = 28
 
 
@@ -5873,6 +5883,11 @@ def translate_inits(ctx, regions, src_dir):
                     uid = placed_id(oid) if hosted & both_hosts else oid
                     items = any(hk[0][0] == 'W' for hk in hosted)      # its item dialog asks for [Rest]
                     bl.append((0, rest_ring_block(ctx, oid, uid if items else None)))
+    if ctx.game == 'ds2':                   # scenery that holds items and has no handler: a click opens it all the same
+        for rid, a in ctx.areas.items():
+            for oid in A.CONTENTS:
+                if not blocks.get(('click', (rid, oid))) and object_boxes(a, ctx.scale, oid):
+                    blocks['click', (rid, oid)] = [(0, f'// object {oid} has no handler here\n')]
     out = {}
     written = set(ctx.dialogs)
     leaf_doors = door_leaf_hosts(ctx, [k for host, k in blocks if host == 'click'])
@@ -5917,6 +5932,10 @@ def translate_inits(ctx, regions, src_dir):
                 copied = lambda j, loot, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j, loot)
             else:
                 copied = searched
+            inside = ctx.game == 'ds2' and oid in A.CONTENTS
+            if inside:
+                rest = copied or (lambda j, loot, text=text: text)
+                copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
             for j, (poly, (fx, fy)) in enumerate(boxes):
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 if copied:                      # copy 0 keeps the name; the others' are a series of their own
@@ -5931,9 +5950,11 @@ def translate_inits(ctx, regions, src_dir):
                            f'T<kind>{renamed[0]} = handler)\n' + number_block(renamed[0], numbers[j]) + text)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
-                if searched:
+                if searched or inside:
                     fx, fy = loot_point(a, poly, ux)
-                if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
+                    if inside and len(boxes) == 1 and any(f'spot({oid})' in t for t in ctx.tra.text.values()):
+                        fx, fy = mid(placed_cells(a, oid)[ks[j]])     # one pile with what its dialog lays (DSExpr._spot)
+                if inside or '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
             rid, oid = k
