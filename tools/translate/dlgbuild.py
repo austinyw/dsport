@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, onecall, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, fans, gamelevel, idvars, loops, onecall, partymenu, patrol, renameloop, stores
 from translate import runtime as R
 from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
@@ -226,6 +226,13 @@ def subst_yes_no(e, v):
     if isinstance(e, list):
         return [subst_yes_no(x, v) for x in e]
     return e
+
+
+# Conditions that are always true where no trigger expresses them, (game, chunk, address):
+# DS1 GPL 143@0x15dc "is Mirlon more than a cell away from (lnum[0], lnum[1])": each case of COMPARE(gnum[13]) sets the two,
+# and then a cell test does it. Only the last case and the path past all cases leave them 0, the map's corner, where he
+# never is (task ds1-untranslated-sites-rest)
+ALWAYS_TRUE = {('ds1', 143, 0x15dc)}
 
 
 class Alt:
@@ -457,7 +464,7 @@ class DialogBuilder:
             return env
         read = set()
         for x, v in env.items():
-            if x == 'accum' or isinstance(x, tuple) and x[0] == 'cmp':     # tests still to come
+            if x == 'accum' or isinstance(x, tuple) and x[0] in ('cmp', 'cmpo'):     # tests still to come
                 self._reads(v, chunk, read)
                 for f in stack:
                     self._reads(v, f[0], read)
@@ -589,15 +596,16 @@ class DialogBuilder:
             # each copy known or overwritten doubled the menu states (G1720001 -> TooBig)
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
+            # so is what the move box that fired answers (bafbuild.box_cells)
             # and the literals a tested string is known not to be (core.string_test_seed)
             # and the search a flag's global may stand for (core.search_flag_set), or the test of an IF (flag_cases)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch', '_strt', '_mark'))) or
+                                                                  '_owner', '_actor', '_srch', '_strt', '_mark', C.BOX_CELLS))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or C.scratch_name(k) in names
+                    (k[0] in ('cmp', 'cmpo') or C.scratch_name(k) in names
                      or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
                      or (k[0] == 'f25' and len(k) == 3 and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
@@ -818,6 +826,12 @@ class DialogBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
                     actions.extend(got[0]); addr = got[1]; continue
+                if n == 'WHILE' and (got := renameloop.translate(ch, k, env, chunk, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and (got := loops.rise(ch, k, env, chunk, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and (got := loops.reroll(ch, k, env, chunk, self.ctx, None)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':
@@ -952,6 +966,7 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
+                C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
             if n == 'IFCOMPARE':
@@ -980,7 +995,7 @@ class DialogBuilder:
                     addr = gplir.addr_of(ins.args[0]); continue
                 addr = nxt; continue
             if n == 'CMPEND':
-                env.pop(('cmp', len(stack)), None); addr = nxt; continue
+                C.close_switch(env, len(stack)); addr = nxt; continue
             if n == 'SET':
                 alts = self.set_forks(ins, env, chunk)
                 if alts:                                   # SEARCH / RAND: one alternative per value
@@ -1416,6 +1431,8 @@ class DialogBuilder:
             steps = f[0] != 'const' and pending_steps(actions)
             return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
+            if (C.GAME, chunk, ins.addr) in ALWAYS_TRUE:
+                return ('const', True)
             if not quiet:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
@@ -1711,12 +1728,12 @@ class DialogBuilder:
             if n in ('ELSE', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'COMPARE':
-                env[('cmp', level)] = (ins.args[0], False); addr = nxt; continue
+                C.open_switch(env, level); env[('cmp', level)] = (ins.args[0], False); addr = nxt; continue
             if n == 'ORELSE':
                 addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', level), (None, False))[1] else nxt
                 continue
             if n == 'CMPEND':
-                env.pop(('cmp', level), None); addr = nxt; continue
+                C.close_switch(env, level); addr = nxt; continue
             if n == 'IF':
                 test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, ch.false_target(ins)
                 t_env, f_env = dict(env), dict(env)
@@ -2032,6 +2049,9 @@ class DialogBuilder:
         acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
+        group = renameloop.orders(ins, chunk, self.ctx)
+        if group is not None:                         # the loop behind it renames the speaker too
+            actions.extend(group); return
         r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
@@ -2720,9 +2740,10 @@ class DialogBuilder:
             ' '.join(C.formula_text(t['cond']) for t in state['trans'])))
 
     def silent_page(self, alt, n):
-        """A click dialog's path that ends without text but does something (`alt`; its first `n` actions are resets):
-        a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click did
-        nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7)."""
+        """A talk's or a click's path that ends without text but does something (`alt`; its first `n` actions are
+        resets): a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click
+        did nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7). Talks: task
+        dialog-silent-root-actions."""
         if alt.target != END or alt.cond == ('const', False) or \
                 all(_NO_EFFECT.match(a) for a in _split_pic(alt.actions)[0][n:]):
             return alt
@@ -2770,7 +2791,7 @@ class DialogBuilder:
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
-        if fresh and self.ctx.clicks.get(self.name):
+        if fresh:
             alts = [self.silent_page(a, len(resets)) for a in alts]
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
         self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]

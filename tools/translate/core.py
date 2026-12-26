@@ -93,9 +93,8 @@ ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (act
 # the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
 # real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
 # gap-unplaced-object-triggers).
-# Not 270: GPL 104@0x0838 renames the psurlon 237 that warned the party and, in a loop that is not translated
-# (RANGE from it to the other copies), every 237 near it; its orders then go to all of them. Those keep the ALIAS
-# marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
+# Not 270: GPL 104@0x0838 gives it to the psurlon 237 that warned the party and to every 237 near it. They keep their
+# names and carry 270 in the stat of the id only; translate/renameloop.py gives the group its orders.
 RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
 # object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
 RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
@@ -697,7 +696,7 @@ def dead_registers(ctx, chunk, addr, stack, env):
         if any([reads_reg_from(ctx, chunk, addr, r, stack) for r in regs]):
             continue
         if any([uses_register(v, r) for key, v in env.items()
-                if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
+                if key == 'accum' or (type(key) is tuple and key[0] in ('cmp', 'cmpo')) for r in regs]):
             continue
         out += have
     if (REGION_KEY in env or REGION_NOT in env) and not reads_reg_from(ctx, chunk, addr, REG_REGION, stack):
@@ -2830,6 +2829,18 @@ def others_chain(e, ch, k, tgt, env):
     return ('bin', [y for i, x in enumerate(es) for y in ((x,) if i == 0 else ('&&', x))]), ch.ins[k].addr + ch.ins[k].size
 
 
+# Items that lie on the ground only where the party drops them (DS1): the genie's bottle, the smith's pliers, the wyvern
+# hook. What the party drops becomes a pile GemRB makes, without a name: no trigger and no Python function finds one
+# ("Items on the ground", item-conversion.md). A test for one near somebody is then false, as in DS while the party or its
+# owner carries it (GPL 149@0x03b1: an item in a pack is 999 away). GPL 8@0x10d6 was taken as true: the guard 89 said
+# "There it is!" with no pliers in sight (task ds1-untranslated-sites-rest)
+DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}}
+
+
+def _dropped_item(ins):
+    return any(x[0] == 'name' and x[1] in DROPPED_ITEMS.get(GAME, ()) for x in map(unwrap, ins.args[:2]))
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -2838,6 +2849,8 @@ def range_formula(ins, op, n, env, chunk):
     or (in a talk) the talker: the owner stands next to the talker, so the talker's distance to o is the
     owner's. In a script (bafbuild sets _owner/_geom) the owner must be one side (an area owner has no
     position, so only presence tests), or the sides are the party and a creature (mirror_formula)."""
+    if _dropped_item(ins) and op in _RANGE_OPS:
+        return ('const', _RANGE_OPS[op](999, n))
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
     if area_host and env.get('_usewith_item') is not None and env['_usewith_item'] == (env.get('_owner') or (None,))[0] \
@@ -3002,6 +3015,8 @@ def get_los_formula(ins, env, chunk):
     the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
     NextTriggerObject distance (neither side the owner) stays a distance test: GemRB has no sight test between two other
     objects, and DS's sight lines are mostly open where those scripts run."""
+    if _dropped_item(ins):
+        return ('const', False)
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
@@ -3206,6 +3221,12 @@ def _cell_test(name, neg):
     return ('not', lit) if neg else lit
 
 
+def _cells_in(dnf):
+    """The party's cell in one of the bounds `dnf` (WalkBoxes.answer), as tests of the dialog cell globals."""
+    return simplify(('or', [('and', [_cell_test(*cell_var(k // 2, '<=' if k % 2 else '>=', v))
+                                     for k, v in enumerate(bnd) if v is not None]) for bnd in dnf]))
+
+
 def _in_bounds(cell, bnd):
     return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
         all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
@@ -3247,6 +3268,27 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+def open_switch(env, level, at=None):
+    """A COMPARE at call depth `level`: the switch it stands in, if any, waits in env['cmpo', level] with `at`, the
+    address of its COMPARE. One state per depth lost it: the inner CMPEND left the outer switch as if no case had
+    matched, and its ORELSE ran too (DS2 GPL 175@0x0028; task nested-switch-orelse)."""
+    if ('cmp', level) in env:
+        env['cmpo', level] = env.get(('cmpo', level), ()) + ((env['cmp', level], at),)
+
+
+def close_switch(env, level):
+    """The CMPEND at call depth `level` -> the address of the COMPARE that goes on, or None."""
+    env.pop(('cmp', level), None)
+    around = env.pop(('cmpo', level), ())
+    if not around:
+        return None
+    if around[:-1]:
+        env['cmpo', level] = around[:-1]
+    env['cmp', level], at = around[-1]
+    return at
+
+
+BOX_CELLS = '_box_cells'     # a script dialog's env: (axis, op, constant, answer) of the box that started it
 OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
 
 
@@ -3274,6 +3316,10 @@ def _pos_cmp(l, op, r, env, chunk):
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and env.get(BOX_CELLS) and (env.get('getxy') or env.get('_reg_getxy')) in WalkBoxes.WALKER:
+                for *test, hit in env[BOX_CELLS]:          # a dialog a move box started (bafbuild.box_cells)
+                    if test == [AXIS[a[2]], o, c]:
+                        return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
@@ -5009,15 +5055,11 @@ def scan_clock(gpldata, field_types):
     return out
 
 
-def scan_times(gpldata, field_types, strict=False):
+def scan_times(gpldata, field_types):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
-    from or to one. Times live in timers, so copy_set must not copy the global.
-    In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
-    variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
-    whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
-    COPY_AUDITED, task ds2-copy-guard-clock-scan. `strict` leaves that nameless link out: the real times, for code
-    that writes values of its own (condstore) and copies no global."""
+    from or to one. Times live in timers, so copy_set must not copy the global. An engine register other than the
+    clock has no name (None) and links nothing: it once made 181 names of DS2 times (task ds2-copy-guard-clock-scan)."""
     import gplir
     times, copies = set(), []
 
@@ -5050,8 +5092,7 @@ def scan_times(gpldata, field_types, strict=False):
                     if CLOCK in names(val, cid):
                         times |= tgt
                     elif val[0] == 'var':
-                        c = tgt | names(val, cid)
-                        copies.append(c - {None} if strict else c)
+                        copies.append((tgt | names(val, cid)) - {None})
     while any(c & times and not c <= times for c in copies):
         for c in copies:
             if c & times:
@@ -5758,11 +5799,6 @@ def offset_expr(u, k, n):
     return ('bin', (e, '+', _roll(n - 1))) if n > 1 else e
 
 
-# (chunk, source) scan_times takes for a time only through that None: GPL 94, the rounds of the arena in region 3A
-# played so far, which also picks the announcer's line.
-COPY_AUDITED = {(94, 'GN020')}
-
-
 def copy_set(tgt, val, env, chunk, unknown, clocks):
     """SET v = u [+ k] [+ RAND(m)] (offset_sum), u a variable not known here -> `SetGlobal(v,k)`, `AddGlobals(v,u)`
     [and a roll added], or None. (IE scripts have no variable-to-variable copy; in dialogs all of them are instant.)
@@ -5780,8 +5816,7 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
                          or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
-    if not name or not src or name == src or name in (clocks or ()) \
-            or src in (clocks or ()) and not (GAME == 'ds2' and (chunk, src) in COPY_AUDITED):
+    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
         return None
     key, uk = var_key(tgt, chunk), var_key(u, chunk)
     if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
@@ -6589,7 +6624,8 @@ def widen_counts(ctx, chunk, addr, stack, env):
 
         def kills(cid, ins):
             return cid in (v[2:] or (cid,)) and ins.name == 'SET' and ins.args[0] == var
-        if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
+        if not any(var in _vars_in(env[a]) for a in env
+                   if a == 'accum' or isinstance(a, tuple) and a[0] in ('cmp', 'cmpo')) \
                 and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
             gone |= {k, f'_counted{v}', v}
     return {k: x for k, x in env.items() if k not in gone} if gone else env

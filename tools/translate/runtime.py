@@ -129,7 +129,7 @@ class _Encoder:
             return 'of(n(member()))'
         if ref is None:
             if e[:3] == ('var', 'gname', 7) and self.env.get('_click_host') is not None:
-                return self.scenery(self.env['_click_host'], True)
+                return self.clicked()
             return self.computed_object(e)
         if self.env.get('_spoke_at') and e[:2] == ('var', 'gname') and e[2] in (6, 7) and ref == C.GNAME_OBJECT.get(e[2]) \
                 and not self.env.get(f'_reg{e[2]}'):
@@ -200,6 +200,13 @@ class _Encoder:
         k = self.slot(('stat', ref, objid.STAT), lambda n: [f'GetStat("GLOBAL{n}",{ref},{objid.STAT})'])
         return f'id({k})'
 
+    def clicked(self):
+        """gname[7], the scenery whose LOOK or USE handler this is. One of several: the one the party stands at."""
+        oid = self.env['_click_host']
+        if C.GAME == 'ds1' and self.ctx.times_placed(self.ctx.region, oid) > 1:
+            return f'of(c(of({self.point("Player1")}),{self.scenery(oid, False)}))'
+        return self.scenery(oid, True)
+
     def scenery(self, oid, one):
         """An object no actor stands for: where the region has it (tools/cellmap.py)."""
         if one and self.ctx.times_placed(self.ctx.region, oid) != 1:
@@ -244,6 +251,7 @@ class _Encoder:
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         args = f'{self.objects(a, True)},{self.objects(b)},{int(same)},{self.geometry()}'
         if ins.name == 'GET_LOS':
+            self.reads.add('%sight')
             return f'los({self(ins.args[2])},{args})'
         return f'near({args})' if ins.name == 'RANGE' else f'lt(near({args}),2)'
 
@@ -297,7 +305,7 @@ class _Encoder:
                     self.reads |= {C.OTHER1_GLOBAL, '@'}
                     return f'n{"y" if idx == REG_Y else "x"}(of(n(g({C.OTHER1_GLOBAL}))),{self.geometry()})'
                 if not at and self.env.get(C.CELL_OF) == 7 and self.env.get('_click_host') is not None:
-                    return f'n{"y" if idx == REG_Y else "x"}({self.scenery(self.env["_click_host"], True)},{self.geometry()})'
+                    return f'n{"y" if idx == REG_Y else "x"}({self.clicked()},{self.geometry()})'
                 if not at:
                     raise _No('no GETXY')
                 return self.cell(idx - REG_X, at)
@@ -515,7 +523,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone)\(')
+_ACTING = re.compile(r'\b(?:put|turn|dup|snap|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -702,6 +710,37 @@ def walk_near(objects, reach, env, chunk, ctx):
     return _walk_self('Myself', enc, text, ctx)
 
 
+# (game, chunk, address) of a routine -> (scenery ids, what is added to the id of the one taken, the counter it steps)
+PICKERS = {('ds2', 45, 0x0554): ((3519, 3520, 3521), 6, ('var', 'gnum', 43))}
+
+
+def pick_routine(addr, env, chunk, ctx):
+    """CALL_LOCAL of a routine of PICKERS -> actions, None: another call. GPL 45@0x0554, Soothsurg and the berries: its
+    WHILE looks for the first bush less than 2 cells from him (it becomes a picked one, REQUEST 9, and gnum[43] goes on) and
+    else for the nearest, to which he GOes. One script pass can't hold the loop's ranges, so Python runs it (DSExpr._graze)."""
+    row = PICKERS.get((C.GAME, chunk, addr))
+    area = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if row is None or area is None or not hasattr(area, 'region'):
+        return None
+    oids, off, count = row
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'graze(of({enc.point("Myself")}),{enc.geometry()},{",".join(map(str, oids))})'
+    except _No:
+        return None
+    x0, y0, scale = (int(v) for v in enc.geometry().split(','))
+    for oid in oids:
+        at = [(x, y) for x, y, _z, _fl, o in area.region.etab if abs(o) == oid]
+        for k, (x, y) in enumerate(at):              # the new object stands where the bush was, as when the party picks it
+            text += (f'|#{oid + 32768 * k}|TriggerActivation("Obj{oid}_{k}",0)|CreateCreatureImpassableAllowOverlap('
+                     f'"{ctx.creature(oid + off)}",[{(x - x0) * scale}.{(y - y0) * scale}],0)|'
+                     f'IncrementGlobal("{C.var_name(count[1], count[2], chunk)}","GLOBAL",1)')
+    key = C.var_key(count, chunk)
+    C._written(env, key)
+    env[key] = C.STALE
+    return _walk_self('Myself', enc, text, ctx)
+
+
 def _walk_self(who, enc, text, ctx):
     acts = _call(enc, text, ctx)
     return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
@@ -755,7 +794,11 @@ def by_case(which, cases, env, chunk, ctx):
     `which` gives (a variable, or text), or for the speaker (Myself)."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        text = enc.ident(which) if which == 'Myself' else enc(which) if isinstance(which, tuple) else which
+        if which == C.ATTACKER:             # no party member (byid.ATTACKERS). A conjured one has no id: 0, no case
+            k = enc.slot(('stat', which, objid.STAT), lambda n: [f'GetStat("GLOBAL{n}",{which},{objid.STAT})'])
+            text = f'g(DSX{k})'
+        else:
+            text = enc.ident(which) if which == 'Myself' else enc(which) if isinstance(which, tuple) else which
     except _No:
         return None
     return _call(enc, '|'.join([text, *cases]), ctx)
@@ -871,6 +914,8 @@ _CREATES = re.compile(r'(?:ActionOverride\("DS\w+",)?CreateCreature(?:ObjectOffs
 _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Global\w+|SetGlobalTimer|SetToken\w*|'
                        r'AddJournalEntry|PlaySound\w*|PlaySong|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef|'
                        r'AddXPObject|AddXP2DA|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
+# DS1: a door, unless the call looks along a line of sight, and the picture beside the text
+_DOOR = re.compile(r'(?:OpenDoor|CloseDoor|Lock)\("DR\d+"\)|ApplySpell\("DSPIC\d+",\w+\)')
 
 
 _GOLD = re.compile(r'(?:Give|Take)(?:Party|Object)Gold(?:Global)?\(')     # ... which only a call that counts money sees
@@ -892,6 +937,8 @@ def before_page(actions, call, reads):
         if new and not any(f'"DS{new[1]}"' in c for c in call):
             continue
         if _WALK.fullmatch(a) or own and not any(re.search(rf'"{own[1]}(?:_\w+)?"', c) for c in call):
+            continue
+        if C.GAME == 'ds1' and _DOOR.fullmatch(a) and '%sight' not in reads:
             continue
         if '@' in reads and not (_HARMLESS.match(a) or '$' not in reads and _GOLD.match(a)) or reads & set(re.findall(r'"(\w+)"', a)):
             return None
