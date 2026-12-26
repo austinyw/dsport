@@ -85,6 +85,10 @@ def EnterGame():
 	import DSRearAttack
 	DSRearAttack.Install()
 
+	# -2 to hit at medium range, for the weapons whose short range ends within sight (ds1-missile-range-cells)
+	import DSMissileRange
+	DSMissileRange.Install()
+
 	# party to-hit by difficulty level: Easy +1, Hard and Hideous -1 (difficulty-player-accuracy)
 	import DSDiffParty
 	DSDiffParty.Install()
