@@ -62,7 +62,8 @@ class Ctx:
             if game == 'ds1' and os.path.exists(mons) else set()
         C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
                            if os.path.exists(mons) else {})
-        self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
+                                                         if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time

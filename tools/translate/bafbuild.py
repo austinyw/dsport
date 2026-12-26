@@ -2362,6 +2362,10 @@ class InitBuilder:
                 got = self.sweep(key, addr, env)
                 if got is not None:
                     return self.cut(key, got[2], stack, got[0], path, got[1], 'loop')
+            if key[0] == 'GPL ' and self.side_ret is None and (got := onecall.party_walk(ch, k, env, cid, self.ctx)) is not None:
+                self.flush(env, actions)
+                actions.extend(got[0])
+                addr = got[1]; continue
             way = idvars.pick(ins, env, cid, ch)
             if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
@@ -2474,7 +2478,9 @@ class InitBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and (got := ds2req.fading_shake(ch, k, env, cid)) is not None:
                     actions.extend(got); addr = tgt; continue
-                walk = C.GAME == 'ds1' and n == 'WHILE' and loops.party(ch, k)
+                walk = n == 'WHILE' and loops.party(ch, k)
+                if walk and C.GAME == 'ds2' and not any(f[1] == 'sum' for f in walk[0]):
+                    walk = None
                 f = ('const', True) if walk else self.cond(e, env, key, ins, actions)      # its first test holds
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
@@ -4406,6 +4412,56 @@ def _use_replies(oid, hs, uid=None, copies=False):
     return out
 
 
+def empty_handler(ctx, chunk, off):
+    """Does the handler at GPL (chunk, off) end at once? Registering it switches the object's trigger off."""
+    ch = ctx.chunk(chunk)
+    k = ch.index(off)
+    return k is not None and ch.ins[k].name in ('END_FUNCTION', 'EXIT_GPL')
+
+
+USEWITH_SET = re.compile(r'BitGlobal\("TW(\d+)","GLOBAL",(\d+),%d\)' % C.BIT_MODES['|'])
+
+
+def replace_usewith(ctx, src_dir):
+    """A registration of an (object, item) pair replaces the pair's earlier handler: DS2's finished potion pot 4407 gets
+    its seven ingredients again with an empty handler (GPL 98@0x0674). Every order that sets a handler's bit first
+    clears the bits of the pair's other handlers. Done on the finished files, as handlers are numbered while they
+    are written. Returns the pairs with several handlers, {(object, item): [handler numbers]}."""
+    pairs = {}
+    for (letter, oid), hs in ctx.handlers.items():
+        if letter == 'W':
+            for k, h in enumerate(hs, 1):
+                pairs.setdefault((oid, h[2]), []).append(k)
+    pairs = {p: ks for p, ks in pairs.items() if len(ks) > 1}
+    others = {(oid, A.usewith_bit(k)): sum(A.usewith_bit(n) for n in ks if n != k and n <= A.USEWITH_BITS)
+              for (oid, _), ks in pairs.items() for k in ks if k <= A.USEWITH_BITS}
+    if not others:
+        return pairs
+
+    def fix(m):
+        mask = others.get((int(m[1]), int(m[2])))
+        clear = f'BitGlobal("TW{m[1]}","GLOBAL",{mask},{C.BIT_MODES["&~"]})'
+        before = m.string[:m.start()]
+        if not mask or before.rstrip().endswith(clear):
+            return m[0]
+        line = before[before.rfind('\n') + 1:]
+        return clear + (' ' if line.strip() else '\n' + line) + m[0]          # alone on its line, or in a row
+    names = tuple({f'"TW{oid}"' for oid, _ in others})
+    for d in ('baf', 'dlg'):
+        for f in sorted(os.listdir(os.path.join(src_dir, d))):
+            p = os.path.join(src_dir, d, f)
+            if not f.lower().endswith(('.baf', '.d')):
+                continue
+            with open(p, encoding='utf-8', newline='') as fh:
+                old = fh.read()
+            if any(n in old for n in names):
+                new = USEWITH_SET.sub(fix, old)
+                if new != old:
+                    with open(p, 'w', encoding='utf-8', newline='') as fh:
+                        fh.write(new)
+    return pairs
+
+
 def write_usewith_dialogs(ctx, src_dir, assign):
     """USEWITH as item-gated dialogue replies (user decision, .okf/decisions/click-interaction-model.md).
     Creatures: a first root state, true while a registered item is in the party, offers [Use <item>] (sets
@@ -5938,6 +5994,8 @@ def translate_inits(ctx, regions, src_dir):
                     ctx.usewith_copies = getattr(ctx, 'usewith_copies', frozenset()) | {oid}
                     guard.append(f'Global("{C.USED}","LOCALS",1)')
                     tail.append(f'SetGlobal("{C.USED}","LOCALS",0)')
+                if empty_handler(ctx, ch, off):      # it only replaces the pair's earlier handler (replace_usewith)
+                    continue
                 uws = ctx.usewith_handlers.setdefault(oid, [])
                 if rid != first:                   # one reply in the item dialog all its regions' points open
                     uws[:] = [u for u in uws if not (u[0] == i + 1 and u[2] == host)]

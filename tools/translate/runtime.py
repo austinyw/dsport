@@ -38,6 +38,8 @@ REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
+NUMBERED = '_number'            # env[NUMBERED + '8']: the text of the id that gname[8] holds (onecall._Sum)
+IN_PACK = '_in_pack'            # env has it inside a walk over someone's things (gname[11]; onecall._Sum.things)
 SPOKE_AT = 'DSSPKAT'            # where the creature stood that started the dialog (bafbuild.start_dialog)
 
 
@@ -127,6 +129,8 @@ class _Encoder:
         first match counts, so the oldest copy goes first."""
         e = C.unwrap(e)
         ref = C.obj_ref(e, self.env, self.chunk)
+        if ref == loops.ME:
+            return 'of(n(member()))'
         if ref is None:
             if e[:3] == ('var', 'gname', 7) and self.env.get('_click_host') is not None:
                 return self.clicked()
@@ -176,7 +180,7 @@ class _Encoder:
         """... whose id only the game knows: gname[12] that an earlier script set, NUMTONAME of a variable. DSExpr finds
         its place by the id (_by_id)."""
         from translate import fields
-        if e[:2] == ('var', 'gname') and e[2] not in (C.REG_OTHER, C.REG_OTHER1) or e[0] not in ('var', 'call', 'field'):
+        if e[:2] == ('var', 'gname') and e[2] not in (C.REG_OTHER, C.REG_OTHER1) and not self.env.get(NUMBERED + str(e[2])) or e[0] not in ('var', 'call', 'field'):
             raise _No('object')
         if e[0] == 'call' and e[1].name != 'NUMTONAME':
             raise _No('object')
@@ -337,6 +341,8 @@ class _Encoder:
         # OPAQUE: the global was never written with the value, so reading it would be wrong
         if (v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases'))) \
                 and not self.held(key, v):
+            if self.env.get(f'_callv{key}'):              # a query whose objects are the same still: asked again
+                return self(self.env[f'_callv{key}'])
             raise _No('unknown variable')
         if isinstance(v, tuple) and not (C.is_bits(v) or C.is_flag(v)):       # these two are in the global as well
             raise _No('object in a variable')
@@ -432,14 +438,10 @@ class _Encoder:
                 [('num', 24), ('var', 'gname', 5), ('num', DETECT_TRAPS)]:     # GPL 9@0x0fdc, 137@0x02fb
             self.reads.add('@')
             return f'under({spells.resref(FIND_TRAPS)})'
-        if ins.name == 'REQUEST' and ins.args[0] == ('num', 3) and len(ins.args) > 3:
-            # a thief skill check whose situation was rolled (GPL 325@0x03ea: -20 to -30), by the rule of
-            # core.skill_check_formula
-            skill = C.static(ins.args[2], self.env, self.chunk)
-            if C.unwrap(ins.args[1]) not in C.PARTY_CHECK_WHO or skill not in C.DS_SKILL_STAT:
-                raise _No('skill')
-            self.reads.add('@')
-            return f'skill({C.DS_SKILL_STAT[skill]},sub({C.SKILL_PASS},{self(ins.args[3])}))'
+        if ins.name == 'REQUEST' and ins.args[0] == ('num', 3) and C.unwrap(ins.args[1]) in C.PARTY_CHECK_WHO \
+                and (stat := C.DS_SKILL_STAT.get(C.static(ins.args[2], self.env, self.chunk))) is not None:
+            self.reads.add('@')               # as core.skill_check_formula, with a situation that a variable holds
+            return f'skill({stat},{C.SKILL_PASS},{self(ins.args[3])})'
         if ins.name == 'STRING_COMPARE':                 # two string variables: is this member the speaker (GPL 278@0x029b)?
             names = [C.token_name(a[1], a[2], self.chunk) for a in map(C.unwrap, ins.args[:2])
                      if a[0] == 'var' and a[1] in ('gstr', 'lstr')]
@@ -494,6 +496,9 @@ class _Encoder:
             return f'not({self(e[1])})'
         if t == 'track':                    # core.track_roll
             return 'track()'
+        if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'num' \
+                and C.unwrap(e[1][2])[1] >= 0 and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
+            return str(int(e[1][1] in ('<', '<=')))              # ids are negative in the records (GPL 54@0x1ed1)
         if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'name' \
                 and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
             # `other.0 >= name(-231) && other.0 <= name(-233)` (DS2 GPL 253@0x0036): ids are negative in the records, so

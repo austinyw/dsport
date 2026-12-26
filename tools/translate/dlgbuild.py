@@ -837,7 +837,7 @@ class DialogBuilder:
                 if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
                                                         self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
-                if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
+                if n == 'WHILE' and (got := loops.step(ch, k, env, chunk, self.ctx, None)) is not None:
                     actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := renameloop.translate(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
@@ -1098,6 +1098,10 @@ class DialogBuilder:
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':
             entry = ch.ins[k - 1].addr
+            if C.GAME == 'ds2' and (got := onecall.compute(chunk, entry, stop, env, actions, self.ctx)) is not None:
+                actions[:] = got[0]                    # it only finds something out: done before the next page
+                loops._computed(env, got[1], None)
+                return
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
@@ -1118,7 +1122,7 @@ class DialogBuilder:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
-        for v in sorted(written, key=repr):                # env's order: not Python's hash seed's
+        for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
             was = env.get(v) if v[0] == 'lflag' and self.collapse else None
             C.forget(env, v)
             env.pop(f'_sum{v}', None)

@@ -2061,6 +2061,11 @@ def _map_action(ins, env, chunk, ctx):
             return [], None
         env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
         env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
+        if ctx.game == 'ds2' and env.get('_usewith_item') is not None \
+                and owner_id(ins.args[0], ctx, env) == env['_usewith_item']:
+            # the item used is in the user's pack, and no actor has its name: Zorani's shirt (GPL 74@0x125e) lies at his feet
+            env['getxy'] = env['_reg_getxy'] = 'Player1'
+            env['getxy_oid'] = env['_reg_getxy_oid'] = None
         src = C.unwrap(ins.args[0])           # which copy of a placed object: C.scenery_cell_formula
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
