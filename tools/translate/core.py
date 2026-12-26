@@ -3721,6 +3721,11 @@ def field7_name(oid):
     return f'F7_{oid}'
 
 
+def loot_name(oid):
+    """Where the items lie that a dialog gives to the clicked copy of scenery `oid` (bafbuild.searched_copies)."""
+    return f'LP_{oid}'
+
+
 def field86_name(oid):
     return f'F86_{oid}'
 
@@ -5452,6 +5457,28 @@ def _stable_arg(a):
     if a[0] == 'var':
         return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
     return False
+
+
+# DS2's loops over the slaver camp's creatures (GPL 27@0x0006, 162@0x0065/0x0683/0x06fe, 183@0x026d): `gnum[34]` runs
+# from one object id to `gnum[35]`, RANGE(gname[5], NUMTONAME(gnum[34])) asks for that object. Every caller sets both
+# to constants just before the loop, so a cut carries them (bafbuild.loop_counter): each pass is a resume point that
+# knows its object, and loops of two scripts that run at once don't move each other's counter. Task
+# ds2-gn034-loops-in-handlers.
+OBJECT_COUNTER, OBJECT_LAST = ('var', 'gnum', 34), ('var', 'gnum', 35)
+OBJECT_PASS = ', a pass of an object loop'   # marks its resume points in the BAF: instances.pass_copies
+
+
+def object_number(var, v):
+    """`v` (NAMETONUM(name(-164)): ('name', 164)) put into OBJECT_COUNTER or OBJECT_LAST: its number, to count from."""
+    return name_value(v) if GAME == 'ds2' and var in (OBJECT_COUNTER, OBJECT_LAST) and name_value(v) is not None else v
+
+
+def object_counter(env):
+    """{variable key: value} of OBJECT_COUNTER and OBJECT_LAST where this path knows both, else {}."""
+    if GAME != 'ds2':
+        return {}
+    held = {k: object_number(v, env.get(k)) for v in (OBJECT_COUNTER, OBJECT_LAST) for k in (var_key(v, None),)}
+    return held if all(type(v) is int for v in held.values()) else {}
 
 
 def range_object_vars(val):

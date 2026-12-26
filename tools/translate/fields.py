@@ -399,15 +399,17 @@ def item_actions(ins, env, chunk, ctx):
 
 def lay_on_scenery(item_id, n, to, env, chunk, ctx):
     """GIVE of new items to an object that is no creature (GPL 185@0x0244: the cache under a rune; 325@0x08a7: the chest the
-    party has opened) -> actions, or None. The port's scenery has no pack: the items lie where the region has the object, or
-    at the feet of the party's first member when a TRANSFORM made it (chest -> 2210) or the region has several."""
+    party has opened) -> actions, or None. The port's scenery has no pack: the items lie where the region has the object; of
+    several copies on the one whose click started the dialog, when that is known (C.loot_name; 300@0x016b); else, and when a
+    TRANSFORM made the object (chest -> 2210), at the feet of the party's first member."""
     from translate import runtime as R
     oid = C.obj_id(to, env, chunk)
     if not isinstance(oid, int) or not C.MINDS or abs(oid) in C.MINDS or ctx.placed_actor(oid):
         return None
     times = [ctx.times_placed(r, oid) for r in getattr(ctx, 'areas', None) or ()]
     enc = R._Encoder(env, chunk, ctx)
-    text = f'spot({oid})' if max(times, default=0) == 1 else f'feet({enc.point("Player1")})'
+    n_here = max(times, default=0)
+    text = f'spot({oid})' if n_here == 1 else (f'laid({oid},' if n_here else 'feet(') + f'{enc.point("Player1")})'
     make = f'CreateCreatureImpassableAllowOverlap("{C.roll_name(item_id, 1)}",[@],0)'
     return R._call(enc, '|'.join([text] + [make] * n), ctx)
 

@@ -397,6 +397,15 @@ class _SideAbort(Exception):
     """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
 
 
+def _vars(x):
+    """Every variable ('var', type, number) in the arguments `x`."""
+    if isinstance(x, tuple) and x[:1] == ('var',):
+        return {x[:3]}
+    if isinstance(x, tuple) and x[:1] == ('call',):
+        x = x[1].args
+    return set().union(*map(_vars, x)) if isinstance(x, (tuple, list)) else set()
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -1123,6 +1132,8 @@ class InitBuilder:
         env0.update(self.seed)
         if self.handler and self.host == 'actor':
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
+        if getattr(self, 'speaker', None) is not None:
+            env0['_speaker'] = self.speaker            # a talk dialog's call: whose script it is (actions: HUNT)
         self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -1366,13 +1377,19 @@ class InitBuilder:
                    for i in ch.ins[ch.at[start]:ch.at[wend] + 1])
 
     def cell_choices(self, key, ins, env):
-        """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
-        [{variable: constant}] of each stretch of code that sets them all; [] when known, or not such a set."""
-        if ins.name != 'TELEPORT' or C.obj_ref(ins.args[0], env, self.cid(key)) != 'Player1':
+        """The party's TELEPORT (or an `ACCUM <= CLONE(name(-n), ..)`, DS2 GPL 162@0x0735) to a cell in locals that
+        this path lost: the values the chunk gives them, as [{variable: constant}] of each stretch of code that sets
+        them all; [] when known, or not such a set."""
+        made = C.unwrap(ins.args[0]) if ins.name == 'ACCUM' else ()
+        if made[:1] == ('call',) and made[1].name == 'CLONE' and C.unwrap(made[1].args[0])[0] == 'name':
+            cell = made[1].args[2:4]
+        elif ins.name == 'TELEPORT' and C.obj_ref(ins.args[0], env, self.cid(key)) == 'Player1':
+            cell = ins.args[1:4]
+        else:
             return []
         from translate.dlgbuild import DialogBuilder
         cid, reads = self.cid(key), set()
-        DialogBuilder._reads(ins.args[1:4], cid, reads)
+        DialogBuilder._reads(cell, cid, reads)
         if not reads or not all(self.is_local(k) and k[2] == cid for k in reads) \
                 or all(type(env.get(k)) is int for k in reads):
             return []
@@ -1388,6 +1405,20 @@ class InitBuilder:
                     out.append(dict(now))
         out = [c for c in out if all(type(env.get(k)) is not int or env[k] == v for k, v in c.items())]
         return out if len(out) <= MAX_CELLS else []
+
+    def fork_cells(self, cells, key, addr, stack, env, path, actions, depth):
+        """The instruction at `addr` with each of its cell_choices `cells`: one resume point for every path that comes
+        here (None: this path is cut), then a block per cell; the last one goes on, in `env`, under the path returned.
+        Carrying the cell through the whole handler (teleport_locals) walked GPL 124@0x05c9 once per cell: its BAF
+        0.4 -> 1.4 MB."""
+        if depth or self.paths or path != ('const', True) or any(not a.startswith('//') for a in actions):
+            return self.cut(key, addr, stack, env, path, actions, 'teleport cell')
+        for c in cells[:-1]:
+            f = ('and', [('lit', f'Global("{C.var_name(*k)}","GLOBAL",{v})') for k, v in sorted(c.items())])
+            self.run(key, addr, stack, {**env, **c}, C.simplify(('and', [path, f])), actions, depth + 1)
+            path = C.simplify(('and', [path, C.negate(f)]))
+        env.update(cells[-1])                     # the only one left: the locals hold one of them
+        return path
 
     def operand_reads(self, key):
         """{address: the locals of this chunk that name what the instruction there works on}: a TELEPORT's region and
@@ -1485,6 +1516,54 @@ class InitBuilder:
                 todo.append(a + ins.size)
         self.reg_reads[at] = found
         return found
+
+    def reads_first(self, key, addr, sets, reads):
+        """Can code of this chunk that runs from `addr` on reach an instruction `reads` holds for before one `sets`
+        holds for?"""
+        ch, todo, seen = self.chunk(key), [addr], set()
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            if sets(ins):
+                continue
+            if reads(ins):
+                return True
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        return False
+
+    def loop_counter(self, key, addr, env, held):
+        """The counter and last object of a loop over the camp's creatures (core.OBJECT_COUNTER), for a cut inside it:
+        those two, the loop's flag lflag[0], which ends it, and the known locals that only the code after it reads (the
+        cell lnum[7] of GPL 162@0x0735's CLONE), less what `held` carries already."""
+        got = C.object_counter(env)
+        if not got or not self.reads_counter(key, addr):
+            return ()
+        flag = C.var_key(('var', 'lflag', 0), self.cid(key))
+        reads, writes, _ = self.code_after(key, addr)
+        got.update({k: env[k] for k in {flag} | {k for k in reads - writes if self.is_local(k) and k[2] == flag[2]}
+                    if type(env.get(k)) is int})
+        return tuple(sorted((k, v) for k, v in got.items() if k not in held))
+
+    def counting(self):
+        """The resume points inside such a loop. They don't wait for an empty action queue: the loop orders its own
+        host to attack too (Matthias, object 172, in GPL 162@0x01e2), and an Attack lasts as long as the fight, so the
+        rest of the loop and what follows it came too late or never. DS runs the loop in one go."""
+        key = C.var_key(C.OBJECT_COUNTER, None)
+        return {uid for (_key, _addr, _stack, locs), uid in self.resume_ids.items() if any(k == key for k, *_ in locs)}
+
+    def reads_counter(self, key, addr):
+        """Can code of this chunk that runs from `addr` on read core.OBJECT_COUNTER before it sets it?"""
+        return self.reads_first(key, addr, lambda ins: ins.name == 'SET' and C.unwrap(ins.args[0]) == C.OBJECT_COUNTER,
+                                lambda ins: C.OBJECT_COUNTER in _vars(ins.args))
 
     @staticmethod
     def known_other1(env):
@@ -1669,6 +1748,7 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += tuple((k, env[k]) for k in ('_reg6', '_regid6') if k in env)   # the attacker this path knows
+        locs += self.loop_counter(key, addr, env, dict(locs))
         if (self.ctx.game, key[1]) == ('ds1', 137) and 0x0f37 <= addr < 0x0fa5 and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
             locs += tuple((k, env[k]) for k in (f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}') if k in env)   # SET_OTHER(gname[7])
         locs += self.sleeper(key, addr, env)
@@ -2178,6 +2258,9 @@ class InitBuilder:
                     f, env = cases[-1]
                     path = C.simplify(('and', [path, f]))
             if n == 'ACCUM':
+                if (cells := self.cell_choices(key, ins, env)) and \
+                        (path := self.fork_cells(cells, key, addr, stack, env, path, actions, depth)) is None:
+                    return
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
                 C.note_string_tests(e, env, cid)
                 actions.extend(acts)
@@ -2503,16 +2586,9 @@ class InitBuilder:
                         self.note(key, ins, COPY_TALK_TODO, actions)
                         addr = nxt; continue
                     # a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
-            if cells := self.cell_choices(key, ins, env):
-                # one resume point for every path that comes here, then a block per cell. Carrying the cell through
-                # the whole handler (teleport_locals) walked GPL 124@0x05c9 once per cell: its BAF 0.4 -> 1.4 MB
-                if depth or self.paths or path != ('const', True) or any(not a.startswith('//') for a in actions):
-                    return self.cut(key, addr, stack, env, path, actions, 'teleport cell')
-                for c in cells[:-1]:
-                    f = ('and', [('lit', f'Global("{C.var_name(*k)}","GLOBAL",{v})') for k, v in sorted(c.items())])
-                    self.run(key, addr, stack, {**env, **c}, C.simplify(('and', [path, f])), actions, depth + 1)
-                    path = C.simplify(('and', [path, C.negate(f)]))
-                env.update(cells[-1])                     # the only one left: the locals hold one of them
+            if (cells := self.cell_choices(key, ins, env)) and \
+                    (path := self.fork_cells(cells, key, addr, stack, env, path, actions, depth)) is None:
+                return
             stale = None
             if n in INCDEC and ins.args and ins.args[0][0] == 'var':
                 vk = C.var_key(ins.args[0], cid)
@@ -2706,12 +2782,14 @@ class InitBuilder:
         return False
 
     def counted(self, ch, val, cid):
-        """val = RANGE(a, NUMTONAME(v)) with v a counter this chunk steps: DS2 GPL 183@0x0273 walks the guards 164..175
-        in gnum[34], GPL 27@0x000c and 174@0x0134 likewise. Only the start value is known here, so the test would
-        hold for the first object of the range alone: it stays untranslated as before (DS1 has no such loop left)."""
+        """val = RANGE(a, NUMTONAME(v)) with v a counter this chunk steps: DS2 GPL 174@0x0134 walks the slavers
+        204..213 in lnum[0]. Only the start value is known here, so the test would hold for the first object of the
+        range alone: it stays untranslated as before (DS1 has no such loop left). Not so in the loops over
+        core.OBJECT_COUNTER, whose resume points know the object of each pass (loop_counter)."""
         steps = {C.var_key(C.unwrap(i.args[0]), cid) for i in ch.ins if i.name in INCDEC and i.args
                  and C.unwrap(i.args[0])[0] == 'var'} if C.GAME == 'ds2' else ()
-        return any(v[0] == 'var' and C.var_key(v, cid) in steps for v in C.range_object_vars(val))
+        return any(v[0] == 'var' and v != C.OBJECT_COUNTER and C.var_key(v, cid) in steps
+                   for v in C.range_object_vars(val))
 
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
@@ -2753,7 +2831,8 @@ class InitBuilder:
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v
                 actions.extend(C.clock_zero(name, v, env, vk, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
-                actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})')
+                env[vk] = C.object_number(tgt[:3], v); return
             a = C.rand_global_set(name, val, env, cid, vk)
             if a is not None:                         # a RAND too wide to split on: a random value, in its global
                 actions.append(a); return
@@ -3577,6 +3656,15 @@ def lead_blocks(oid, copies, guard):
     return '\n'.join(out) + '\n'
 
 
+def beside_party(units, oid):
+    """The units the area script runs for a dead creature `oid` (dying_cut), with what they CLONE beside it made beside
+    Player1. An action's name lookup passes over the dead, and CreateCreatureObjectOffset then counts from its sender:
+    the area, so the newcomer stood in the map's corner (creature 2200, the look-alike DS174 of DS2's camp, GPL 162@0x0001). The party has
+    just killed the creature, so it is near, and on the map the player sees."""
+    at = re.compile(rf'^(CreateCreatureObjectOffset\("D1C\d{{5}}",)"DS{oid}"(?=,)')
+    return [(uid, [(f, [at.sub(r'\1Player1', a) for a in acts]) for f, acts in paths]) for uid, paths in units]
+
+
 def handover_baf(h, oid):
     """AttackedBy holds from the swing on, the damage lands some ticks later: the killing blow may have started
     the handler while its target still lived, and the start of the dying pass then finds what that wrote (GPL 173's
@@ -3608,9 +3696,9 @@ def forget_block(clears, guard, pc):
 
 
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False, arm_out=None, fights=False, handover=''):
+              arm_sets=False, arm_out=None, fights=False, handover='', counting=()):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
-    unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
+    unit n while PC = n (+ `resume_guard`; the units `counting` don't wait for ActionListEmpty: InitBuilder.counting). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top).
     `fights`: an ATTACK handler. Its creature fights back, and an Attack holds its queue until the fight is over: a
     later step that waited for an empty one (ActionListEmpty) stood there for good and kept the handler shut, for
@@ -3671,8 +3759,8 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         return [g for g in resume_guard if not (quick(paths) and g == IDLE)]
     out = [start(paths) + handover
            if uid == 0 else
-           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + resume(paths) + held(paths), (),
-                      f'resume point {uid} of {pc}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)))
+           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + [g for g in resume(paths) if uid not in counting or g != IDLE] + held(paths), (),
+                      f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)))
            for uid, paths in units]
     for k, given in enumerate(orders[1], 1):
         out.append('\n'.join(['IF', f'  Global("{orders[0]}","LOCALS",{k})', 'THEN', '  RESPONSE #100',
@@ -3759,6 +3847,16 @@ def own_hunt_block(oid):
     return (f'// HUNT of object {oid}\n'
             f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n  Allegiance(Myself,ENEMY)\n'
             f'  ActionListEmpty()\n  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
+
+
+def loop_hunt(oid, bl):
+    """[(order, text)] for the blocks `bl` of object oid's script: own_hunt_block, after its sight handlers, when an
+    object loop in them (core.OBJECT_PASS) may give the object itself the HUNT (actions.map_action leaves it to its
+    own script there) and no scene before a fight has added the block."""
+    text = ''.join(t for _o, t in bl)
+    if C.OBJECT_PASS not in text or C.order_set(oid, 'HUNT') not in text or f'// HUNT of object {oid}\n' in text:
+        return []
+    return [(DISPATCH_ORDER.index('L') + 0.5, own_hunt_block(oid))]
 
 
 DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
@@ -4281,29 +4379,75 @@ def number_block(oid, k):
             f'  RESPONSE #100\n    SetGlobal("{C.field7_name(oid)}","GLOBAL",{k})\n    Continue()\nEND\n\n')
 
 
-def searched_copies(oid, text):
-    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j), the script of its copy
-    number j, else None. In DS every ETAB entry is an object with an item record of its own (DSUN.EXE 1DF3:1157,
-    7155:0732), so field 86 / 7, the `searched` mark, belongs to one body: F86_<oid>_<j> in the area's variables, not
-    one F86_<oid> for the bodies of all regions. The resume variable too, or every copy would go on with the search
-    and lay items on itself. Not when a dialog of the handler reads the mark by its global name."""
-    if not re.search(r'"DR\d+",\[-1\.-1\]', text) or 'StartDialog' in text:
+def at_place(oid, text, spot):
+    """The click script `text` of object `oid` for its copy that stands at `spot` (area pixels). The object clicked is
+    this copy, so where GETXY finds it is known: a block whose test `Exists("DS<oid>"[box])` fails for the copy goes, a
+    test that holds is left out (no actor has the name, so in the game it would never hold). GPL 300@0x00e5."""
+    test = re.compile(rf'  (!?)Exists\("{C.obj_script_name(oid)}"\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]\)\n')
+
+    def block(m):
+        conds, hits = m[1], [t for t in test.finditer(m[1])]
+        if not hits or 'OR(' in conds:
+            return m[0]
+        for t in hits:
+            l, top, r, b = map(int, t.groups()[1:])
+            if (l <= spot[0] < r and top <= spot[1] < b) == bool(t[1]):
+                return ''
+        return f'IF\n{test.sub("", conds)}THEN\n{m[2]}END\n{m[3]}'
+    return re.sub(r'^IF\n(.*?)^THEN\n(.*?)^END\n(\n?)', block, text, flags=re.M | re.S)
+
+
+def searched_copies(oid, text, spots):
+    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j, loot), the script of its
+    copy number j, which stands at spots[j] (at_place) and whose items lie at `loot`, else None. In DS every ETAB entry
+    is an object with an item record of its own (DSUN.EXE 1DF3:1157, 7155:0732), so field 86 / 7, the `searched` mark,
+    belongs to one body: F86_<oid>_<j> in the area's variables, not one F86_<oid> for the bodies of all regions. The
+    resume variable too, or every copy would go on with the search and lay items on itself. A dialog of the handler
+    reads and sets the mark by its global name: the one copy that can start it keeps that name, and tells the dialog
+    where its items lie (fields.lay_on_scenery). Not when several copies can."""
+    if not re.search(r'"DR\d+",\[-1\.-1\]', text):
+        return None
+    texts = [at_place(oid, text, spot) for spot in spots]
+    talks = {j for j, t in enumerate(texts) if 'StartDialog' in t}
+    if len(talks) > 1:
         return None
     own = re.compile(rf'"((?:F86|F7)_{oid}|P[A-Z]+{oid}_\w+)","GLOBAL"')
     left = re.search(rf'"(?:F86|F7)_{oid}"|"P[A-Z]+{oid}_\w+"', own.sub('', text))
     if left:
         print(f'  object {oid}: {left[0]} is used without its scope, so all copies share one search')
         return None
-    return lambda j: own.sub(rf'"\g<1>_{j}","MYAREA"', text)
+
+    def script(j, loot):
+        if j not in talks:
+            return own.sub(rf'"\g<1>_{j}","MYAREA"', texts[j])
+        return re.sub(r'^(  RESPONSE #\d+\n)(?=(?:    .*\n)*?    .*StartDialog)', lambda m: m[1] +
+                      f'    SetGlobal("{C.loot_name(oid)}","GLOBAL",{int(loot[1]) << 16 | int(loot[0])})\n', texts[j], flags=re.M)
+    return script
 
 
-def loot_point(poly, use_x):
+LOOT_REACH = 28
+
+
+def loot_point(a, poly, use_x):
     """Where a searched body's items lie: on the body, near its end away from the searcher, who stands at the use point
-    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell."""
+    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell. At half
+    height, or as far down (else up) as it takes to have floor within LOOT_REACH px: UseContainer lets a human take
+    from a pile at most 56 px away (40 + his circle), so at 55 px from the floor one single cell would do, and a
+    companion on it kept the party from the items (DS2 region 32, chest 2231)."""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    l, r = min(xs), max(xs)
+    l, r, t, b = min(xs), max(xs), min(ys), max(ys)
     inset = (r - l) // 6
-    return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
+    x, mid = (r - inset if use_x < (l + r) / 2 else l + inset), (t + b) // 2
+    sr = getattr(a, 'sr', None)
+    if sr is None:
+        return x, mid
+    cx, cy = int(x) // 16, int(mid) // 12
+    floor = [(nx * 16 + 8, ny * 12 + 6) for ny in range(max(cy - 24, 0), min(cy + 25, sr.shape[0]))
+             for nx in range(max(cx - 24, 0), min(cx + 25, sr.shape[1])) if sr[ny, nx] in (1, 3)]
+    if not floor:
+        return x, mid
+    far = lambda y: max(min(math.hypot(fx - x, fy - y) for fx, fy in floor), LOOT_REACH)
+    return x, min(range(int(t), int(b) + 1), key=lambda y: (far(y), abs(y - mid), -y))
 
 
 def box_copies(a, scale, oid):
@@ -4503,11 +4647,13 @@ def call_claim(var, local, header, resume_guard):
                       f'    SetGlobal("{local}","LOCALS",1)', 'END', ''])
 
 
-def call_baf(units, var, header, resume_guard):
+def call_baf(units, var, header, resume_guard, counting=()):
     """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog, or a claim,
-    sets it to 1)."""
-    return '\n'.join(blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
-                                header if uid == 1 else f'resume point {uid} of {var}')
+    sets it to 1). `counting`: units without the `resume_guard` (InitBuilder.counting)."""
+    return '\n'.join(blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] +
+                                ([] if uid in counting else list(resume_guard)), (),
+                                header if uid == 1 else
+                                f'resume point {uid} of {var}{C.OBJECT_PASS if uid in counting else ""}')
                      for uid, paths in units)
 
 
@@ -4568,16 +4714,18 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                     done.add(('marks', n, hkey))
                     blocks.setdefault(hkey, []).append((-6, search_mark_blocks(ctx, n, guard)))
             code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
-            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
+            speaker = hkey[1] if owner is None and hkey[0] == 'actor' and ctx.game == 'ds2' else None
+            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0], speaker)
             if ck not in cache:
                 region = ctx.region
                 ctx.region = rid
                 a = ctx.areas.get(rid)
                 h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                                 host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
+                h.speaker = speaker
                 units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
                 ctx.region = region
-                cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
+                cache[ck] = (call_baf(units, CALL_PC, '{head}', guard, h.counting()), h.todo, len(units))
             text, todos, n_units = cache[ck]
             head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
                     f'GPL {c["chunk"]}@{c["entry"]:#06x} to '
@@ -4744,6 +4892,9 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
+MIRROR_STEPS = 6                               # copies in range that mirror_blocks counts without a block that fires
+
+
 def mirror_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
     for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
@@ -4755,8 +4906,12 @@ def mirror_blocks(ctx, oid):
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
     pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
     Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
-    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
-    the action queue for a new block), once per crossing of a tested range.
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script.
+    A block that fires stops what the creature is doing, its walk too (GameScript::Update calls Stop()), and its
+    NOORDERS handler then ran in the middle of the road. So blocks that never fire do the counting: their conditions
+    set both variables (TriggerSetGlobal, always true) and end in False(). No trigger adds, so there is one such block
+    per count below MIRROR_STEPS; the blocks that fire are left for more copies than that (task
+    ds2-schedule-arrival-noted-early).
     A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
     and a dead `other` counts as far (DS: 999)."""
     out = ''
@@ -4771,9 +4926,15 @@ def mirror_blocks(ctx, oid):
             who = f'object {other}'
             near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
             far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
+        quiet = ''.join(
+            f'IF\n  Global("{v}","LOCALS",{was})\n  Global("{v}","MYAREA",{n + was})\n  !Die()\n{test}'
+            f'  TriggerSetGlobal("LOCALS{v}",{1 - was})\n  TriggerSetGlobal("MYAREA{v}",{n + 1 - was})\n  False()\n'
+            f'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
+            for was, test in ((0, near), (1, far)) for n in range(MIRROR_STEPS))
         out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
                 f'({r // 3} DS cells); read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
+                f'{quiet}'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
                 f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
@@ -5013,7 +5174,8 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         guard = [f'!Global("{AREA_VAR}","GLOBAL",{v})', f'AreaCheckObject("{a.name}",Player1)']
         area_text[rid] = forget_block(movelatch.clears(ctx.g, ctx.game, rid), guard, b.pc) + units_baf(
-            units, b.pc, guard, head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
+            units, b.pc, guard, head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True,
+            counting=b.counting())
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
             area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
@@ -5071,7 +5233,7 @@ def translate_inits(ctx, regions, src_dir):
                     latches.append(block)
                     texts.append(units_baf(hu, h.pc, [f'Global("{var}","LOCALS",1)'],
                                            f'{C.obj_script_name(oid)} steps in',
-                                           start_tail=[f'SetGlobal("{var}","LOCALS",0)'], arm_sets=True))
+                                           start_tail=[f'SetGlobal("{var}","LOCALS",0)'], arm_sets=True, counting=h.counting()))
                     todo[rid] += [(f'{name}.baf', t) for t in h.todo]
                     n += len(h.todo)
                 if not texts:
@@ -5102,7 +5264,7 @@ def translate_inits(ctx, regions, src_dir):
                     m[1:3] == (off, ch) for m in movelatch.boxes(ctx.g, ctx.game, rid)) else []
                 region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'] + latch, hhead,
                                               start_head=EXIT_RELEASE if exit_head else (),
-                                              arm_sets=True)
+                                              arm_sets=True, counting=h.counting())
                 if kind == 'walk-in region':
                     region_text[name] = walk_in_guard(a.name, rid) + region_text[name]
                 _write(bdir, name, region_text[name])
@@ -5242,7 +5404,7 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(h.todo)} TODO(s).')
         blocks.setdefault(('area', rid), []).append((-2, units_baf(
             hu, h.pc, registered + [f'Global("{var}","MYAREA",1)'], head, start_tail=[f'SetGlobal("{var}","MYAREA",0)'],
-            arm_sets=True, arm_out=arm_blocks.setdefault(('area', rid), []))))
+            arm_sets=True, arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())))
         if (rid, oid) not in item_use_done:
             item_use_done.add((rid, oid))
             blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
@@ -5468,7 +5630,7 @@ def translate_inits(ctx, regions, src_dir):
                     head_text = (f'{kind} handler {i + 1} of object {oid} (DS2: runs when {why}): GPL {ch}@{off:#06x} '
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
-                                     arm_out=arm_blocks.setdefault(('area', rid), []))
+                                     arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
                     add(blocks, ('area', rid), (0.5, text))
                     for t in h.todo:
                         add(todo, rid, (where, t))
@@ -5665,12 +5827,14 @@ def translate_inits(ctx, regions, src_dir):
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
+                gone = beside_party(gone, oid)
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
-                                            + units_baf(gone, h.dying_pc, [], dlg_guard='attack')))
+                                            + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
+                             counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
                              dlg_guard='attack' if letter == 'A' or before_fight
@@ -5767,6 +5931,8 @@ def translate_inits(ctx, regions, src_dir):
     for (host, k), bl in blocks.items():
         if not bl:
             continue
+        if host == 'actor':
+            bl = bl + loop_hunt(k, bl)
         # a creature's USE/LOOK dialog that has no text was not written (it needs a script): leave the block out
         bl = [(o, t) if not (o == -1 and t.split('-> its dialog ')[1].split()[0] not in written) else
               (o, '// TODO ' + t.splitlines()[0][3:] + ': that handler has no text, no dialog was made\n')
@@ -5795,28 +5961,30 @@ def translate_inits(ctx, regions, src_dir):
                 raise SystemExit(f'region {rid:02X}: a numbered copy of object {oid} is outside the area')
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
-            searched = not renamed and searched_copies(oid, text)
+            ks = box_copies(a, ctx.scale, oid)
+            mid = lambda c: areaproj.of(a, ctx.scale).to_px(*(v * C.CELL_PX + C.CELL_PX // 2 for v in c))
+            searched = not renamed and searched_copies(oid, text, [mid(placed_cells(a, oid)[k]) for k in ks])
             if not renamed and toggles.tracks_click(ctx, a, oid):
-                ks, inner = box_copies(a, ctx.scale, oid), searched or (lambda j, text=text: text)
-                copied = lambda j, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j)
+                inner = searched or (lambda j, loot, text=text: text)
+                copied = lambda j, loot, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j, loot)
             else:
                 copied = searched
             for j, (poly, (fx, fy)) in enumerate(boxes):
+                ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 if copied:                      # copy 0 keeps the name; the others' are a series of their own
                     if j:
                         n = n_search.get(rid, 0); n_search[rid] = n + 1
                         name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
-                           f'handler)\n' + copied(j))
+                           f'handler)\n' + copied(j, loot_point(a, poly, ux)))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
                            f'T<kind>{renamed[0]} = handler)\n' + number_block(renamed[0], numbers[j]) + text)
-                ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
                 if searched:
-                    fx, fy = loot_point(poly, ux)
+                    fx, fy = loot_point(a, poly, ux)
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
