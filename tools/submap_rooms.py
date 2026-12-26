@@ -640,10 +640,11 @@ class World:
             if who.startswith(self.tag + 'RG') and len(who) == 6 and self.door_elsewhere(m[1], m[2], ctx):
                 continue                                   # its door's own place has the block
 
+            own = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
+
             def work(ps):
-                tests = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
-                self.beside = self.near(tests)
-                trig = self.triggers(tests, ps, who)
+                self.beside = self.near(own)
+                trig = self.triggers(own, ps, who)
                 acts = []
                 for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
                     if part.startswith('  RESPONSE') or not part.strip():
@@ -653,8 +654,11 @@ class World:
                         acts.append(''.join(f'    {x}\n' for x in lines))
                 return trig, acts
             for ps, (trig, acts) in self.each(work, ctx):
-                if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
-                    out.append('IF\n' + ''.join(f'  {t}\n' for t in trig + self.guard(ps, 'Myself'))
+                # a False() the rewriting added: never here. One the block came with stays: its conditions do the work
+                # (bafbuild.mirror_blocks), so its guard goes before them
+                if clauses(trig).count(['False()']) <= clauses(own).count(['False()']):
+                    guard = self.guard(ps, 'Myself')
+                    out.append('IF\n' + ''.join(f'  {t}\n' for t in (guard + trig if 'False()' in own else trig + guard))
                                + 'THEN\n' + ''.join(acts) + 'END' + m[3])
         return ''.join(out)
 
@@ -1182,6 +1186,20 @@ def selftest():
     either = '  AreaCheckObject("D11D00",Player1)\n  AreaCheckObject("D1RG1D",Player1)\n'
     assert '  OR(2)\n' + either in files['DS55'] and either.replace('  A', '  !A') in files['DS55'], files['DS55']
     assert '!Exists(Player1[3792.1728.3984.1920])' in scripts[0x1D, MAIN]['D1RG1D'], scripts[0x1D, MAIN]['D1RG1D']
+    # a block that ends in its own False() works by its conditions (bafbuild.mirror_blocks): it stays, with a guard
+    # before them where the places differ; one that gets a False() here goes
+    quiet = 'IF\n%s  Global("V","LOCALS",0)\n  TriggerSetGlobal("LOCALSV",1)\n  False()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n'
+    w = World({0x1D: area}, {'D1RG1D': hunt, 'DS55': quiet % ''}, {}, {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
+    out = w.script(quiet % '', {(0x1D, 0), (0x1D, MAIN)}, 'DS55')
+    assert out == quiet % '', out
+    boxed = quiet % '  Exists(Player1[4800.3000.5000.3500])\n'
+    out = w.script(boxed, {(0x1D, 0)}, 'DS55')
+    assert out.count('  False()\n') == 1 and 'TriggerSetGlobal' in out, out
+    boxed = quiet % '  Exists(Player1[0.0.16.16])\n'
+    assert w.script(boxed, {(0x1D, 0)}, 'DS55') == '', w.script(boxed, {(0x1D, 0)}, 'DS55')
+    w.each = lambda work, ctx: [({c}, work(ctx)) for c in sorted(ctx, key=str)]
+    out = w.script(quiet % '', {(0x1D, 0), (0x1D, MAIN)}, 'DS55')
+    assert out.count('IF\n  AreaCheckObject("D1') == 2 and not re.search(r'False\(\)\n  A', out), out
     # a creature's move box (1D's Move8C) sees only who is in its own area, and its script outlives the exits' ones
     enter = ''.join(f'IF\n  Entered("{n}")\nTHEN\n  RESPONSE #100\n    SetGlobal("M{n}","LOCALS",1)\nEND\n' for n in ('DS55', 'DS55_6'))
     box = {'name': 'Move8C', 'type': 0, 'script': 'D1RG1DW1', 'poly': [[1584, 2016], [1680, 2016], [1680, 2064], [1584, 2064]]}

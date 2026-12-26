@@ -4790,6 +4790,9 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
+MIRROR_STEPS = 6                               # copies in range that mirror_blocks counts without a block that fires
+
+
 def mirror_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
     for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
@@ -4801,8 +4804,12 @@ def mirror_blocks(ctx, oid):
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
     pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
     Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
-    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
-    the action queue for a new block), once per crossing of a tested range.
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script.
+    A block that fires stops what the creature is doing, its walk too (GameScript::Update calls Stop()), and its
+    NOORDERS handler then ran in the middle of the road. So blocks that never fire do the counting: their conditions
+    set both variables (TriggerSetGlobal, always true) and end in False(). No trigger adds, so there is one such block
+    per count below MIRROR_STEPS; the blocks that fire are left for more copies than that (task
+    ds2-schedule-arrival-noted-early).
     A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
     and a dead `other` counts as far (DS: 999)."""
     out = ''
@@ -4817,9 +4824,15 @@ def mirror_blocks(ctx, oid):
             who = f'object {other}'
             near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
             far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
+        quiet = ''.join(
+            f'IF\n  Global("{v}","LOCALS",{was})\n  Global("{v}","MYAREA",{n + was})\n  !Die()\n{test}'
+            f'  TriggerSetGlobal("LOCALS{v}",{1 - was})\n  TriggerSetGlobal("MYAREA{v}",{n + 1 - was})\n  False()\n'
+            f'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
+            for was, test in ((0, near), (1, far)) for n in range(MIRROR_STEPS))
         out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
                 f'({r // 3} DS cells); read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
+                f'{quiet}'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
                 f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
