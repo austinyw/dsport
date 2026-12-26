@@ -99,7 +99,7 @@ ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (act
 # marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
 RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
 # object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
-RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
+RENAMED_FROM = {51: (144, 254), 64: (142,), 135: (144,), 150: (276,)}
 # (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
