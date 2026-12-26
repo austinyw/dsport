@@ -475,6 +475,15 @@ def ds_alignment(a):
     return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
 
 
+# DS2 creatures whose record is hostile (7) but that stand calm until a script starts the fight (task
+# ds2-yuanti-brawl-turns-temple-hostile). DS runs the AI in combat mode only, so a placed 7 alone attacks nobody;
+# here an ENEMY attacks on sight, and a sight handler does not run on one (bafbuild.dispatch_guard). They start
+# NEUTRAL; the handler's SET_ALLEGIANCE (AL<oid>) makes them ENEMY. Their SPECIFIC keeps the record's faction.
+# 467, the yuan-ti temple's guard: GPL 251@0x0060 gives it the sight handler 245@0x0322 ("Go forward. Speak to the
+# great Tantris." or "Intruders!", allegiance 7, FIGHT), MAS 55 the attack handler 246@0x081e (allegiance 7).
+DS2_CALM = {467}
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
@@ -672,7 +681,7 @@ class ActorBuilder:
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
-                         if self.ea_from_records and m.get('allegiance') is not None else 0x80,
+                         if self.ea_from_records and m.get('allegiance') is not None and oid not in DS2_CALM else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else kind,
                          # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
