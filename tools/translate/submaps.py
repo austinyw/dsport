@@ -440,7 +440,7 @@ def table(game='ds2'):
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
     site (GPL 38 grows the room as its doors open), are variants of the largest; the parts of JOIN are
     variants of their room, which spans them all. A part keeps its own row (the area names count the
-    rows) and stands in DROP."""
+    rows) and stands in DROP. rects: what a room with EDGE cells holds; its rect stays the border DS2 sets."""
     if game != 'ds2':
         return {r: [SubMap(_bounds(p.rects + p.walls + p.ground), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
     out = {r: list(subs) for r, subs in _rects(game).items()}
@@ -451,6 +451,9 @@ def table(game='ds2'):
             rect = _bounds([s.rect for s in all_])
             out[r][i] = SubMap(rect, tuple(sorted(seen - {rect})), tuple(sorted({b for s in all_ for b in s.bmps})),
                                tuple(sorted({e for s in all_ for e in s.entries})), tuple(sorted({k for s in all_ for k in s.sites})))
+    for r, edges in EDGE.items():
+        for i, cells in edges.items() if r in out else ():
+            out[r][i] = out[r][i]._replace(rects=(out[r][i].rect, *cells))
     return out
 
 
@@ -530,6 +533,12 @@ CLAIMS = {
     0x3C: (((27, 46, 4, 51), 4),),                              # the west bulges of the winding path
     0x41: (((65, 29, 7, 11), 1), ((65, 40, 12, 7), 1)),         # two capes of the main island, one with a cave mouth
 }
+# Cells just outside a room's border where a door or an exit of that room stands, no other room as near: the room's
+# area holds them too ({region: {index: rects}}; ds2-room-edge-objects). submap_rooms.edge_objects finds them.
+EDGE = {
+    0x34: {1: ((104, 49, 1, 2),)},                              # the last two cells of its row of cell doors
+    0x42: {1: ((117, 0, 8, 1),)},                               # the tunnel at the top of the cave ("Enter the tunnel?")
+}
 # region areas whose picture no sub-map gives; D2RG32's (21350) comes from its one whole-region border
 REGION_BMPS = {}
 # A REQUEST 34 that names no picture of the game (MAS 62@0x036c: 21652; GPL 100@0x080b with gnum[26] = 6: 21606) or the
@@ -572,6 +581,11 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 # survey, rects and crossings: .okf/reference/ds1-area-parts.md). No DS1 script tells them apart (REQUEST 33 is
 # DS2's), so the table is written by hand: {region: (Part, ...)}, rects in cells x, y, w, h. The area of part n of
 # region rr is D1<rr><nn> (D12B00). Unlike DS2's rooms the part leaves the region area altogether, ground included.
+# A house drawn without a roof on a street map (ds1-split-03-houses) also names its `rooms` (rects: the floor inside
+# the ring of wall tops) and its doorways (`ways`): the street keeps the walls and the doorway, its rooms are dimmed and
+# shut, and rgn2area.add_ways puts an exit into each doorway on both sides.
+# Way: box = the doorway's cells x, y, w, h; outside, inside = the cells where the party arrives on either side.
+Way = collections.namedtuple('Way', 'box outside inside')
 # A part one walks into (ds1-split-1d-terrace) also has
 #   walls:  rects whose picture both areas show (the walls between them); only the owner's ground is walked on
 #   ground: rects both areas show and walk on: the openings, which hold the exits
@@ -579,9 +593,23 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 #           the part's exit box and the cell of the region it leads to. An arrival cell lies outside the exit box there,
 #           and no exit box touches a move trigger's box: GemRB clears the one trap an actor is in a tick late, so the
 #           Entered of a touching exit can come a script pass late and walk_in_guard drops it (seen in 1 of 6 walks)
-Part = collections.namedtuple('Part', 'name rects outdoor walls ground links', defaults=((), (), ()))
+Part = collections.namedtuple('Part', 'name rects outdoor rooms ways walls ground links', defaults=((),) * 5)
 Link = collections.namedtuple('Link', 'out to_part back to_region')
 PARTS = {
+    0x03: (                                               # Gedron
+        Part('north-west house', ((22, 21, 13, 16), (33, 26, 6, 11)), False, ((24, 22, 9, 12), (33, 27, 4, 7)),
+             (Way((28, 34, 3, 3), (29, 39), (29, 31)),)),
+        Part("the mayor's house", ((43, 35, 41, 18), (56, 50, 24, 13)), False, ((45, 36, 38, 14), (58, 50, 20, 10)),
+             (Way((66, 60, 4, 3), (67, 65), (67, 57)),)),
+        Part("Linara's house", ((89, 28, 15, 19), (96, 38, 12, 9)), False, ((91, 29, 12, 15), (103, 39, 4, 5)),
+             (Way((97, 44, 3, 3), (98, 49), (97, 42)),)),
+        Part('west house', ((30, 57, 20, 15),), False, ((32, 58, 16, 11),), (Way((47, 63, 3, 2), (52, 64), (44, 64)),)),
+        Part('east house', ((86, 58, 13, 15), (82, 64, 7, 9)), False, ((88, 59, 9, 11), (84, 65, 4, 5)),
+             (Way((90, 70, 3, 3), (91, 75), (91, 67)),)),
+        Part('south-west house', ((30, 74, 17, 12), (34, 83, 13, 9)), False, ((32, 75, 13, 8), (36, 83, 9, 6)),
+             (Way((44, 85, 3, 2), (49, 86), (42, 86)),)),
+        Part('house by the gate', ((86, 80, 20, 13),), False, ((88, 81, 16, 9),), (Way((86, 86, 3, 2), (83, 87), (91, 87)),)),
+    ),
     # The castle keeps DS1's move triggers in the three openings (GPL 17@0x0916 cells 79..82,38; 11@0x0001 67,62..65;
     # 17@0x0964 69,76..79): DS fires them on every crossing, so the party coming in arrives on them. The fourth link is
     # the secret passage from the terrace's south end up into the hidden rooms, open once the wall 1354/1355 is gone.
@@ -607,9 +635,20 @@ def outdoor_parts():
     return {f'D1{r:02X}{i:02d}' for r, parts in PARTS.items() for i, p in enumerate(parts) if p.outdoor}
 
 
+def floor(region, i, game):
+    """The rects of part i that only its own area shows: a house's rooms (its walls and doorway stay on the street too),
+    else all it holds."""
+    return game == 'ds1' and PARTS[region][i].rooms or own(table(game)[region][i])
+
+
 def own(sub):
     """The rects of cells a sub-map holds."""
     return sub.rects or (sub.rect,)
+
+
+def box(sub):
+    """The rect of cells round all a sub-map's area shows: its border or part, and its EDGE cells."""
+    return _bounds((sub.rect, *sub.rects))
 
 
 def open_rooms(game='ds2'):
@@ -790,6 +829,9 @@ def selftest():
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
           (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 18) == 2 and room_at(0x33, 72, 17) == 1 and
            room_at(0x3B, 32, 30) == 4, 'CLAIMS'),
+          (all((r, i) in OPEN_ROOMS and room_at(r, x + a, y + b) == i and not any(_inside(s.rect, (x + a, y + b)) for s in t[r])
+               for r, edges in EDGE.items() for i, cells in edges.items() for x, y, w, h in cells for a in range(w) for b in range(h)),
+           'EDGE: cells of no other room, beside an open one'),
           (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62: D23E00, an area of its own'),
           (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601, an area of its own'),
           (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
