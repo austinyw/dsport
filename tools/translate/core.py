@@ -4759,6 +4759,7 @@ MORE_VALUES = True                # dialogs: variables whose global holds a valu
                                   # assigned under a test Python computes. Every value known splits paths: a dialog too big
                                   # with them is built without (driver.build_tries; DS2 G1280001)
 CLOCK_SCALED = set()              # variables compared with a fraction of the clock: they hold no plain seconds (scan_clock)
+CLOCK_ZERO = set()                # variables tested `== 0` / `!= 0`: a SET from the clock marks their global 1 (clock_mark)
 
 
 def clock_lin(e, env, chunk):
@@ -4831,6 +4832,9 @@ def clock_timer(name, K):
 def clock_formula(l, op, r, env, chunk):
     """A comparison with the clock -> formula on the variable's timer, or None (not a clock comparison).
     A value the same path stored (env '_clock<key>': its offset from now) folds to a constant."""
+    tested = zero_tested(l, op, r)
+    if tested is not None and f'_clock{var_key(tested, chunk)}' in env:
+        return ('const', op == '!=')                  # just set from the clock, which is never 0
     co = clock_offset(l, op, r, env, chunk)
     if co is None:
         return None
@@ -4845,6 +4849,21 @@ def clock_formula(l, op, r, env, chunk):
     # unset (0): GlobalTimerNotExpired is false, as DS's `0 + K > now`; `0 < now` is true, so `<` is its negation
     nx = ('lit', f'GlobalTimerNotExpired("{clock_timer(name, K)}","GLOBAL")')
     return nx if op in ('>', '>=') else ('not', nx)
+
+
+def zero_tested(l, op, r):
+    """`v == 0` or `v != 0` -> v, else None."""
+    if op in ('==', '!='):
+        for x, y in ((unwrap(l), unwrap(r)), (unwrap(r), unwrap(l))):
+            if x[0] == 'var' and x[1] != 'gname' and y == ('num', 0):
+                return x
+    return None
+
+
+def clock_mark(name):
+    """Actions for the global of a variable set from the clock. Its time lives in timers; a script that tests it for
+    0 ("is it running?", DS1 GPL 120@0x0a36, DS2 GPL 147@0x0077) reads the global, which gets a 1 for "set"."""
+    return [f'SetGlobal("{name}","GLOBAL",1)'] if name in CLOCK_ZERO else []
 
 
 def clock_set(tgt, val, env, chunk, offsets):
@@ -4869,7 +4888,7 @@ def clock_set(tgt, val, env, chunk, offsets):
         env[vk] = OPAQUE
         env[f'_clock{vk}'] = off
         env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
-        acts = []
+        acts = clock_mark(name)
         for K in sorted(offsets.get(name, ())):
             secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
             acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
@@ -4888,7 +4907,7 @@ def clock_set(tgt, val, env, chunk, offsets):
                     lo, hi = off + min(d0, d1) * unit, off + max(d0, d1) * unit
                     env[vk] = OPAQUE
                     env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
-                    acts = []
+                    acts = clock_mark(name)
                     for K in sorted(offsets.get(name, ())):
                         s_lo = max(0, round((lo + K) * CLOCK_TICKS / TICKS_PER_SEC))
                         s_hi = max(0, round((hi + K) * CLOCK_TICKS / TICKS_PER_SEC))
@@ -4942,9 +4961,10 @@ def clock_add(tgt, amt, sign, env, chunk, offsets):
 
 
 def scan_clock(gpldata, field_types):
-    """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK)."""
+    """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK). Fills CLOCK_ZERO."""
     import gplir
     out = {}
+    CLOCK_ZERO.clear()
 
     def walk(x, cid):
         if not isinstance(x, (list, tuple)):
@@ -4954,6 +4974,9 @@ def scan_clock(gpldata, field_types):
             name = co and var_name(co[0][1], co[0][2], cid)
             if name:
                 out.setdefault(name, set()).add(round(co[1]))
+            tested = zero_tested(*x[1])
+            if tested:
+                CLOCK_ZERO.add(var_name(tested[1], tested[2], cid))
         for y in x:
             walk(y, cid)
     for tag in ('GPL ', 'MAS '):
@@ -5473,6 +5496,28 @@ def _stable_arg(a):
     if a[0] == 'var':
         return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
     return False
+
+
+# DS2's loops over the slaver camp's creatures (GPL 27@0x0006, 162@0x0065/0x0683/0x06fe, 183@0x026d): `gnum[34]` runs
+# from one object id to `gnum[35]`, RANGE(gname[5], NUMTONAME(gnum[34])) asks for that object. Every caller sets both
+# to constants just before the loop, so a cut carries them (bafbuild.loop_counter): each pass is a resume point that
+# knows its object, and loops of two scripts that run at once don't move each other's counter. Task
+# ds2-gn034-loops-in-handlers.
+OBJECT_COUNTER, OBJECT_LAST = ('var', 'gnum', 34), ('var', 'gnum', 35)
+OBJECT_PASS = ', a pass of an object loop'   # marks its resume points in the BAF: instances.pass_copies
+
+
+def object_number(var, v):
+    """`v` (NAMETONUM(name(-164)): ('name', 164)) put into OBJECT_COUNTER or OBJECT_LAST: its number, to count from."""
+    return name_value(v) if GAME == 'ds2' and var in (OBJECT_COUNTER, OBJECT_LAST) and name_value(v) is not None else v
+
+
+def object_counter(env):
+    """{variable key: value} of OBJECT_COUNTER and OBJECT_LAST where this path knows both, else {}."""
+    if GAME != 'ds2':
+        return {}
+    held = {k: object_number(v, env.get(k)) for v in (OBJECT_COUNTER, OBJECT_LAST) for k in (var_key(v, None),)}
+    return held if all(type(v) is int for v in held.values()) else {}
 
 
 def range_object_vars(val):

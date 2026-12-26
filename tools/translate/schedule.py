@@ -44,8 +44,9 @@ CLOCK = {0x0004: (111, 60, 1), 0x0035: (109, 60, MINUTES)}
 # Some walks need more (task ds2-schedule-hour-too-short: up to 140 seconds from the entrance, and the first step after
 # the meeting has two hours, not three): the last STAY minutes before an hour with places do not begin while an NPC in the
 # party's region is on its way, so it also stands at its place for a while. The clock waits HOLD minutes at most: an NPC
-# held up for good must not stop the shops' orders.
-STAY, HOLD = 2, 10
+# held up for good must not stop the shops' orders. Ten were too few for the walk to cell 92,41 in the upper city's own
+# area D23D00: it takes about 1080 ticks, ten held minutes there 520 (ds2-rooms-joined-ground).
+STAY, HOLD = 2, 20
 NPCS = {73: 102, 61: 104, 65: 105, 64: 106, 63: 103, 71: 107, 72: 108, 66: 100}    # object -> its place gnum
 OFF = 1000                          # off the schedule
 PLACES = range(1, 6)

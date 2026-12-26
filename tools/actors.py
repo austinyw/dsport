@@ -98,6 +98,13 @@ def slot_words_by_type(path=None):
 PLACEMENT_SLOT = {1: 2, 2: 64, 3: 8, 4: 128, 6: 1, 7: 32, 8: 1024, 9: 16, 11: 512, 12: 256}
 
 
+# DS2: a dead mind flayer (race 16) leaves the body 5152 with all it carried (GPL 80@0x00bf in region 38, GPL 93@0x0544 in
+# region 3A), and that body holds flayer ichor of its own (3139, translate.actions.CONTENTS). GemRB lays a dead creature's
+# items down itself, so the ichor is among them. The ids are those a script brings into play; not 528, whose fight
+# (gnum[70] = 11) leaves no such bodies.
+BODY_ITEMS = dict.fromkeys((55, 416, 439, 527, 531, 533, 534, 537, 538, 542, 544), (3139,))
+
+
 def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
     charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
@@ -138,6 +145,8 @@ def carried_items(builder, oid):
             worn.append((res, n, word))
         else:
             pack.append((res, n))
+    if getattr(builder.g, 'ds2', False):
+        pack += [(items.itm_name(i), 0) for i in BODY_ITEMS.get(oid, ()) if i in builder.items]
     return worn, pack, ac_off, profs
 
 
@@ -851,7 +860,7 @@ def write_item_rolls(ab, out_dir, baf_dir, texts=()):
         responses = ''
         for oid in range(lo, lo + n):
             rec = ab.item_recs.get(oid, {})
-            q = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)    # as carried_items
+            q = items.made_count(ab.types, rec)
             make = f'    CreateItem("{items.itm_name(oid)}",{q},0,0)\n' if oid in ab.items else ''
             responses += f'  RESPONSE #1\n    SetGlobal("DSIDROP","LOCALS",1)\n{make}'
         with open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:

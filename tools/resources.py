@@ -37,11 +37,14 @@ STAGE_B_RESERVE_GB = 8      # a Stage B pool (at most 4 workers, ~1 min) leaves 
                             # under 25.7 GB, so 16 kept 2/3 of Stage B builds serial (stage-b-times-after-a-day)
 GEMRB_FLOOR_GB, GEMRB_WAIT_S = 4, 300
 SESSION_FLOOR_GB, SESSION_WAIT_MIN = 8, 30
-# A player's install (player_workers), measured 2026-12-24 on DS2 regions 42 3D 38 3C 41: 2 workers peaked at 2.4 GB of
-# commit each, 7 at 14.5 GB together (one alone up to 2.9); DS1's at 1.6 each.
-PLAYER_WORKER_COMMIT_GB = 2.5   # booked at the full peak: running out of commit ends the install
-PLAYER_WORKER_RAM_GB = 1.6      # booked lower: past the RAM a few idle pages are swapped out
-PLAYER_RESERVE_GB = 1       # ... and leaves this much for the desktop and its own main process
+# A player's install (player_workers), measured 2026-12-26 on the regions with the heaviest dialogs, caches off
+# (player-worker-memory-remeasure). From the moment the pool opens, workers and main process together grew by
+#   DS2: 2 workers 3.0 GB of commit, 2.6 of RAM; 3 workers 4.0 and 3.4; 7 workers 6.5 and 5.7
+#   DS1: 3 workers 2.8 and 2.8; 7 workers 4.4 and 4.4
+# One worker reached 1.3 GB, on 2026-12-25 once 2.2. After the pool the main process grows on alone, by up to 2.8 GB.
+PLAYER_WORKER_COMMIT_GB = 1.5   # booked above every pool's share: running out of commit ends the install
+PLAYER_WORKER_RAM_GB = 1.0      # booked lower: past the RAM a few idle pages are swapped out
+PLAYER_RESERVE_GB = 1.5         # ... and leaves this much for the desktop and its own main process
 POOL_WAIT_MIN = 20
 POLL_S = 5
 DIR = os.path.join(paths.MAIN, 'work', 'resources')      # pool-<pid>.json: one open pool's reservation
@@ -273,13 +276,16 @@ def selftest():
     # a player PC: threads, free RAM, free commit -> workers. Assumed: an idle desktop uses 3.5 GB of RAM, and the
     # page file adds 2 GB of commit; so 4.5 / 6.5 GB on an 8 GB PC, 12.5 / 14.5 GB on a 16 GB one
     for threads, ram, commit, want in (
-            (4, 4.5, 6.5, 2), (8, 4.5, 6.5, 2), (16, 4.5, 6.5, 2), (8, 4.5, 4.5, 1),       # 8 GB; the last: no page file
-            (4, 12.5, 14.5, 3), (8, 12.5, 14.5, 5), (16, 12.5, 14.5, 5),                   # 16 GB
-            (8, 28, 32, 7), (16, 28, 32, 12), (16, 60, 64, 15), (1, 28, 32, 1), (8, 0.5, 0.5, 1),
-            (8, None, None, 7), (8, 4.5, None, 2), (None, 28, 32, 3), (128, 500, 500, 61)):
+            (4, 4.5, 6.5, 3), (8, 4.5, 6.5, 3), (16, 4.5, 6.5, 3), (8, 4.5, 4.5, 2),       # 8 GB; the last: no page file
+            (4, 12.5, 14.5, 3), (8, 12.5, 14.5, 7), (16, 12.5, 14.5, 8),                   # 16 GB
+            (8, 28, 32, 7), (16, 28, 32, 15), (16, 60, 64, 15), (1, 28, 32, 1), (8, 0.5, 0.5, 1),
+            (8, None, None, 7), (8, 4.5, None, 3), (None, 28, 32, 3), (128, 500, 500, 61)):
         got = player_workers(threads, ram, commit)
         assert got == want, (threads, ram, commit, got, want)
         assert got == 1 or commit is None or got * PLAYER_WORKER_COMMIT_GB + PLAYER_RESERVE_GB <= commit
+    for n, commit, ram in ((2, 3.0, 2.6), (3, 4.0, 3.4), (7, 6.5, 5.7)):   # measured on DS2: what is booked covers it
+        assert n * PLAYER_WORKER_COMMIT_GB + PLAYER_RESERVE_GB >= 1.4 * commit, (n, commit)
+        assert n * PLAYER_WORKER_RAM_GB + PLAYER_RESERVE_GB >= 1.3 * ram, (n, ram)
     ram, commit = player_free_gb()
     assert (ram is None or 0 < ram < 4096) and (commit is None or 0 < commit < 8192), (ram, commit)
     assert meminfo_gb('MemTotal: 9 kB\nMemAvailable:  4194304 kB\nSwapFree: 1048576 kB\n') == (4, 5)
