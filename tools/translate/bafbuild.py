@@ -3370,14 +3370,17 @@ def queue_holds(blocks, guard):
     return out
 
 
-def copy_order_first(acts):
-    """A creature that sends the nearest other copy of itself after the party (core.other_copy) attacks itself too:
-    its own Attack holds its action queue until Player1 is dead, so the copy's order would never run. The Attack goes
-    last. (Only here: other responses still have actions behind an Attack, task orders-behind-own-attack.)"""
+def attack_last(acts, side=False):
+    """The creature's own Attack holds its action queue until Player1 is dead, or until the next response clears it, so
+    an action behind it comes late or never; DS's HUNT only sets the order, and the script goes on (task
+    orders-behind-own-attack). So the Attack goes last. side: the acts of a Continue() block, whose pass goes on to
+    another block. There it is an ActionOverride on the creature itself: GemRB takes that off the queue at once and
+    puts the attack behind all that the pass has queued (HandleActionOverride)."""
     own = 'Attack(Player1)'
-    if own in acts and any(a.startswith('ActionOverride([0.0.0.0.') for a in acts):
-        return [a for a in acts if a != own] + [own]
-    return acts
+    if own not in acts:
+        return acts
+    rest = [a for a in acts if a not in (own, CONTINUE)]
+    return rest + ([f'ActionOverride(Myself,{own})', CONTINUE] if side else [own])
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
@@ -3443,9 +3446,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
         if side:
-            out += ['    ' + a for a in (first or ([HOLD] if held else [])) + C.drop_idle_gathers(drop_dead_sets(list(acts)))]
+            out += ['    ' + a for a in (first or ([HOLD] if held else [])) + attack_last(C.drop_idle_gathers(drop_dead_sets(list(acts))), True)]
         else:
-            acts = last + copy_order_first(C.drop_idle_gathers(drop_dead_sets(list(head) + list(acts) + list(tail))))
+            acts = last + attack_last(C.drop_idle_gathers(drop_dead_sets(list(head) + list(acts) + list(tail))))
             if dlg_guard == 'attack':
                 acts = mark_attack_dialog(acts)
             acts = arms.apply(acts) if arms else acts
