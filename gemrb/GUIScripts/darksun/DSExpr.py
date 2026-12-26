@@ -356,6 +356,29 @@ def _seek(r, me, x0, y0, scale, *oids):
 	return 0
 
 
+def _graze(me, x0, y0, scale, *oids):
+	"""GPL 45@0x0554: the first of the scenery `oids` within less than 2 cells of `me` -> its id + PC per copy (region
+	Obj<id>_<copy>; a picked one is switched off). None: 0, and `me` walks to the nearest of them (DSWX, DSWY)."""
+	GemRB.SetGlobal("DSWX", "GLOBAL", 0)
+	GemRB.SetGlobal("DSWY", "GLOBAL", 0)
+	me, best = _objects(me, x0, y0, scale), None
+	for oid in oids if me and _where()[1] else ():
+		left = [(_distance(me[0][0], c), k, c) for k, c in enumerate(_cells("O%d" % oid))
+			if GemRB.EvaluateString('IsActive("Obj%d_%d")' % (oid, k), True)]
+		if not left:
+			continue
+		near = min(left)
+		if near[0] < 2:
+			return oid + PC * near[1]
+		if best is None or near[0] < best[0]:
+			best = near
+	if best:
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		GemRB.SetGlobal("DSWX", "GLOBAL", max(0, (best[2][0] * CELL + CELL // 2 - x0) * scale))
+		GemRB.SetGlobal("DSWY", "GLOBAL", max(0, (best[2][1] * CELL + CELL // 2 - y0) * scale))
+	return 0
+
+
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
 
@@ -1021,7 +1044,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "called": _called, "reroll": _reroll,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "called": _called, "reroll": _reroll,
 }
 
 

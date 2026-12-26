@@ -4976,15 +4976,11 @@ def scan_clock(gpldata, field_types):
     return out
 
 
-def scan_times(gpldata, field_types, strict=False):
+def scan_times(gpldata, field_types):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
-    from or to one. Times live in timers, so copy_set must not copy the global.
-    In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
-    variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
-    whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
-    COPY_AUDITED, task ds2-copy-guard-clock-scan. `strict` leaves that nameless link out: the real times, for code
-    that writes values of its own (condstore) and copies no global."""
+    from or to one. Times live in timers, so copy_set must not copy the global. An engine register other than the
+    clock has no name (None) and links nothing: it once made 181 names of DS2 times (task ds2-copy-guard-clock-scan)."""
     import gplir
     times, copies = set(), []
 
@@ -5017,8 +5013,7 @@ def scan_times(gpldata, field_types, strict=False):
                     if CLOCK in names(val, cid):
                         times |= tgt
                     elif val[0] == 'var':
-                        c = tgt | names(val, cid)
-                        copies.append(c - {None} if strict else c)
+                        copies.append((tgt | names(val, cid)) - {None})
     while any(c & times and not c <= times for c in copies):
         for c in copies:
             if c & times:
@@ -5715,11 +5710,6 @@ def offset_expr(u, k, n):
     return ('bin', (e, '+', _roll(n - 1))) if n > 1 else e
 
 
-# (chunk, source) scan_times takes for a time only through that None: GPL 94, the rounds of the arena in region 3A
-# played so far, which also picks the announcer's line.
-COPY_AUDITED = {(94, 'GN020')}
-
-
 def copy_set(tgt, val, env, chunk, unknown, clocks):
     """SET v = u [+ k] [+ RAND(m)] (offset_sum), u a variable not known here -> `SetGlobal(v,k)`, `AddGlobals(v,u)`
     [and a roll added], or None. (IE scripts have no variable-to-variable copy; in dialogs all of them are instant.)
@@ -5737,8 +5727,7 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
                          or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
-    if not name or not src or name == src or name in (clocks or ()) \
-            or src in (clocks or ()) and not (GAME == 'ds2' and (chunk, src) in COPY_AUDITED):
+    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
         return None
     key, uk = var_key(tgt, chunk), var_key(u, chunk)
     if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
