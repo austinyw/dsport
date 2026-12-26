@@ -25,7 +25,11 @@ FIRST = (211, 0x1f3e, 0x1f52)       # after the meeting: hours go on until gnum[
 NEXT_HOUR, WAITED = -1, 106
 ENTER = 0x06bc                      # CALL_LOCAL in GPL 197: bring in object lnum[2]
 ENTER_WHO = ('var', 'lnum', 2)
-ARRIVED = (196, 0x0c1b)             # the NOORDERS handler, after it took itself off
+ON_ARRIVAL = (196, 0x0c14)          # the NPCs' NOORDERS handler
+ARRIVED = (196, 0x0c1b)             # in it, after it took itself off
+# An empty queue does not mean that the walk is over: the ActionOverride by which the area script notes the NPC's cell
+# for his dialogs (DSCMX_*) drops MoveToPoint from it, and he walks on. 10 = the walking stance
+STANDS = '!AnimState(Myself,10)'
 HOUR = ('var', 'gnum', 110)
 OLD_HALF = ('var', 'gflag', 442)    # region 61: which half the party is in
 REGIONS = (61, 62)
@@ -37,10 +41,15 @@ HOURS = range(3, 25, 3)
 # sent on before they reach their places. {address in GPL 197: (counter gnum, limit in DS, limit here)}
 MINUTES = 5
 CLOCK = {0x0004: (111, 60, 1), 0x0035: (109, 60, MINUTES)}
+# Some walks need more (task ds2-schedule-hour-too-short: up to 140 seconds from the entrance, and the first step after
+# the meeting has two hours, not three): the last STAY minutes before an hour with places do not begin while an NPC in the
+# party's region is on its way, so it also stands at its place for a while. The clock waits HOLD minutes at most: an NPC
+# held up for good must not stop the shops' orders.
+STAY, HOLD = 2, 10
 NPCS = {73: 102, 61: 104, 65: 105, 64: 106, 63: 103, 71: 107, 72: 108, 66: 100}    # object -> its place gnum
 OFF = 1000                          # off the schedule
 PLACES = range(1, 6)
-VAR_HOUR, VAR_ENTER = 'DSNHR', 'DSNIN'
+VAR_HOUR, VAR_ENTER, VAR_HELD = 'DSNHR', 'DSNIN', 'DSNWT'
 ROLLS = ((0.0, 0.66), (0.33, 0.0), (0.66, 0.99), (0.99, 0.33))    # samples of a random cell (two RANDs in a row)
 STORE = 255
 
@@ -242,6 +251,11 @@ def arrived(key, addr, owner, ctx):
     return [(900 + n, 100 * n) for n in PLACES] + [(None, 0)]
 
 
+def arrival_guard(ch, off, owner, ctx):
+    """More triggers for the NOORDERS handler GPL ch@off of object `owner`: an NPC has arrived when he stands."""
+    return [STANDS] if active(ctx) and (ch, off) == ON_ARRIVAL and owner in NPCS else []
+
+
 def _block(cond, responses, comment=None, cont=True):
     out = (f'\n// {comment}\n' if comment else '\n') + 'IF\n' + ''.join(f'  {c}\n' for c in cond) + 'THEN\n'
     for acts in responses:
@@ -351,8 +365,18 @@ def area_blocks(ctx, rid, env0):
                                 [orders(r, leave) for r in rolls],
                                 f'{name} walks ' + ('out of the region' if leave else 'to its place'))
     # places first: SetGlobal runs at once while nothing is queued, and GPL 211@0x1f3e waits for gnum[106]
-    out += moves + _block([f'!Global("{VAR_HOUR}","GLOBAL",0)'], [[f'SetGlobal("{VAR_HOUR}","GLOBAL",0)']],
+    out += moves + _block([f'!Global("{VAR_HOUR}","GLOBAL",0)'], [[f'SetGlobal("{VAR_HOUR}","GLOBAL",0)',
+                                                                    f'SetGlobal("{VAR_HELD}","GLOBAL",0)']],
                           'done', cont=False)
+    minute = C.var_name('gnum', CLOCK[0x0035][0], None)
+    for oid in NPCS:                                     # above the tick handler: it reads the minute after this
+        out += _block([f'GlobalGT("{minute}","GLOBAL",{MINUTES - STAY})', f'GlobalLT("{minute}","GLOBAL",{MINUTES + 1})',
+                       f'GlobalLT("{VAR_HELD}","GLOBAL",{HOLD})',
+                       f'GlobalGT("{place_var(oid)}","GLOBAL",900)',
+                       f'GlobalLT("{place_var(oid)}","GLOBAL",{900 + PLACES.stop})'] +
+                      _lines(here(oid)) + _any(gn, [h - 1 for h in HOURS]),
+                      [[f'SetGlobal("{minute}","GLOBAL",{MINUTES - STAY})', f'IncrementGlobal("{VAR_HELD}","GLOBAL",1)']],
+                      f'{C.obj_script_name(oid)} is on its way: the hour with new places waits', cont=False)
     half = C.var_name(OLD_HALF[1], OLD_HALF[2], None)
     done = f'SetGlobal("{VAR_ENTER}","GLOBAL",0)'
     for oid in NPCS:
@@ -395,7 +419,7 @@ def leave_blocks(ctx, oid, mirrors):
     # SetGlobal runs at once on an empty queue; an IncrementGlobal would wait in it, and the script would run once more
     # and count the creature again. The schedule has one copy of each NPC, so the count left is 0
     off = [f'SetGlobal("{v}","{scope}",0)' for v in mirrors for scope in ('LOCALS', 'MYAREA')]
-    return _block([f'Global("{leave_var(oid)}","GLOBAL",1)', 'ActionListEmpty()'],
+    return _block([f'Global("{leave_var(oid)}","GLOBAL",1)', 'ActionListEmpty()', STANDS],
                   [off + [f'SetGlobal("{leave_var(oid)}","GLOBAL",0)',
                           f'SetGlobal("{stored_var(oid)}","GLOBAL",1)'] + acts],
                   'GPL 196: stored at the way out of the region', cont=False)
