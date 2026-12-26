@@ -169,6 +169,20 @@ def init_hold(area, rid, pc, text):
             f'THEN\n  RESPONSE #100\n    SetGlobal("{INIT_HOLD}","GLOBAL",0)\n    Continue()\nEND\n\n')
 
 
+def arrival_block(area, rid, pc, units):
+    """Leading block of an area script whose init has resume points: the party is back while the init of an earlier
+    stay is still at `pc` > 0. That one goes on first, and only then does this arrival's init start and set AREA_VAR.
+    Until then AREA_VAR named the region the party came from, which took no notice of the party when it went back
+    there at once: no init (area-init-left-half-done). So AREA_VAR is 0, no region's, from the first pass here on. It
+    is not this region's number yet: that would skip the init here, and submap_rooms moves the party on by it.
+    A room's copy of the script leaves the block out, as init_hold's."""
+    if len(units) < 2:
+        return ''
+    return (f'IF\n  !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n  AreaCheckObject("{area}",Player1)\n'
+            f'  !Global("{pc}","GLOBAL",0)\n  !Global("{AREA_VAR}","GLOBAL",0)\n'
+            f'THEN\n  RESPONSE #100\n    SetGlobal("{AREA_VAR}","GLOBAL",0)\n    Continue()\nEND\n\n')
+
+
 def in_poly(poly, x, y):
     """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
     inside = False
@@ -5135,6 +5149,7 @@ def translate_inits(ctx, regions, src_dir):
             counting=b.counting())
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
             area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
+        area_text[rid] = arrival_block(a.name, rid, b.pc, units) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
