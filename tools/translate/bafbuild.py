@@ -355,6 +355,17 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
+def click_next_blocks(point, oid, guard):
+    """The info point of placed object `point` once its USE made creature `oid` of it (actions, TRANSFORM): a click
+    starts the creature's click dialog while the creature is there, and switches the point off after that (the berry
+    bush 3535, picked once: 3538; picked twice: the bare 3541)."""
+    who, made = C.obj_script_name(oid), f'Global("{A.click_next_var(point)}","GLOBAL",1)'
+    return f'// clicks on object {point} after its USE made creature {oid} of it\n\n' + '\n'.join(
+        'IF\n' + ''.join(f'  {t}\n' for t in [*guard, made, there]) + f'THEN\n  RESPONSE #100\n    {act}\nEND\n'
+        for there, act in ((f'Exists("{who}")', f'ActionOverride("{who}",StartDialogNoSet(Player1))'),
+                           (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
+
+
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
@@ -781,11 +792,12 @@ class InitBuilder:
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
         code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
-        (actions.award_counters)."""
+        (actions.award_counters); and the id of the object used (core.USED_LOCALS: GPL 79's fan, one dialog each)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c) \
+                | {k for n, k in C.USED_LOCALS if n == c}
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -1741,7 +1753,7 @@ class InitBuilder:
                 break
             for i in more:
                 stay[i] = True
-        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
+        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets and not C.is_copy_clear(a)
                for s, a in zip(stay, actions)) < PREFIX_MIN:
             return actions
         kept = [a for s, a in zip(stay, actions) if s]
@@ -1816,7 +1828,8 @@ class InitBuilder:
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
             # SetGlobals under 14 triggers)
             saved = (len({flat(acts) for acts in finals}) - 1) * sum(len(a) + 5 for a in body[pid]
-                                                                      if not a.startswith(('//', self.PREFIX)))
+                                                                      if not a.startswith(('//', self.PREFIX))
+                                                                      and not C.is_copy_clear(a))
             # an earlier prefix in its body that goes back inline: so does this one (its actions that stayed with
             # the path are below this one's placeholder, not in this block)
             inner_ok = all(a in good for a in body[pid] if a.startswith(self.PREFIX))
@@ -2818,7 +2831,10 @@ class InitBuilder:
 
 def bcs_estimate(paths):
     """Rough BCS bytes of a unit's blocks (InitBuilder.resolve_prefixes): Continue() blocks stand alone, the
-    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300."""
+    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300.
+    A new copy's allegiance clears (C.is_copy_clear) count nothing: they are instant and few, but with them D1RG1D's
+    init took other joins, and its lever answered 3 s later (task allegiance-template-carryover, lever_guards)."""
+    paths = [(f, [a for a in acts if not C.is_copy_clear(a)]) for f, acts in paths]
     def triggers(f):
         try:
             t = C.to_triggers(f)
@@ -4265,29 +4281,75 @@ def number_block(oid, k):
             f'  RESPONSE #100\n    SetGlobal("{C.field7_name(oid)}","GLOBAL",{k})\n    Continue()\nEND\n\n')
 
 
-def searched_copies(oid, text):
-    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j), the script of its copy
-    number j, else None. In DS every ETAB entry is an object with an item record of its own (DSUN.EXE 1DF3:1157,
-    7155:0732), so field 86 / 7, the `searched` mark, belongs to one body: F86_<oid>_<j> in the area's variables, not
-    one F86_<oid> for the bodies of all regions. The resume variable too, or every copy would go on with the search
-    and lay items on itself. Not when a dialog of the handler reads the mark by its global name."""
-    if not re.search(r'"DR\d+",\[-1\.-1\]', text) or 'StartDialog' in text:
+def at_place(oid, text, spot):
+    """The click script `text` of object `oid` for its copy that stands at `spot` (area pixels). The object clicked is
+    this copy, so where GETXY finds it is known: a block whose test `Exists("DS<oid>"[box])` fails for the copy goes, a
+    test that holds is left out (no actor has the name, so in the game it would never hold). GPL 300@0x00e5."""
+    test = re.compile(rf'  (!?)Exists\("{C.obj_script_name(oid)}"\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]\)\n')
+
+    def block(m):
+        conds, hits = m[1], [t for t in test.finditer(m[1])]
+        if not hits or 'OR(' in conds:
+            return m[0]
+        for t in hits:
+            l, top, r, b = map(int, t.groups()[1:])
+            if (l <= spot[0] < r and top <= spot[1] < b) == bool(t[1]):
+                return ''
+        return f'IF\n{test.sub("", conds)}THEN\n{m[2]}END\n{m[3]}'
+    return re.sub(r'^IF\n(.*?)^THEN\n(.*?)^END\n(\n?)', block, text, flags=re.M | re.S)
+
+
+def searched_copies(oid, text, spots):
+    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j, loot), the script of its
+    copy number j, which stands at spots[j] (at_place) and whose items lie at `loot`, else None. In DS every ETAB entry
+    is an object with an item record of its own (DSUN.EXE 1DF3:1157, 7155:0732), so field 86 / 7, the `searched` mark,
+    belongs to one body: F86_<oid>_<j> in the area's variables, not one F86_<oid> for the bodies of all regions. The
+    resume variable too, or every copy would go on with the search and lay items on itself. A dialog of the handler
+    reads and sets the mark by its global name: the one copy that can start it keeps that name, and tells the dialog
+    where its items lie (fields.lay_on_scenery). Not when several copies can."""
+    if not re.search(r'"DR\d+",\[-1\.-1\]', text):
+        return None
+    texts = [at_place(oid, text, spot) for spot in spots]
+    talks = {j for j, t in enumerate(texts) if 'StartDialog' in t}
+    if len(talks) > 1:
         return None
     own = re.compile(rf'"((?:F86|F7)_{oid}|P[A-Z]+{oid}_\w+)","GLOBAL"')
     left = re.search(rf'"(?:F86|F7)_{oid}"|"P[A-Z]+{oid}_\w+"', own.sub('', text))
     if left:
         print(f'  object {oid}: {left[0]} is used without its scope, so all copies share one search')
         return None
-    return lambda j: own.sub(rf'"\g<1>_{j}","MYAREA"', text)
+
+    def script(j, loot):
+        if j not in talks:
+            return own.sub(rf'"\g<1>_{j}","MYAREA"', texts[j])
+        return re.sub(r'^(  RESPONSE #\d+\n)(?=(?:    .*\n)*?    .*StartDialog)', lambda m: m[1] +
+                      f'    SetGlobal("{C.loot_name(oid)}","GLOBAL",{int(loot[1]) << 16 | int(loot[0])})\n', texts[j], flags=re.M)
+    return script
 
 
-def loot_point(poly, use_x):
+LOOT_REACH = 28
+
+
+def loot_point(a, poly, use_x):
     """Where a searched body's items lie: on the body, near its end away from the searcher, who stands at the use point
-    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell."""
+    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell. At half
+    height, or as far down (else up) as it takes to have floor within LOOT_REACH px: UseContainer lets a human take
+    from a pile at most 56 px away (40 + his circle), so at 55 px from the floor one single cell would do, and a
+    companion on it kept the party from the items (DS2 region 32, chest 2231)."""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    l, r = min(xs), max(xs)
+    l, r, t, b = min(xs), max(xs), min(ys), max(ys)
     inset = (r - l) // 6
-    return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
+    x, mid = (r - inset if use_x < (l + r) / 2 else l + inset), (t + b) // 2
+    sr = getattr(a, 'sr', None)
+    if sr is None:
+        return x, mid
+    cx, cy = int(x) // 16, int(mid) // 12
+    floor = [(nx * 16 + 8, ny * 12 + 6) for ny in range(max(cy - 24, 0), min(cy + 25, sr.shape[0]))
+             for nx in range(max(cx - 24, 0), min(cx + 25, sr.shape[1])) if sr[ny, nx] in (1, 3)]
+    if not floor:
+        return x, mid
+    far = lambda y: max(min(math.hypot(fx - x, fy - y) for fx, fy in floor), LOOT_REACH)
+    return x, min(range(int(t), int(b) + 1), key=lambda y: (far(y), abs(y - mid), -y))
 
 
 def box_copies(a, scale, oid):
@@ -4920,10 +4982,11 @@ def rest_cure_blocks():
 
 
 def charges_block():
-    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    """Global-script block: the drinks in DS2's font and Cup of Life, the fans' facings (core.FIELD7_CHARGED), once
+    per game."""
     acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
                    if C.ITEM_CHARGES.get(o))
-    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+    return (f'// the drinks in the font and the Cup of Life, the way the fans face (bafbuild.charges_block)\n'
             f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
             f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
 
@@ -5400,6 +5463,8 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
+                if byid.transforms_by_id(ctx, ch, off):    # it must know which of its creatures speaks
+                    ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']
@@ -5570,7 +5635,8 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
-            h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
+            # a TRANSFORM of the clicked object (actions.map_action)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and byid.transforms_by_id(ctx, ch, off)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
@@ -5638,6 +5704,10 @@ def translate_inits(ctx, regions, src_dir):
                 # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
+            made_of = ctx.click_next.get(oid) if h.click_point else None
+            if made_of is not None:
+                add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
+                guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
@@ -5771,28 +5841,30 @@ def translate_inits(ctx, regions, src_dir):
                 raise SystemExit(f'region {rid:02X}: a numbered copy of object {oid} is outside the area')
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
-            searched = not renamed and searched_copies(oid, text)
+            ks = box_copies(a, ctx.scale, oid)
+            mid = lambda c: areaproj.of(a, ctx.scale).to_px(*(v * C.CELL_PX + C.CELL_PX // 2 for v in c))
+            searched = not renamed and searched_copies(oid, text, [mid(placed_cells(a, oid)[k]) for k in ks])
             if not renamed and toggles.tracks_click(ctx, a, oid):
-                ks, inner = box_copies(a, ctx.scale, oid), searched or (lambda j, text=text: text)
-                copied = lambda j, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j)
+                inner = searched or (lambda j, loot, text=text: text)
+                copied = lambda j, loot, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j, loot)
             else:
                 copied = searched
             for j, (poly, (fx, fy)) in enumerate(boxes):
+                ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 if copied:                      # copy 0 keeps the name; the others' are a series of their own
                     if j:
                         n = n_search.get(rid, 0); n_search[rid] = n + 1
                         name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
-                           f'handler)\n' + copied(j))
+                           f'handler)\n' + copied(j, loot_point(a, poly, ux)))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
                            f'T<kind>{renamed[0]} = handler)\n' + number_block(renamed[0], numbers[j]) + text)
-                ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
                 if searched:
-                    fx, fy = loot_point(poly, ux)
+                    fx, fy = loot_point(a, poly, ux)
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
