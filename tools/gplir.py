@@ -270,6 +270,23 @@ def addr_of(e):
     return e[1] if e[0] == 'num' else None
 
 
+def _replaced(x, old, new):
+    """Expression, argument list or call `x` with the sub-expression `old` replaced by `new`."""
+    if x == old:
+        return new
+    if isinstance(x, Instr):
+        args = _replaced(x.args, old, new)
+        if args == x.args:
+            return x
+        out = Instr(x.addr, x.op, x.name, args, x.extra)
+        out.size = x.size
+        return out
+    if isinstance(x, (list, tuple)):
+        out = [_replaced(y, old, new) for y in x]
+        return x if all(a is b for a, b in zip(out, x)) else type(x)(out)
+    return x
+
+
 class Chunk:
     """A decoded GPL/MAS chunk with address index."""
 
@@ -284,6 +301,14 @@ class Chunk:
                 self.ins[k + 1].size = after[0] + self.ins[k].size - at
                 self.ins[k].size = at - after[0]
         self.at = {i.addr: k for k, i in enumerate(self.ins)}
+        for at, name, old, new in gpl.OBJECTS.get((tag, num), ()):
+            k = self.at.get(at)
+            if k is not None and self.ins[k].name == name:
+                i = self.ins[k]
+                args = _replaced(i.args, old, new)
+                if args != i.args:
+                    self.ins[k] = Instr(i.addr, i.op, i.name, args, i.extra)
+                    self.ins[k].size = i.size
 
     def index(self, addr):
         return self.at.get(addr)

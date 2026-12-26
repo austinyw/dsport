@@ -41,6 +41,24 @@ PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e
 # followed the attack, or gnum[91] became 100 and the loop had no end (task ds1-kurzak-alarm-loop).
 REPEATS = {('GPL ', 141): [((0x163, 'CREATE_INLOS_TRIGGER'), (0x1c, 'SET'), 0x16b)]}
 
+# Which object an engine register holds at one place, where the reader of the IR cannot see it or the writers named the
+# wrong register (task ds1-untranslated-sites-rest): (tag, num) -> [(address, command, expression, what it means)].
+# Address, command and expression must all match, so DS2's chunk of the same number is untouched. All of DS1:
+# MAS 14: `SET_OTHER(name(-12)) == 1`, gflag[38] (he goes with the party), then FOLLOW(gname[5], gname[8]). SET_OTHER fills
+#   gname[12] only, gname[8] is left from the region before: the writers mean 12, as GPL 7's FOLLOW(gname[5], name(-12)).
+# GPL 52@0x201f: the talk and sight handler of 28 alone (0x1f74): is his master 26 in sight of him?
+# GPL 92@0x1115: the attack handler of 79 alone (0x107b): gname[7] is the 79 that was hit.
+# GPL 93@0x145e: the NOORDERS handler that GPL 93@0x1374 gives the guard 59 it found; what he reads is his own trigger.
+# GPL 137@0x10b0: which face shouts "Sound the alarm!". Every other test of this routine asks gname[12], who it is about
+#   (0x0fe3 prints 'The templar' for 37); gname[8] is whoever the last distance found.
+OBJECTS = {
+    ('MAS ', 14): [(0xdd, 'FOLLOW', ('var', 'gname', 8), ('name', 12))],
+    ('GPL ', 52): [(0x201f, 'ACCUM', ('var', 'gname', 6), ('name', 28))],
+    ('GPL ', 92): [(0x1115, 'ACCUM', ('var', 'gname', 7), ('name', 79))],
+    ('GPL ', 93): [(0x145e, 'CREATE_INLOS_TRIGGER', ('var', 'gname', 8), ('name', 59))],
+    ('GPL ', 137): [(0x10b0, 'ACCUM', ('special', 40), ('special', 44))],
+}
+
 
 def chunk(gpldata: GFF, tag: str, num: int) -> bytes:
     """A GPL/MAS chunk's bytecode with PATCHES applied: every decoder reads chunks through this."""

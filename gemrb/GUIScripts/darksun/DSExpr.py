@@ -379,6 +379,22 @@ def _each(cond, r, me, copies, same, *geometry):
 	return len(_each_names)
 
 
+def _chain(cond, r, me, copies, same, *geometry):
+	"""_each, but from copy to copy: those within r cells of `me`, and those within r cells of one already found."""
+	_given_back.extend(n for n in (c[1][1] for c in copies[1]) if "_P" in n)
+	found = [o[0] for o in _objects(me, *geometry)]
+	if not found or not Eval(cond):
+		return 0
+	left = [(c[1][1], at[0][0]) for c in copies[1] for at in [_objects(("of", [c]), *geometry)] if at]
+	while found:
+		here = found.pop()
+		for name, cell in [x for x in left if _distance(here, x[1]) < r]:
+			left.remove((name, cell))
+			found.append(cell)
+			_each_names.append(name)
+	return len(_each_names)
+
+
 def _id(k):
 	"""The DS object id that GetStat(<object>,179) put into DSX<k> (tools/objid.py); 0 is no converted creature."""
 	v = GemRB.GetGameVar("DSX%d" % k)
@@ -998,7 +1014,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "chain": _chain,
 }
 
 
@@ -1057,7 +1073,7 @@ def Run(text):
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if text.startswith("each("):
+		if text.startswith(("each(", "chain(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)
