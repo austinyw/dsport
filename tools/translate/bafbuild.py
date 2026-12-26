@@ -329,6 +329,16 @@ def click_next_blocks(point, oid, guard):
                            (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
+def point_turn_blocks(oid, made, ctx):
+    """The info point of placed object `oid` once a dialog turned it into one of `made` (actions.point_turns). Of several
+    placed ones it is the one Player1 stands at: he used the item there (usewith_entry's reach is 5)."""
+    v = A.turn_var(oid)
+    return f'// TRANSFORM of object {oid} in a dialog: this point becomes the new object\n\n' + '\n'.join(
+        f'IF\n  Global("{v}","GLOBAL",{new})\n  Range(Player1,8)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+        f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\n    TriggerActivation(Myself,0)\nEND\n'
+        for new in made)
+
+
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
@@ -2589,7 +2599,7 @@ class InitBuilder:
             if n == 'CREATE_TALKTO_TRIGGER':
                 who = ins.args[2]
                 if who[0] == 'name' and who[1] in self.placed and not (
-                        C.GAME == 'ds2' and key[0] != 'MAS ' and not self.handler and who[1] not in self.mas_talkers()):
+                        key[0] != 'MAS ' and not self.handler and who[1] not in self.mas_talkers()):
                     addr = nxt; continue              # the ARE actor's dialog field already has it
                 if not self.handler:
                     o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
@@ -4002,7 +4012,7 @@ def pk_var(oid):
     return f'PK{oid}'
 
 
-def pickup_detectors(a, oid, made=False):
+def pickup_detectors(a, oid, made=False, swap=None):
     """Blocks that set PK<oid> = 1 when the party picks the item up. Placed items lie in ground piles
     PK<oid>_<k> (rgn2area.add_piles): each pile that loses the item fires once (Contains). An item that is
     not on this map (a script gives or drops it) fires when the party first has it (PH<oid> holds that state).
@@ -4011,7 +4021,8 @@ def pickup_detectors(a, oid, made=False):
     when the party's count of it rises (PH<oid> = the last count, up to len(piles) + 2; DS1 temple 1254, GPL
     122@0x02be puts a stolen item back on the altar). A pile pickup fires both detectors; that is one pickup,
     since only the first true block runs per pass and the detectors come before the handler.
-    A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item."""
+    A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item.
+    `swap`: the item a TRANSFORM makes of this one (actions.item_swap), one of them, in the pack it lies in."""
     res = C.item_res(oid)
     if res is None:
         return None
@@ -4021,6 +4032,12 @@ def pickup_detectors(a, oid, made=False):
                               + ''.join(f'    {x}\n' for x in acts) + 'END\n')
     out = [f'// PICKUP of object {oid} ({res}): '
            + (f'{len(piles)} ground pile(s)' if piles else 'not on this map: the party gaining it') + '\n']
+    if swap is not None:
+        out.append(f'// ... and TRANSFORM into object {swap} (actions.item_swap): in the pack that holds it\n')
+        for n in range(1, 5):
+            out.append(blk([f'Global("{A.swap_var(oid)}","GLOBAL",1)', f'HasItem("{res}",Player{n})'],
+                           [f'SetGlobal("{A.swap_var(oid)}","GLOBAL",0)', f'ActionOverride(Player{n},DestroyItem("{res}"))',
+                            f'GiveItemCreate("{C.item_res(swap)}",Player{n},0,0,0)']))
     for p in piles:
         out.append(blk([f'!Contains("{res}","{p}")', f'Global("{p}","GLOBAL",0)'],
                        [f'SetGlobal("{p}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
@@ -4832,6 +4849,11 @@ def walk_blocks(ctx, oid):
                     f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
             continue
+        if isinstance(py, tuple):               # FETCH: (y, the action that takes the item)
+            out += (f'\n// FETCH in a dialog: object {oid} walks to [{px}.{py[0]}] after the talk and takes the item ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                    f'    MoveToPoint([{px}.{py[0]}])\n    {py[1]}\nEND\n')
+            continue
         if (px, py) == C.PARTY_POINT:
             # the wait: the dialog's owner beside Player1 blocks the path until it has left (actions.py, GO)
             out += (f'\n// GO in a dialog: object {oid} walks to the party after the talk ({v} = {k})\n'
@@ -5622,12 +5644,12 @@ def translate_inits(ctx, regions, src_dir):
                     ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
-                     f'!Global("D{oid}","GLOBAL",{mark})']
+                     f'!Global("D{oid}","LOCALS",{mark})']      # each copy sets its own dialog
                 if letter == 'K':
                     g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
                 text = (f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} -> its dialog {d} '
                         f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
-                        f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","GLOBAL",{mark})\nEND\n')
+                        f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","LOCALS",{mark})\nEND\n')
                 add(blocks, ('actor', oid), (-1, text))
                 continue
             if C.GAME == 'ds2' and letter == 'U' and host == 'area' and a is not None \
@@ -5718,6 +5740,8 @@ def translate_inits(ctx, regions, src_dir):
                             add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(o)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
+                    if made := A.point_turns(oid, ch, ctx) if ch in ctx.g.types.get('GPL ', {}) else ():
+                        add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx)))
                     if both and (rid, oid) not in here_done:
                         here_done.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (len(DISPATCH_ORDER) + 1, here_clear(uid)))
@@ -5731,7 +5755,7 @@ def translate_inits(ctx, regions, src_dir):
                         click_uw_fallback.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid, uid)))
             elif letter == 'P':
-                det = pickup_detectors(a, oid, oid in ctx.templates) if a is not None else None
+                det = pickup_detectors(a, oid, oid in ctx.templates, A.item_swap(oid, ctx)) if a is not None else None
                 if det is None:
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'PICKUP of object {oid}, which is no converted item')))

@@ -62,11 +62,20 @@ _AMBUSH = [(0x18, 'ACCUM', [('bin', (('var', 'gflag', 339), '==', ('num', 0)))])
 _REJOIN = [(0x18, 'ACCUM', [('var', 'gflag', 695)]), (0x3e, 'IF', [('here', 6)]), (0x14, 'CALL_GLOBAL', [('num', 0x1772), ('num', 196)]),
            (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 2)]), (0x4f, 'PRINT_STRING', [('num', 115), ('var', 'gstr', 3)]),
            (0x31, 'EXIT_GPL', []), (0x67, 'ENDIF', [])]
-ADDED = {('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
+# DS1 MAS 26 (the elven caravan): Alhena comes after the final battle (gflag[138]) when someone nears 1307, which only
+# GPL 28@0x0260 arms, and the region calls that only for a party that came by the genie's crystal (gflag[93]). Now any
+# arrival after the victory arms it, until she has come (gflag[163]) and unless the caravan is hostile (gflag[123]).
+# The user's decision, 2026-12-26 (ds1-alhena-campfire-on-foot).
+_flag = lambda n, v: ('bin', (('var', 'gflag', n), '==', ('num', v)))
+_ALHENA = [(0x18, 'ACCUM', [('bin', (('bin', (_flag(138, 1), '&&', _flag(163, 0))), '&&', _flag(123, 0)))]),
+           (0x3e, 'IF', [('here', 3)]), (0x1b, 'CREATE_INLOS_TRIGGER', [('num', 1308), ('num', 28), ('name', 1307), ('num', 20)]),
+           (0x67, 'ENDIF', [])]
+ADDED = {('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
+         ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
          ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)]}
 
-# Tests the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)]; applied only where
-# the instruction has those args.
+# Tests and commands the writers got wrong, for the same readers: (tag, num) -> [(address, name, args, new args)], with
+# (op, name) behind it if the command itself changes; applied only where the instruction has those args.
 # DS1 GPL 62 0x13cd (the final battle at Teaquetzl): Wyrmias (35) is there if he fled before (bit 128 of gnum[52]) or
 # bit 64 is clear (0x111c), and is greeted as "all-too familiar" if bit 128 or bit 64 is set. So "Fool! I was able to
 # complete my statue without the pieces that I sent you to get!" (bit 128 clear) could never come. Now the party knows
@@ -75,7 +84,15 @@ ADDED = {('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUS
 _bit = lambda n, op: ('bin', (('bin', (('var', 'gnum', 52), '&', ('num', n))), op, ('num', 0)))
 REWRITES = {('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
                             [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
-                                                                     '&&', _bit(16, '==')))))])]}
+                                                                     '&&', _bit(16, '==')))))])],
+            # DS2 GPL 129 (Acar's secrets, D2RG32): he asks "Is it worth 200$ to you?", turns away who has less
+            # (0x16c0), and then ADDS the price; every other seller passes it times -1 (ds2-acar-price-pays-party)
+            ('GPL ', 129): [(0x1732, 'CHANGE_MONEY', [('var', 'lbignum', 0)], [('bin', (('num', -1), '*', ('var', 'lbignum', 0)))])],
+            # DS2 GPL 149 (the purse 900 laid down for the thief 60, D2RG32): "Hey, you filthy rat!" is for who takes it
+            # while he is near. It hangs on LOOK, but both places that end it (GPL 147@0x01f4, GPL 133@0x0195) switch
+            # PICKUP off (ds2-stolen-purse-pickup)
+            ('GPL ', 149): [(0x326, 'CREATE_LOOK_TRIGGER', [('num', 468), ('num', 147), ('name', 900)],
+                             [('num', 468), ('num', 147), ('name', 900)], (0x6c, 'CREATE_PICKUP_TRIGGER'))]}
 
 # Which object an engine register holds at one place, where the reader of the IR cannot see it or the writers named the
 # wrong register (task ds1-untranslated-sites-rest): (tag, num) -> [(address, command, expression, what it means)].

@@ -592,6 +592,81 @@ def _transform_contents(target, oid, env, chunk, ctx):
     return [x for acts in laid for x in acts] if all(laid) else None
 
 
+def item_swap(src, ctx):
+    """The item that a TRANSFORM makes of the carried item `src`, or None. `src` has a PICKUP handler and the
+    handler's chunk transforms it by name (DS1 GPL 122@0x000a: the temple item 1309 becomes 30107, which tells the
+    way out). It lies on the ground or in a pack and is never an actor, so no ActionOverride reaches it: the
+    TRANSFORM only sets swap_var, and the region that hosts the pickup swaps it in the pack of whoever has it, or
+    picks it up later (bafbuild.pickup_detectors)."""
+    if C.item_res(src) is None:
+        return None
+    for ch in dict.fromkeys(h[0] for h in ctx.handlers.get(('P', src), ()) if h[0] in ctx.g.types.get('GPL ', {})):
+        for i in ctx.chunk(ch).ins:
+            if i.name == 'REQUEST' and len(i.args) > 2 and i.args[0] == ('num', 9) and i.args[1] == ('name', src):
+                new = _static_object_id(i.args[2], {}, ch)
+                if new is not None and C.item_res(new):
+                    return new
+    return None
+
+
+def swap_var(oid):
+    return f'DSTF{oid}'
+
+
+def point_turns(src, ch, ctx):
+    """The objects that chunk `ch` makes of the used object src by TRANSFORM(gname[12], ..), in a case for src: DS2's
+    ore vein 1929 becomes 1928 (GPL 80@0x1490). A placed vein is an info point, which no ActionOverride reaches, and
+    the mining page is a dialog: it sets turn_var, and the point next to Player1 makes the new object on its spot and
+    takes no more clicks (bafbuild.point_turn_blocks)."""
+    out, case = [], None
+    for i in ctx.chunk(ch).ins:
+        if i.name in ('IFCOMPARE', 'CMPEND'):
+            case = i.args[0] if i.name == 'IFCOMPARE' else None
+        elif i.name == 'REQUEST' and case == ('name', src) and i.args[0] == ('num', 9) and \
+                _unwrap(i.args[1])[:3] == ('var', 'gname', C.REG_OTHER1):
+            new = _static_object_id(i.args[2], {}, ch)
+            if new is not None:
+                out.append(new)
+    return out
+
+
+def turn_var(oid):
+    return f'DSPT{oid}'
+
+
+def _fetch(ins, env, chunk, ctx):
+    """FETCH(item, who): he walks to the item and takes it. Known for an item the same script lays on a fixed cell (DS2
+    GPL 149@0x02ea: the purse 900, for the thief 60). It lies in a pile there, so he walks to the cell and picks it up.
+    -> actions, or None."""
+    item, who = _static_object_id(ins.args[0], env, chunk), _obj_ref(ins.args[1], env, chunk, ctx)
+    oid = _order_oid(ins.args[1], env, chunk, ctx)
+    if item is None or not who or not isinstance(oid, int) or oid <= 0 or not C.item_res(item) or \
+            not ctx.has_region(ctx.region):
+        return None
+    spots = {(C.static(a[2], env, chunk), C.static(a[3], env, chunk)) for a in _clones(ctx.chunk(chunk).ins)
+             if a[0] == ('name', item)}
+    spot = next(iter(spots)) if len(spots) == 1 else (None, None)
+    if not all(isinstance(v, int) for v in spot):
+        return None
+    _, px, py = ctx.point(ctx.region, *spot)
+    take = f'PickUpItem("{C.item_res(item)}")'
+    order = _order(ins.args[1], 'FETCH', env, chunk, ctx)
+    if getattr(ctx, 'in_dialog', False):        # his own script walks after the talk, as for GOXY
+        return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, take))})']
+    return order + _who_actions(who, f'MoveToPoint([{px}.{py}])') + _who_actions(who, take)
+
+
+def _clones(x):
+    """The arguments of every CLONE in instructions or expressions `x`."""
+    if hasattr(x, 'name') and hasattr(x, 'args'):
+        if x.name == 'CLONE' and len(x.args) > 3:
+            yield x.args
+        yield from _clones(x.args)
+    elif isinstance(x, (list, tuple)):
+        for e in x:
+            yield from _clones(e)
+
+
 def _transform_clicked(src, oid, ctx):
     """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
     146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
@@ -2225,6 +2300,14 @@ def _map_action(ins, env, chunk, ctx):
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if ins.args[1][0] == 'name' and oid is not None and item_swap(ins.args[1][1], ctx) == oid:
+                return [f'SetGlobal("{swap_var(ins.args[1][1])}","GLOBAL",1)'], None
+            src = C.obj_id(ins.args[1], env, chunk)
+            if getattr(ctx, 'in_dialog', False) and isinstance(src, int) and oid is not None and \
+                    ('W', src) in ctx.handlers and not ctx.placed_actor(src) and src not in ctx.templates and \
+                    oid in point_turns(src, chunk, ctx):
+                ctx.creature(oid)
+                return [f'SetGlobal("{turn_var(src)}","GLOBAL",{oid})'], None
             if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
                     and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
@@ -2526,6 +2609,8 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'GOXY with a computed cell; no effect: this path is for gnum[104] outside 0..6, and this loop, ' \
                        'its only writer, turns round at 0 and at 6'
         return [], 'GOXY with a computed cell/object'
+    if n == 'FETCH' and (acts := _fetch(ins, env, chunk, ctx)) is not None:
+        return acts, None
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
