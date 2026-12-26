@@ -2716,9 +2716,10 @@ class DialogBuilder:
             ' '.join(C.formula_text(t['cond']) for t in state['trans'])))
 
     def silent_page(self, alt, n):
-        """A click dialog's path that ends without text but does something (`alt`; its first `n` actions are resets):
-        a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click did
-        nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7)."""
+        """A talk's or a click's path that ends without text but does something (`alt`; its first `n` actions are
+        resets): a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click
+        did nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7). Talks: task
+        dialog-silent-root-actions."""
         if alt.target != END or alt.cond == ('const', False) or \
                 all(_NO_EFFECT.match(a) for a in _split_pic(alt.actions)[0][n:]):
             return alt
@@ -2766,7 +2767,7 @@ class DialogBuilder:
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
-        if fresh and self.ctx.clicks.get(self.name):
+        if fresh:
             alts = [self.silent_page(a, len(resets)) for a in alts]
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
         self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
