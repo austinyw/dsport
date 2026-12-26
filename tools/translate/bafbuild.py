@@ -2192,7 +2192,7 @@ class InitBuilder:
                 if got is not None:
                     return self.cut(key, got[2], stack, got[0], path, got[1], 'loop')
             way = idvars.pick(ins, env, cid, ch)
-            if way is not None:                              # an object id in a variable: one path per value
+            if way is not None:                               # an object id in a variable: one path per value
                 if way[0] == ('num', 1):                      # only one object it can be
                     env = idvars.split(env, way[1]); continue
                 if self.side_ret is not None:
