@@ -2159,6 +2159,7 @@ def _map_action(ins, env, chunk, ctx):
                 # beside a latched move trigger (the temple's door, GPL 218@0x07ba) the others arrive two cells further
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
+                env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
@@ -2654,8 +2655,10 @@ def _map_action(ins, env, chunk, ctx):
             # creature's script (Scriptable.cpp:287), and a walk after a walking leader never ends: the escort was
             # deaf to AttackedBy (task ds2-road-group-gnum-readers)
             return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'], None
+        # nor here: a follower that GemRB leaves standing behind another creature could not try again
+        # (bafbuild.follow_aside). StopMoving ends what it does, and its own script walks from its next pass on
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
-                _who_actions(who, C.follow_walk(tgt))), None
+                _who_actions(who, 'StopMoving()')), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):
         return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party

@@ -697,7 +697,7 @@ def dead_registers(ctx, chunk, addr, stack, env):
         if any([reads_reg_from(ctx, chunk, addr, r, stack) for r in regs]):
             continue
         if any([uses_register(v, r) for key, v in env.items()
-                if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
+                if key == 'accum' or (type(key) is tuple and key[0] in ('cmp', 'cmpo')) for r in regs]):
             continue
         out += have
     if (REGION_KEY in env or REGION_NOT in env) and not reads_reg_from(ctx, chunk, addr, REG_REGION, stack):
@@ -3211,6 +3211,12 @@ def _cell_test(name, neg):
     return ('not', lit) if neg else lit
 
 
+def _cells_in(dnf):
+    """The party's cell in one of the bounds `dnf` (WalkBoxes.answer), as tests of the dialog cell globals."""
+    return simplify(('or', [('and', [_cell_test(*cell_var(k // 2, '<=' if k % 2 else '>=', v))
+                                     for k, v in enumerate(bnd) if v is not None]) for bnd in dnf]))
+
+
 def _in_bounds(cell, bnd):
     return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
         all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
@@ -3252,6 +3258,27 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+def open_switch(env, level, at=None):
+    """A COMPARE at call depth `level`: the switch it stands in, if any, waits in env['cmpo', level] with `at`, the
+    address of its COMPARE. One state per depth lost it: the inner CMPEND left the outer switch as if no case had
+    matched, and its ORELSE ran too (DS2 GPL 175@0x0028; task nested-switch-orelse)."""
+    if ('cmp', level) in env:
+        env['cmpo', level] = env.get(('cmpo', level), ()) + ((env['cmp', level], at),)
+
+
+def close_switch(env, level):
+    """The CMPEND at call depth `level` -> the address of the COMPARE that goes on, or None."""
+    env.pop(('cmp', level), None)
+    around = env.pop(('cmpo', level), ())
+    if not around:
+        return None
+    if around[:-1]:
+        env['cmpo', level] = around[:-1]
+    env['cmp', level], at = around[-1]
+    return at
+
+
+BOX_CELLS = '_box_cells'     # a script dialog's env: (axis, op, constant, answer) of the box that started it
 OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
 
 
@@ -3279,6 +3306,10 @@ def _pos_cmp(l, op, r, env, chunk):
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and env.get(BOX_CELLS) and (env.get('getxy') or env.get('_reg_getxy')) in WalkBoxes.WALKER:
+                for *test, hit in env[BOX_CELLS]:          # a dialog a move box started (bafbuild.box_cells)
+                    if test == [AXIS[a[2]], o, c]:
+                        return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
@@ -6563,7 +6594,8 @@ def widen_counts(ctx, chunk, addr, stack, env):
 
         def kills(cid, ins):
             return cid in (v[2:] or (cid,)) and ins.name == 'SET' and ins.args[0] == var
-        if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
+        if not any(var in _vars_in(env[a]) for a in env
+                   if a == 'accum' or isinstance(a, tuple) and a[0] in ('cmp', 'cmpo')) \
                 and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
             gone |= {k, f'_counted{v}', v}
     return {k: x for k, x in env.items() if k not in gone} if gone else env
