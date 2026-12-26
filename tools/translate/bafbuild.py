@@ -1162,8 +1162,8 @@ class InitBuilder:
             env0['_speaker'] = self.speaker            # a talk dialog's call: whose script it is (actions: HUNT)
         self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
-        if self.handler and not first and key[0] == 'GPL ':
-            fresh, resets = self.fresh_locals(key[1])
+        if not first and (self.handler and key[0] == 'GPL ' or key[0] == 'MAS '):
+            fresh, resets = self.fresh_locals(self.cid(key))
         self.resets, self.dlg_code = set(resets), set()
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
@@ -1197,7 +1197,7 @@ class InitBuilder:
             if uid in self.dying_units:
                 self.dying_units[uid] = self.resume_ids.get((k, a, st, tuple(x for x in locs if x[0] != DEAD_OWNER)))
         if resets:
-            self.keep_read_resets(key[1], resets)
+            self.keep_read_resets(self.cid(key), resets)
         return self.units
 
     @staticmethod
@@ -1211,7 +1211,9 @@ class InitBuilder:
         GPL 47@0x02fb: the random switch sets lflag[1] or [2]; the stale other flag made impossible paths.
         So do the locals of the chunks it calls (CALL_GLOBAL, transitively), as in DialogBuilder.fresh_locals (task
         script-dialog-called-chunk-locals: Acar's GPL 128 runs GPL 129's menu, whose exit flag L129F04 = 1 from
-        the first talk closed his questions for good); of those only the ones some code reads."""
+        the first talk closed his questions for good); of those only the ones some code reads.
+        And of a region's init (MAS): on a second arrival GPL 119's room loop saw its end flag still set, never
+        looked for the party's room and left GN012 at 0 (DS2 D2RG41, task init-locals-stale-on-return)."""
         from translate.dlgbuild import DialogBuilder
         keys = set()
         chunks = self.called_chunks(chunk)
@@ -1227,7 +1229,8 @@ class InitBuilder:
 
     def called_chunks(self, chunk):
         from translate.dlgbuild import called_chunks
-        return called_chunks(lambda c: self.chunk(('GPL ', c)), chunk)
+        mas = self.rid is not None and chunk == self.cid(('MAS ', self.rid))      # a region's init
+        return called_chunks(lambda c: self.chunk(('MAS ', self.rid) if mas and c == chunk else ('GPL ', c)), chunk)
 
     def keep_read_resets(self, chunk, resets):
         """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
