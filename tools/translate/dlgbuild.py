@@ -1089,7 +1089,7 @@ class DialogBuilder:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
-        for v in sorted(written, key=repr):                # env's order: not Python's hash seed's
+        for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
             was = env.get(v) if v[0] == 'lflag' and self.collapse else None
             C.forget(env, v)
             env.pop(f'_sum{v}', None)

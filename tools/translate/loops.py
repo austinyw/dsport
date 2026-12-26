@@ -252,7 +252,13 @@ def same_object(ch):
 
 # where v and w point once the routine called in between has used them for its own cells: GPL 74@0x1058 lays the camp waste
 # (gflag[156]) and leaves 99, 51
-LOOKED_UP = {(74, 0x551): (('num', 99), ('num', 51))}
+LOOKED_UP = {(74, 0x551): (('num', 99), ('num', 51), ('var', 'gflag', 156))}
+
+
+def looked_up(chunk):
+    """The variables of such a TELEPORT. A dialog's call to a script that uses them for something else leaves them alone
+    (dlgbuild.call_script): the script waits till the talk is over, and the page asks for them before."""
+    return {('lnum', 8, 74), ('lnum', 9, 74)} if C.GAME == 'ds2' and chunk == 74 else set()
 
 
 def known_cells(ch):
@@ -288,10 +294,11 @@ def known_cells(ch):
             ch.ins.append(ins)
             at += 1
         ch.ins[k] = C._instr_like(t, 'CALL_LOCAL', [('num', at)])
-        after = LOOKED_UP[ch.num, t.addr]
-        for a, b in dict.fromkeys([*pairs, after]):
+        *after, flag = LOOKED_UP[ch.num, t.addr]
+        for a, b in dict.fromkeys([*pairs, tuple(after)]):
+            ran = ('bin', (flag, '==', ('num', int((a, b) == tuple(after)))))
             both = ('bin', (('bin', (v, '==', a)), '&&', ('bin', (w, '==', b))))
-            put('ACCUM', ('bin', (v, '==', a)) if (a, b) == after else both)
+            put('ACCUM', ran if (a, b) == tuple(after) else ('bin', (both, '&&', ran)))
             put('IF', ('num', at + 2))
             put('TELEPORT', *t.args[:2], a, b, *t.args[4:])
             put('ENDIF')
