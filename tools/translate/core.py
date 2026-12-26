@@ -3195,6 +3195,12 @@ def _cell_test(name, neg):
     return ('not', lit) if neg else lit
 
 
+def _cells_in(dnf):
+    """The party's cell in one of the bounds `dnf` (WalkBoxes.answer), as tests of the dialog cell globals."""
+    return simplify(('or', [('and', [_cell_test(*cell_var(k // 2, '<=' if k % 2 else '>=', v))
+                                     for k, v in enumerate(bnd) if v is not None]) for bnd in dnf]))
+
+
 def _in_bounds(cell, bnd):
     return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
         all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
@@ -3287,7 +3293,7 @@ def _pos_cmp(l, op, r, env, chunk):
             if isinstance(c, int) and env.get(BOX_CELLS) and (env.get('getxy') or env.get('_reg_getxy')) in WalkBoxes.WALKER:
                 for *test, hit in env[BOX_CELLS]:          # a dialog a move box started (bafbuild.box_cells)
                     if test == [AXIS[a[2]], o, c]:
-                        return ('const', hit)
+                        return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)

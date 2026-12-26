@@ -2052,6 +2052,7 @@ def _map_action(ins, env, chunk, ctx):
                 # beside a latched move trigger (the temple's door, GPL 218@0x07ba) the others arrive two cells further
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
+                env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first

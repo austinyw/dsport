@@ -760,9 +760,24 @@ class InitBuilder:
         out = []
         for axis, op, c in sorted(self.cell_tests([(key, addr), *stack])):
             hit = self.walk_box.test(C.axis_bounds(axis, op, c), op)
-            if isinstance(hit, bool):
+            if hit is not None:                            # a test that cuts the box: its bounds, open at the box's edge
                 out.append((axis, op, c, hit))
         return {C.BOX_CELLS: tuple(out)} if out else {}
+
+    @staticmethod
+    def switch_cases(ch, i):
+        """The constants of the IFCOMPAREs that belong to the COMPARE at index i."""
+        depth, out = 0, []
+        for ins in ch.ins[i + 1:]:
+            if ins.name == 'COMPARE':
+                depth += 1
+            elif ins.name == 'CMPEND':
+                if not depth:
+                    break
+                depth -= 1
+            elif ins.name == 'IFCOMPARE' and not depth:
+                out.append(ins.args[0])
+        return out
 
     def cell_tests(self, starts):
         """The tests {(axis, op, constant)} of gname[1]/[2] that code running from `starts` can reach."""
@@ -793,6 +808,8 @@ class InitBuilder:
                 continue
             ins = ch.ins[i]
             find(self.read_args(ins))
+            if ins.name == 'COMPARE':
+                find([('bin', (ins.args[0], '==', c)) for c in self.switch_cases(ch, i)])
             todo.extend((key, t) for t in self.next_code(ch, ins))
             if ins.name == 'CALL_GLOBAL':
                 t = C.static(ins.args[1], {}, self.cid(key))
