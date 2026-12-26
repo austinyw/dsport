@@ -845,8 +845,9 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
     DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
     and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
-    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
-    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    stays as the object's place mark instead. Invisible, except for an object a script tests with See(), which
+    skips invisible actors. IE_NOCIRCLE lets clicks through to the pile under the mark: GemRB offers a click to
+    hidden actors too before it looks for a container. Returns (count, sorted place marks)."""
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
         for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
@@ -861,7 +862,8 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
                                  script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
+                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]))
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
