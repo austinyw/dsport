@@ -40,7 +40,7 @@ from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, me
 from translate import runtime as R
 from translate.instances import alive_blocks
 from translate.loops import INCDEC, cell_loop
-from translate.dlgportraits import default_pic, wrap_file
+from translate.dlgportraits import HELPER_LEAVES, default_pic, walk_after_helper, wrap_file
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
@@ -6020,6 +6020,9 @@ def narrator_choice(pics, roots, have):
     return pid if pid in have else 0
 
 
+_RESPONSE = re.compile(r'^  RESPONSE #.*?^END', re.M | re.S)
+
+
 def narrator_dialogs(ctx, src_dir, have):
     """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
     Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
@@ -6041,7 +6044,10 @@ def narrator_dialogs(ctx, src_dir, have):
         if f.lower().endswith('.baf'):
             p = os.path.join(bdir, f)
             t = open(p, encoding='utf-8', newline='').read()
-            t2 = start.sub(sub, t)
+            # a response that sends a creature to Player1 and opens a dialog: it waits until the helper has gone, the
+            # ticks before the dialog opens included (dlgportraits.walk_after_helper)
+            t2 = _RESPONSE.sub(lambda m: walk_after_helper(m[0], 2 * HELPER_LEAVES) if 'DSNAR' in m[0] else m[0],
+                               start.sub(sub, t))
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
     paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
