@@ -500,12 +500,18 @@ def visit_copies(text, loops, names):
                       [f'SetScriptName("{n}","{me}")', 'Continue()'])
         for head in heads(again):
             for same in passes.values():
-                rest, acts = same[0]
-                # not what one head's actions alone do (the counts of the object before); the last block of a random
-                # choice is its else (two rolls could miss both, and the resume point would go on)
-                acts = [x for x in acts if all(x in other for _, other in same)]
-                block(head + [x for x in rest if not x.startswith('!RandomNum')],
-                      [y for x in acts for y in ((x, gone) if x == kill else (x,))])
+                # one block per roll, also when the rolls leave to one resume point: their common actions alone lost the
+                # clone of the Skull Temple's fall (GPL 119@0x1038), and a missed roll left the loop with Tari standing
+                rolls = collections.defaultdict(list)
+                for rest, acts in same:
+                    rolls[tuple(x for x in rest if x.lstrip('!').startswith('RandomNum'))].append((rest, acts))
+                for _, alike in sorted(rolls.items(), key=lambda r: -sum(not x.startswith('!') for x in r[0])):
+                    rest, acts = alike[0]
+                    # not what one head's actions alone do (the counts of the object before); the last block of a random
+                    # choice is its else (two rolls could miss both, and the resume point would go on)
+                    acts = [x for x in acts if all(x in other for _, other in alike)]
+                    block(head + [x for x in rest if not x.startswith('!RandomNum')],
+                          [y for x in acts for y in ((x, gone) if x == kill else (x,))])
     i = text.index('IF\n') if text.startswith('IF\n') else text.index('\nIF\n') + 1
     return text[:i] + '// the loops below take every copy of their object (instances.visit_copies)\n' + \
         '\n'.join(out) + '\n' + text[i:]
