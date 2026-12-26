@@ -1629,9 +1629,10 @@ class InitBuilder:
         who = C.unwrap(ins.args[0])
         return not (who[0] == 'name' and who[1] in getattr(self.ctx, 'no_ojff', ()))
 
-    def in_switch(self, key, addr):
-        """Is addr inside a COMPARE .. CMPEND (its CMPEND comes before any other switch opened from here on)?"""
-        ch, depth = self.chunk(key), 0
+    def in_switch(self, key, addr, around=0):
+        """Is addr inside a COMPARE .. CMPEND (its CMPEND comes before any other switch opened from here on), with
+        `around` more switches around it?"""
+        ch, depth = self.chunk(key), around
         k = ch.index(addr)
         for ins in ch.ins[k:] if k is not None else ():
             if ins.name == 'COMPARE':
@@ -1664,6 +1665,9 @@ class InitBuilder:
                     out.append((k, done[k] + (False,)))
             else:
                 out.append((k, self.left_draw(key, addr, env, *env[k]) if k == here else env[k]))
+        for d, p in enumerate([*stack, (key, addr)]):      # the switches around those, in the same routine
+            if ('cmpo', d) in env and self.in_switch(*p, 1):
+                out.append((('cmpo', d), env['cmpo', d]))
         return tuple(out)
 
     def left_draw(self, key, addr, env, expr, matched, skipped):
@@ -2453,6 +2457,7 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
+                C.open_switch(env, len(stack), env.get('cmp_at'))
                 env[('cmp', len(stack))] = (ins.args[0], False, False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
@@ -2503,7 +2508,10 @@ class InitBuilder:
                     addr = gplir.addr_of(ins.args[0]); continue
                 addr = nxt; continue
             if n == 'CMPEND':
-                env.pop(('cmp', len(stack)), None); addr = nxt; continue
+                at = C.close_switch(env, len(stack))
+                if at is not None:
+                    env['cmp_at'] = at
+                addr = nxt; continue
             if n == 'SET' and (step := self.party_step(ins, env, cid)):
                 vk, slot = step
                 name = C.var_name(ins.args[0][1], ins.args[0][2], cid)

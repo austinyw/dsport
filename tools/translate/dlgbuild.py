@@ -457,7 +457,7 @@ class DialogBuilder:
             return env
         read = set()
         for x, v in env.items():
-            if x == 'accum' or isinstance(x, tuple) and x[0] == 'cmp':     # tests still to come
+            if x == 'accum' or isinstance(x, tuple) and x[0] in ('cmp', 'cmpo'):     # tests still to come
                 self._reads(v, chunk, read)
                 for f in stack:
                     self._reads(v, f[0], read)
@@ -598,7 +598,7 @@ class DialogBuilder:
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or C.scratch_name(k) in names
+                    (k[0] in ('cmp', 'cmpo') or C.scratch_name(k) in names
                      or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
                      or (k[0] == 'f25' and len(k) == 3 and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
@@ -953,6 +953,7 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
+                C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
             if n == 'IFCOMPARE':
@@ -981,7 +982,7 @@ class DialogBuilder:
                     addr = gplir.addr_of(ins.args[0]); continue
                 addr = nxt; continue
             if n == 'CMPEND':
-                env.pop(('cmp', len(stack)), None); addr = nxt; continue
+                C.close_switch(env, len(stack)); addr = nxt; continue
             if n == 'SET':
                 alts = self.set_forks(ins, env, chunk)
                 if alts:                                   # SEARCH / RAND: one alternative per value
@@ -1708,12 +1709,12 @@ class DialogBuilder:
             if n in ('ELSE', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'COMPARE':
-                env[('cmp', level)] = (ins.args[0], False); addr = nxt; continue
+                C.open_switch(env, level); env[('cmp', level)] = (ins.args[0], False); addr = nxt; continue
             if n == 'ORELSE':
                 addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', level), (None, False))[1] else nxt
                 continue
             if n == 'CMPEND':
-                env.pop(('cmp', level), None); addr = nxt; continue
+                C.close_switch(env, level); addr = nxt; continue
             if n == 'IF':
                 test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, ch.false_target(ins)
                 t_env, f_env = dict(env), dict(env)
