@@ -5122,8 +5122,8 @@ def scan_times(gpldata, field_types):
 # Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
 # address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
 # (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
-# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255. DS2 GPL 27@0x0162 is the
-# same for its healers (GPL 127, 140, 182): gflag[74] = 1, else 0.
+# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255. DS2 GPL 27@0x0162, the
+# same for its healers, is not one: other scripts read its gflag[74], so it runs in the game (onecall's member()).
 def _party_hurt():
     return ('or', [('lit', f'HPPercentLT(Player{p},100)') for p in PARTY_SLOTS]
             + [('lit', f'StateCheck(Player{p},{STATE_STUNNED})') for p in PARTY_SLOTS])
@@ -5140,7 +5140,6 @@ def _carried(chunk, ids, every):
 FRUIT = (31940, 31941, 31942, 31950, 31951, 31952, 31960, 31961, 31962, 31970, 31971, 31972, 31973, 31980, 31981, 31990)
 
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))},
-                  ('ds2', 27, 0x0162): lambda: {('gflag', 74): ((1, _party_hurt()), (0, ('not', _party_hurt())))},
                   ('ds2', 304, 0x1396): lambda: _carried(304, FRUIT, range(31940, 31991)),
                   ('ds2', 286, 0x0d02): lambda: _carried(286, range(951, 959), range(951, 959))}
 # ... whose flags say what the party carries. The scripts clear one as its thing is given away: nothing to do then
