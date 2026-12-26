@@ -3236,6 +3236,7 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+BOX_CELLS = '_box_cells'     # a script dialog's env: (axis, op, constant, answer) of the box that started it
 OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
 
 
@@ -3263,6 +3264,10 @@ def _pos_cmp(l, op, r, env, chunk):
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and env.get(BOX_CELLS) and (env.get('getxy') or env.get('_reg_getxy')) in WalkBoxes.WALKER:
+                for *test, hit in env[BOX_CELLS]:          # a dialog a move box started (bafbuild.box_cells)
+                    if test == [AXIS[a[2]], o, c]:
+                        return ('const', hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)

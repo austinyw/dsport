@@ -721,7 +721,8 @@ class InitBuilder:
                 **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         self.dlg_code |= {(key, addr), *stack}
-        name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
+        seed.update(self.box_cells(key, addr, stack, env))
+        name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
         # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
         # dialog knows only `seed`: a number static on this path is still a token there (GPL 124@0x0408 lbignum[0]).
@@ -744,6 +745,56 @@ class InitBuilder:
             actions += C.SHOT_ACTIONS
         actions.append(DIALOG_START.format(name))
         return True
+
+    def box_cells(self, key, addr, stack, env):
+        """{core.BOX_CELLS: ((axis, op, constant, answer), ...)}: what the move or exit box that fired answers to the
+        cell tests of the dialog a region script starts. Its DSC globals tell where Player1 is by then: one who walked
+        straight through a one-cell strip got the wrong page (task move-box-dialog-cell-late). Boxes that answer
+        differently get a script each (core.WalkBoxes.split), and so a dialog of their own."""
+        if self.walk_box is None or env.get('getxy') not in C.WalkBoxes.WALKER:
+            return {}
+        out = []
+        for axis, op, c in sorted(self.cell_tests([(key, addr), *stack])):
+            hit = self.walk_box.test(C.axis_bounds(axis, op, c), op)
+            if isinstance(hit, bool):
+                out.append((axis, op, c, hit))
+        return {C.BOX_CELLS: tuple(out)} if out else {}
+
+    def cell_tests(self, starts):
+        """The tests {(axis, op, constant)} of gname[1]/[2] that code running from `starts` can reach."""
+        todo, seen, out = list(starts), set(), set()
+
+        def find(e):
+            if isinstance(e, tuple) and e and e[0] == 'bin' and isinstance(e[1], (list, tuple)):
+                parts = [C.unwrap(x) if isinstance(x, tuple) else x for x in e[1]]
+                for l, op, r in zip(parts, parts[1:], parts[2:]):
+                    for a, o, b in ((l, op, r), (r, C._FLIP.get(op), l)):
+                        if o in C._FLIP and isinstance(a, tuple) and a[:2] == ('var', 'gname') and a[2] in C.AXIS and \
+                                isinstance(b, tuple) and b[0] == 'num':
+                            out.add((C.AXIS[a[2]], o, b[1]))
+            if isinstance(e, (list, tuple)):
+                for x in e:
+                    find(x)
+        while todo:
+            key, a = todo.pop()
+            if (key, a) in seen:
+                continue
+            seen.add((key, a))
+            try:
+                ch = self.chunk(key)
+            except Exception:                              # a call into a chunk the game lacks
+                continue
+            i = ch.index(a)
+            if i is None:
+                continue
+            ins = ch.ins[i]
+            find(self.read_args(ins))
+            todo.extend((key, t) for t in self.next_code(ch, ins))
+            if ins.name == 'CALL_GLOBAL':
+                t = C.static(ins.args[1], {}, self.cid(key))
+                if isinstance(t, int):
+                    todo.append((('GPL ', t), C.call_entry(t, gplir.addr_of(ins.args[0]))))
+        return out
 
     def dialog_seed(self, chunk, stack, env):
         """The static values on this path that a TELEPORT of the dialog's code may read (in its chunk and the
