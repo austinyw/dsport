@@ -849,7 +849,7 @@ _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Globa
                        r'AddJournalEntry|PlaySound\w*|PlaySong|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef|'
                        r'AddXPObject|AddXP2DA|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
 # DS1: a door, unless the call looks along a line of sight, and the picture beside the text
-_DOOR = re.compile(r'(?:OpenDoor|CloseDoor)\("DR\d+"\)|ApplySpell\("DSPIC\d+",\w+\)')
+_DOOR = re.compile(r'(?:OpenDoor|CloseDoor|Lock)\("DR\d+"\)|ApplySpell\("DSPIC\d+",\w+\)')
 
 
 _GOLD = re.compile(r'(?:Give|Take)(?:Party|Object)Gold(?:Global)?\(')     # ... which only a call that counts money sees

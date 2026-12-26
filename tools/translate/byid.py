@@ -131,7 +131,7 @@ FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 31
 # Who can be the attacker (gname[6]) that a handler gives triggers to, when no party member is: {(chunk, first, last
 # address): ids}. The party's attacks take another branch or do nothing here (actions._party_register), so it is a
 # creature a spell turned on its own side: the arena's guards (137), the temple's 9 hit by its two companions (114)
-ATTACKERS = {('ds1', 137, 0x0fa5, 0x115b): FROM_CALLERS['ds1', 137, 0x0fa5, 0x115b],
+ATTACKERS = {('ds1', 137, 0x0fa5, 0x11bb): FROM_CALLERS['ds1', 137, 0x0fa5, 0x115b],
              ('ds1', 114, 0x0b94, 0x0c4d): frozenset({64, 142}), ('ds1', 18, 0x0293, 0x02ca): frozenset({58})}
 # The levers and doors whose USE starts a talk that orders gname[6], the party member who clicked: he has no sight
 # trigger for CLEAR_LOS to remove (GPL 137@0x11b2, from GPL 138@0x0300, 0x0331 and 0x0393)
