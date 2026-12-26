@@ -1358,7 +1358,7 @@ def static(e, env, chunk):
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     if t == 'call' and e[1].name == 'REQUEST' and env.get(gamelevel.KEY) is not None and gamelevel.is_level(e[1]):
         return env[gamelevel.KEY]
-    if t == 'call' and e[1].name == 'REQUEST' and GAME == 'ds2' and e[1].args[:1] == (('num', 50),):
+    if t == 'call' and e[1].name == 'REQUEST' and GAME == 'ds2' and e[1].args and e[1].args[0] == ('num', 50):
         return DS2_CD_SPEECH                      # `lnum[0] = REQUEST(50, ..)` before each of GPL 211's lines
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
