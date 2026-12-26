@@ -1755,7 +1755,7 @@ class InitBuilder:
                 break
             for i in more:
                 stay[i] = True
-        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
+        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets and not C.is_copy_clear(a)
                for s, a in zip(stay, actions)) < PREFIX_MIN:
             return actions
         kept = [a for s, a in zip(stay, actions) if s]
@@ -1830,7 +1830,8 @@ class InitBuilder:
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
             # SetGlobals under 14 triggers)
             saved = (len({flat(acts) for acts in finals}) - 1) * sum(len(a) + 5 for a in body[pid]
-                                                                      if not a.startswith(('//', self.PREFIX)))
+                                                                      if not a.startswith(('//', self.PREFIX))
+                                                                      and not C.is_copy_clear(a))
             # an earlier prefix in its body that goes back inline: so does this one (its actions that stayed with
             # the path are below this one's placeholder, not in this block)
             inner_ok = all(a in good for a in body[pid] if a.startswith(self.PREFIX))
@@ -2832,7 +2833,10 @@ class InitBuilder:
 
 def bcs_estimate(paths):
     """Rough BCS bytes of a unit's blocks (InitBuilder.resolve_prefixes): Continue() blocks stand alone, the
-    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300."""
+    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300.
+    A new copy's allegiance clears (C.is_copy_clear) count nothing: they are instant and few, but with them D1RG1D's
+    init took other joins, and its lever answered 3 s later (task allegiance-template-carryover, lever_guards)."""
+    paths = [(f, [a for a in acts if not C.is_copy_clear(a)]) for f, acts in paths]
     def triggers(f):
         try:
             t = C.to_triggers(f)
