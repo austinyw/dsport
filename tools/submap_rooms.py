@@ -227,7 +227,7 @@ class World:
                     talks[f'DS{x["oid"]}'].add(x['dialog'])
             script = a.get('script')
             for b in self.blocks(self.bafs.get(script, '')):
-                here = {(r, MAIN)} if f'AreaCheckObject("{self.tag}RG{r:02X}"' in b else \
+                here = {(r, MAIN)} if self.of_init(r, b) else \
                     {(r, MAIN)} | {k for k in self.opened if k[0] == r}
                 for d in set(TALK.findall(b)):
                     add(d, here)
@@ -309,6 +309,13 @@ class World:
                     r = int(a[4:], 16) if a.startswith(self.tag + 'RG') else None
                     if r in {c[0] for c in ctx[n]}:
                         ctx[n] = ctx[n] | {(r, self.place(r, x, y))}
+
+    def of_init(self, r, block):
+        """Whether block belongs to region r's init (bafbuild: it tests the region area and DS_AREA). A block with the
+        region test alone is the original's "in this region" (GPL 197 in region 3E), and runs in the rooms too."""
+        tests = block.split('\nTHEN\n')[0].split('\n')
+        return f'  AreaCheckObject("{self.tag}RG{r:02X}",Player1)' in tests and \
+            any(x.lstrip(' !').startswith('Global("DS_AREA","GLOBAL",') for x in tests)
 
     @staticmethod
     def blocks(text):
@@ -695,8 +702,8 @@ class World:
                 n = re.match(r'(!?)(\w+)\("(\w+)"', t)
                 more = [[t]]
                 box, there = PILE.match(t), IN_AREA.match(t)
-                if there and self.game == 'ds1' and int(there[2], 16) in rs:
-                    # "in this region": in any of the places the script runs in (DS2's scripts: ds2-room-region-tests)
+                if there and int(there[2], 16) in rs:
+                    # "in this region": in any of the places the script runs in
                     r = int(there[2], 16)
                     got = [f'{there[1]}AreaCheckObject("{self.name(*c)}",{there[3]}' for c in sorted(ctx, key=str) if c[0] == r]
                     more = [[g] for g in got] if there[1] else [got]
@@ -982,8 +989,8 @@ class World:
                 got = scripts[r, p] = {}
                 todo = (lambda t: t) if p is MAIN else lambda t: re.sub(r'(?m)^\s*// TODO.*\n', '', t)   # the region's script has them
                 main = todo(self.bafs.get(a['script'], ''))
-                if p is not MAIN:                          # no init in a room: its guard names the region area
-                    main = ''.join(b for b in self.blocks(main) if not re.search(rf'(?m)^  AreaCheckObject\("{self.tag}RG{r:02X}",Player1\)$', b))
+                if p is not MAIN:                          # no init in a room; any other test for the region holds there too
+                    main = ''.join(b for b in self.blocks(main) if not self.of_init(r, b))
                 got[a['script']] = self.script(main, {(r, p)}, a['script'], init=p is MAIN)
                 for s in sorted({x['script'] for x in a['regions'] if x.get('script') in self.bafs
                                  and p in self.homes[r].get(x.get('name'), {MAIN})}):
@@ -1479,6 +1486,18 @@ def selftest():
     either = '  AreaCheckObject("D11D00",Player1)\n  AreaCheckObject("D1RG1D",Player1)\n'
     assert '  OR(2)\n' + either in files['DS55'] and either.replace('  A', '  !A') in files['DS55'], files['DS55']
     assert '!Exists(Player1[3792.1728.3984.1920])' in scripts[0x1D, MAIN]['D1RG1D'], scripts[0x1D, MAIN]['D1RG1D']
+    # DS2's rooms alike: a creature script asks for its room and the region area; another region's test stays
+    w = World({}, {}, {}, {(0x3E, 0)}, {}, game='ds2')
+    test = 'IF\n  %sAreaCheckObject("D2RG3E",Player1)\nTHEN\n  RESPONSE #100\n    Enemy()\nEND\n'
+    both, ways = {(0x3E, 0), (0x3E, MAIN)}, ('  AreaCheckObject("D23E00",Player1)\n', '  AreaCheckObject("D2RG3E",Player1)\n')
+    assert w.script(test % '', both, 'DS124') == 'IF\n  OR(2)\n' + ''.join(ways) + test.split('\n', 2)[2], w.script(test % '', both, 'DS124')
+    out = w.script(test % '!', both, 'DS124')
+    assert ''.join(ways).replace('  A', '  !A') in out and 'OR(' not in out, out
+    assert w.script(test % '', {(0x3D, MAIN)}, 'DS124') == test % ''
+    # and a room's copy of the area script leaves out the init's blocks, not each block that asks for the region
+    assert not w.of_init(0x3E, test % '') and not w.of_init(0x3E, test % '!')
+    for tests in ('  !Global("DS_AREA","GLOBAL",1062)\n  ', '  Global("DS_AREA","GLOBAL",1062)\n  '):
+        assert w.of_init(0x3E, (test % '').replace('IF\n  ', 'IF\n' + tests)), tests
     # a block that ends in its own False() works by its conditions (bafbuild.mirror_blocks): it stays, with a guard
     # before them where the places differ; one that gets a False() here goes
     quiet = 'IF\n%s  Global("V","LOCALS",0)\n  TriggerSetGlobal("LOCALSV",1)\n  False()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n'
