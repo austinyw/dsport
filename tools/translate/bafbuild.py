@@ -39,6 +39,7 @@ from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, me
     renameloop, toggles, tryhints
 from translate import runtime as R
 from translate.instances import alive_blocks
+from translate.loops import INCDEC, cell_loop
 from translate.dlgportraits import default_pic, wrap_file
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -68,60 +69,6 @@ JOIN_BIG_MAX = 60
 # up to eight of them behind its loops (task ds2-rg33-init-slow)
 FEW_PASSES = {'PD2RG33'}
 FEW_DEPTH, FEW_PATHS = 9, 128
-INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
-          'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
-# InitBuilder.cell_loop: the REQUESTs (doors, toggles, cells, allegiance) and the other instructions of a loop that
-# runs whole in one response
-LOOP_REQUESTS = {2, 5, 10, 11, 12, 13, 18}
-LOOP_FLOW = {'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'IFCOMPARE', 'CMPEND', 'HUNT'}
-
-
-def has_call(x):
-    """Does expression `x` hold a call (RAND, RANGE, a query)?"""
-    return isinstance(x, (tuple, list)) and (x[:1] == ('call',) or any(has_call(y) for y in x))
-
-
-def cell_loop(ch, start, wend, env, cid):
-    """The loop start..wend only works cells and doors (LOOP_REQUESTS), its counters known here: DS2 GPL
-    189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone, GPL 27@0x01bf a row or column its caller names, GPL
-    94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full, in a script and in a dialog;
-    one pass per tick lost the counters (cut carries none of a loop) and did the first cell only
-    (cell-loops-all-cells). Every value it reads must be a known number and come from no call, so each test of its
-    WHILE is decided and it ends. A variable the body sets before anything else (GPL 74@0x11b8, each row's column) need
-    not be known yet."""
-    from translate.dlgbuild import DialogBuilder
-    reads, todo, seen, own, first = set(), [(ch.at[start], ch.at[wend] + 1)], set(), set(), True
-    while todo:
-        lo, hi = todo.pop()
-        for i in ch.ins[lo:hi]:
-            if first and i.name == 'SET' and i.args[0][0] == 'var' and C.var_key(i.args[0], cid) not in reads \
-                    and not has_call(i.args[-1:]):
-                now = set()
-                DialogBuilder._reads(i.args[-1:], cid, now)
-                if C.var_key(i.args[0], cid) not in now:
-                    own.add(C.var_key(i.args[0], cid))
-            elif i.addr > start and i.name != 'WHILE':     # behind the loop's own ACCUM and WHILE
-                first = False
-            if i.name == 'REQUEST':
-                if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
-                    return False
-                DialogBuilder._reads(i.args, cid, reads)
-            elif i.name == 'CALL_LOCAL':
-                at = ch.index(gplir.addr_of(i.args[0]))
-                end = next((k for k in range(at, len(ch.ins)) if ch.ins[k].name == 'LOCAL_RET'), None) \
-                    if at is not None else None
-                if end is None:
-                    return False
-                if at not in seen:
-                    seen.add(at); todo.append((at, end))
-            elif i.name in ('ACCUM', 'SET', 'COMPARE'):
-                if has_call(i.args[-1:]):
-                    return False
-                DialogBuilder._reads(i.args[-1:], cid, reads)
-            elif i.name not in LOOP_FLOW and i.name not in INCDEC:
-                return False
-    reads = {k for k in reads - own if k[0] != 'gname'}    # an object register (REQUEST's `who`), no counter
-    return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
 
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
