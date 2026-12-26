@@ -521,10 +521,12 @@ JOIN = {
     0x45: {1: (2,)},              # the ruins: GPL 327 shows the corner behind the rubble first
 }
 # Cells two rooms' borders share that belong to the larger one, {region: ((rect, index), ...)}: elsewhere the smallest
-# room owns them. Read off the regions' pictures; what stands there is the larger room's.
+# room owns them. A move box is owned with its cells, so one that leads out of a room must stay that room's. Read off the regions' pictures; what stands there is the larger room's.
 CLAIMS = {
-    0x33: (((64, 17, 65, 3), 2),),                              # the north wall of the burnt ground floor, with its door
+    # the north wall of the burnt ground floor, with its door; the box in front of the door (Move3) is the vault's way out
+    0x33: (((64, 17, 7, 3), 2), ((74, 17, 55, 3), 2), ((71, 18, 3, 2), 2)),
     0x36: (((84, 25, 42, 1), 1),),                              # the last row of ground of room 1
+    0x3B: (((30, 30, 4, 1), 4),),                               # the foot of room 4's way south, with its box (Move9)
     0x3C: (((27, 46, 4, 51), 4),),                              # the west bulges of the winding path
     0x41: (((65, 29, 7, 11), 1), ((65, 40, 12, 7), 1)),         # two capes of the main island, one with a cave mouth
 }
@@ -786,7 +788,8 @@ def selftest():
            [s.rect for s in t[0x3D]] == [(0, 0, 128, 49), (0, 49, 128, 49)], 'the volcano temple: GPL 210 and 218'),
           (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
-          (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
+          (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 18) == 2 and room_at(0x33, 72, 17) == 1 and
+           room_at(0x3B, 32, 30) == 4, 'CLAIMS'),
           (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62: D23E00, an area of its own'),
           (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601, an area of its own'),
           (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
