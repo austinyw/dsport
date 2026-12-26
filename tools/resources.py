@@ -28,8 +28,9 @@ from ctypes import wintypes
 
 import buildlock, paths
 
-WORKER_PEAK_GB = 1.3        # commit of one pool worker at its peak: DS2 dialog drains, 2.0 measured 2026-12-11, 1.31
-                            # since paths.py sets OPENBLAS_NUM_THREADS=1 (DS1 workers: 1.67-1.87; 2026-12-18)
+WORKER_PEAK_GB = 1.0        # a pool's peak commit / its workers, measured 2026-12-25 (worker-peak-gb-remeasure): full
+                            # builds DS2 6.4 GB / 8, DS1 4.3 / 8; partial pools up to 0.92 a worker. One worker alone
+                            # reaches 1.3-2.2. Without try hints (DS_TRY_HINTS=off, or stale ones) 1.2-2.1 a worker
 COMMIT_RESERVE_GB = 16      # a pool leaves this much for harness GemRB runs and build parents
 STAGE_B_RESERVE_GB = 8      # a Stage B pool (at most 4 workers, ~1 min) leaves this much: with two 8-worker Stage A
                             # pools open, 10.7-12.2 GB was left after their reservations while free commit never fell
@@ -285,6 +286,12 @@ def selftest():
     assert vm_stat_gb('Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   65536.\n'
                       'Pages active: 9.\nPages inactive: 131072.\n') == 3
     size = lambda gb: max(1, min(8, int((gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
+    for free, want in ((59, [8, 8, 8]), (40, [8, 8, 8]), (32, [8, 8, 1]), (22, [6, 1, 1])):   # three pools in a row
+        got = []
+        for _ in want:
+            got.append(size(free))
+            free -= got[-1] * WORKER_PEAK_GB if got[-1] > 1 else 0                     # serial reserves nothing
+        assert got == want, (got, want)
     me = sys.modules[__name__]
     with tempfile.TemporaryDirectory() as tmp, patch.multiple(me, DIR=tmp, POLL_S=0.05, WORKER_PEAK_GB=2.0):
         assert growth_gb(4, []) == 8 and growth_gb(2, [0.5, 3.0, 0.1]) == 1.5     # numbers below: 2 GB a worker
