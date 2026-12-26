@@ -420,6 +420,8 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
     enc = R._Encoder(env, chunk, ctx)
     n_here = max(times, default=0)
     text = f'spot({oid})' if n_here == 1 else (f'laid({oid},' if n_here else 'feet(') + f'{enc.point("Player1")})'
+    if n_here > 1 and env.get('_click_at') and oid == env.get('_click_host'):
+        text = f'g({env["_click_at"]})'                    # the clicked copy told where it stands (bafbuild.start_dialog)
     make = f'CreateCreatureImpassableAllowOverlap("{C.roll_name(item_id, 1)}",[@],0)'
     return R._call(enc, '|'.join([text] + [make] * n), ctx)
 

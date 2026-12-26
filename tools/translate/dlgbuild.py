@@ -611,7 +611,7 @@ class DialogBuilder:
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
                 out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
-            if C.GAME == 'ds1':                                    # unknown, but its own global has it (do_set)
+            if C.MORE_VALUES:                                      # unknown, but its own global has it (do_set)
                 out.update({f'_sum{k}': env[f'_sum{k}'] for k in list(out) if out[k] is C.OPAQUE and f'_sum{k}' in env})
             out.update({k: env[k] for k in flags})
             out.update({f'_was{k}': env[f'_was{k}'] for k in list(out) if f'_was{k}' in env})
@@ -1905,6 +1905,8 @@ class DialogBuilder:
         bits, a sum) gets the mark `_sum` (core.forget_bits): from the next page on tests read the global, and a
         computed expression may at once (runtime.held). Without such a write a mark of an earlier value goes."""
         tgt, val = ins.args
+        if tgt[:2] == ('var', 'lflag') and env.get(f'_cases{C.var_key(tgt, chunk)}') in C.CARRIED and C.static(val, env, chunk) == 0:
+            return                                         # the fruit is given away: the flag asks the party's packs
         key = C.var_key(tgt, chunk) if tgt[0] == 'var' and tgt[1] in condstore.NUMBERS else None
         n, held = len(actions), key is not None and (env.get(key) is not C.OPAQUE or f'_sum{key}' in env)
         self._do_set(ins, env, actions, chunk)

@@ -857,6 +857,13 @@ def _make(n, cre, *at):
 	return n
 
 
+def _stand(cre, at):
+	"""Creature `cre` at a point that a script saved, at once (translate/runtime.stand)."""
+	v = Eval(at)
+	GemRB.CreateCreature(0, "D1C%05d" % cre, v & 0xFFFF, v >> 16)
+	return 1
+
+
 def _number(who):
 	"""How many living creatures of the party's area match the object specifier `who`."""
 	n = 0
@@ -1027,7 +1034,7 @@ FUNCS = {
 	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
-	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone, "lay": _lay,
+	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone, "lay": _lay, "stand": _stand,
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,

@@ -202,6 +202,10 @@ class _Encoder:
 
     def scenery(self, oid, one):
         """An object no actor stands for: where the region has it (tools/cellmap.py)."""
+        at = self.env.get('_click_at')
+        if one and at and oid == self.env.get('_click_host'):      # the copy whose click started this dialog
+            return 'of(' + str(self.slot(('clicked',), lambda n: [
+                f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{at}")'])) + ')'
         if one and self.ctx.times_placed(self.ctx.region, oid) != 1:
             raise _No('which of the scenery')
         if oid in getattr(self.ctx, 'transformed', ()) or f'"{C.obj_script_name(oid)}"' in C.STORED_NAMES:
@@ -521,7 +525,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone|lay)\(')
+_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone|lay|stand)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -635,6 +639,11 @@ def copies_of(var, count, x, y, env, chunk, ctx):
     except _No:
         return None
     return _call(enc, text, ctx)
+
+
+def stand(cre, var, ctx):
+    """Creature `cre` at the point in the variable `var` (actions.clicked_at_var) -> actions."""
+    return _call([], f'stand({cre},g({var}))', ctx)
 
 
 def _object(enc, e):

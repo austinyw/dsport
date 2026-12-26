@@ -597,11 +597,33 @@ def _transform_contents(target, oid, env, chunk, ctx):
     return [x for acts in laid for x in acts] if all(laid) else None
 
 
-def _transform_clicked(src, oid, ctx):
+def clicked_at_var(src):
+    """Where the copy of scenery `src` stands whose click started a dialog (a point, as SaveObjectLocation packs it)."""
+    return f'TC_{src}'
+
+
+def clicked_gone_var(src):
+    """1: a dialog made something else of that copy."""
+    return f'TG_{src}'
+
+
+def becomes_creature(oid, ctx):
+    """Is `oid`, into which a script TRANSFORMs an object, a creature that scripts make?"""
+    return ctx.game == 'ds2' and ctx.is_made(oid)
+
+
+def _transform_clicked(src, oid, env, ctx):
     """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
     146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
     triggers. No actor to replace: the old object's click triggers go off, and `oid`'s click handlers share
     the old object's info point (bafbuild: ctx.click_host) at the same place."""
+    if becomes_creature(oid, ctx):
+        # the ghost of a robbed grave (GPL 324@0x0336): made at the copy whose click started this dialog, which then
+        # takes no more clicks (bafbuild.clicked_copy_block). The region's other graves stay as they are
+        from translate import runtime
+        ctx.creature(oid)
+        C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+        return runtime.stand(oid, clicked_at_var(src), ctx) + [f'SetGlobal("{clicked_gone_var(src)}","GLOBAL",1)']
     if not hasattr(ctx, 'click_host'):
         ctx.click_host = {}
     ctx.click_host[oid] = src
@@ -2263,7 +2285,7 @@ def _map_action(ins, env, chunk, ctx):
             src = env.get('_click_owner')
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
                                                                                    ('var', 'gname', 7)):
-                return _transform_clicked(src, oid, ctx), None
+                return _transform_clicked(src, oid, env, ctx), None
             return [], 'TRANSFORM of a computed object'
         if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
             oid = _static_object_id(ins.args[1], env, chunk)

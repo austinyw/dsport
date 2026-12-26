@@ -5069,6 +5069,8 @@ KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()
                   ('ds2', 27, 0x0162): lambda: {('gflag', 74): ((1, _party_hurt()), (0, ('not', _party_hurt())))},
                   ('ds2', 304, 0x1396): lambda: _carried(304, FRUIT, range(31940, 31991)),
                   ('ds2', 286, 0x0d02): lambda: _carried(286, range(951, 959), range(951, 959))}
+# ... whose flags say what the party carries. The scripts clear one as its thing is given away: nothing to do then
+CARRIED = {('ds2', 304, 0x1396), ('ds2', 286, 0x0d02)}
 # ... those that no call runs, but a menu's answer: where the walk goes on
 KNOWN_STRETCHES = {('ds2', 286, 0x0d02): 0x0db3}
 
