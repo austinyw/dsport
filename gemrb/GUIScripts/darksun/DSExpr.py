@@ -379,6 +379,18 @@ def _graze(me, x0, y0, scale, *oids):
 	return 0
 
 
+def _rise(oid, r, me, *geometry):
+	"""The places of scenery `oid` within less than r cells of `me`: Run gives the actions once for each, its point for
+	[@] (translate/loops.py rise). -> how many"""
+	me = _objects(me, *geometry)
+	if me and _where()[1] and _cells("O%d" % oid):
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		for x, y in _cells("O%d" % oid):
+			if _distance(me[0][0], (x, y)) < r:
+				_each_names.append("[%d.%d]" % ((x * CELL + CELL // 2 - x0) * scale, (y * CELL + CELL // 2 - y0) * scale))
+	return len(_each_names)
+
+
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
 
@@ -1044,7 +1056,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "called": _called, "reroll": _reroll,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "called": _called, "rise": _rise, "reroll": _reroll,
 }
 
 
@@ -1103,7 +1115,9 @@ def Run(text):
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if text.startswith(("each(", "called(")):
+		if text.startswith("rise("):
+			_execute([a.replace("[@]", at) for at in _each_names for a in actions])
+		elif text.startswith(("each(", "called(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)
