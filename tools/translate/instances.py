@@ -1242,9 +1242,9 @@ def alive_blocks(ctx, oid):
     Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
     v = core.alive_var(oid)
     return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
-            f'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSDY{oid}","GLOBAL",1)\n    Continue()\nEND\n\n'
             f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
+            f'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSDY{oid}","GLOBAL",1)\n    Continue()\nEND\n\n'
             f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\n    Continue()\nEND\n')
 
@@ -1301,10 +1301,11 @@ def lost_pass_blocks(oid, n):
 
 
 def count_lost_passes(src, areas, reads, come):
-    """Prepend lost_pass_blocks to the own script of each area where a counted object is placed, created or moved
-    to (`come`: {(area, oid)}) -> lines added."""
+    """Append lost_pass_blocks to the own script of each area where a counted object is placed, created or moved
+    to (`come`: {(area, oid)}) -> lines added. At the end: they queue IncrementGlobals, and while the queue holds one,
+    the SetGlobals of the blocks after it wait too, so a block that tests what the one before it set would miss it."""
     oids = sorted({int(a[4:]) for a, _c in reads if a})
-    names = {o: max(1, *(placed[o] for placed in areas.values())) for o in oids}
+    names = {o: max((1, *(placed[o] for placed in areas.values()))) for o in oids}
     added = 0
     for area, placed in areas.items():
         out = ''.join(lost_pass_blocks(o, names[o]) for o in oids if placed[o] or (area, o) in come)
@@ -1316,8 +1317,8 @@ def count_lost_passes(src, areas, reads, come):
         if 'instances.lost_pass_blocks' in t:
             continue                        # done already (a rerun on the same sources)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(out + t)
-        added += out.count('\n')
+            f.write(t.rstrip('\n') + '\n\n' + out)
+        added += out.count('\n') + 1
     return added
 
 
