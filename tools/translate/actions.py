@@ -2539,7 +2539,7 @@ def _map_action(ins, env, chunk, ctx):
             # deaf to AttackedBy (task ds2-road-group-gnum-readers)
             return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'], None
         # nor here: a follower that GemRB leaves standing behind another creature could not try again
-        # (bafbuild.follow_aside). StopMoving ends what it does, and its own script walks from its next pass on
+        # (bafbuild.follow_through). StopMoving ends what it does, and its own script walks from its next pass on
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, 'StopMoving()')), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):

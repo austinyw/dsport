@@ -4827,8 +4827,7 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
 
 
-FOLLOW_TRIES = 6                # seconds a FOLLOW walk may take before it goes on by another way
-FOLLOW_ASIDE = ((72, 0), (-72, 0), (0, 54), (0, -54))        # px from the followed creature
+FOLLOW_TRIES = 6                # seconds a FOLLOW walk may take before it goes on through the others
 
 
 def solid(on):
@@ -4839,23 +4838,20 @@ def solid(on):
             '    SaveObjectLocation("LOCALSDSHERE","",Myself)\n    MoveToSavedLocation("DSHERE","LOCALS")\n')
 
 
-def follow_aside(oid, fw, test, tgt):
-    """The FOLLOW walk of `oid` is on and has not arrived in FOLLOW_TRIES seconds: it goes to a point beside `tgt`, and
-    through whoever stands in its way. When others stand round a target, GemRB's walk ignores them all and may lead up
-    to a creature it may not push aside. Once their circles touch, Movable::DoStep holds every step, whatever the
-    direction, so another goal alone frees nobody (task follow-walk-stuck-behind-npc: Alhena's guard at Jerrid).
-    {fw} = 2 while that walk is on (follow_solid ends it); it can't be held up, so it is given once."""
-    out = f'// FOLLOW: object {oid} has walked for {FOLLOW_TRIES} s: through the others, to a spot beside {tgt}\n'
-    for k, (x, y) in enumerate(FOLLOW_ASIDE, 1):
-        dice = f'  RandomNum({len(FOLLOW_ASIDE)},{k})\n' if k < len(FOLLOW_ASIDE) else ''
-        out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  GlobalTimerExpired("{fw}T","LOCALS")\n{dice}THEN\n'
-                f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",2)\n    StopMoving()\n{solid(0)}'
-                f'    MoveToObjectOffset({tgt},[{x}.{y}])\nEND\n')
-    return out
+def follow_through(oid, fw, test, tgt):
+    """The FOLLOW walk of `oid` is on and has not arrived in FOLLOW_TRIES seconds: it goes on through whoever stands in
+    its way. When others stand round a target, GemRB's path may lead up to a creature the walker may not push aside.
+    Once their circles touch, Movable::DoStep holds every step, whatever the direction, so another goal frees nobody
+    (task follow-walk-stuck-behind-npc: Alhena's guard at Jerrid). Not with MoveToObjectOffset: it wants one exact
+    point, and searches without end when somebody covers that. {fw} = 2 while this walk is on (follow_solid)."""
+    return (f'// FOLLOW: object {oid} has walked for {FOLLOW_TRIES} s: on through the others\n'
+            f'IF\n{test}  Global("{fw}","LOCALS",1)\n  GlobalTimerExpired("{fw}T","LOCALS")\nTHEN\n'
+            f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",2)\n    StopMoving()\n{solid(0)}'
+            f'    {C.follow_walk(tgt)}\nEND\n')
 
 
 def follow_solid(oid, fw):
-    """Before every walk block of `oid`: its walk through the others (follow_aside) is over, it is solid again."""
+    """Before every walk block of `oid`: its walk through the others (follow_through) is over, it is solid again."""
     return (f'\n// FOLLOW: the walk of object {oid} through the others is over\n'
             f'IF\n  Global("{fw}","LOCALS",2)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{fw}","LOCALS",0)\n{solid(1)}END\n')
@@ -4884,7 +4880,7 @@ def follow_blocks(ctx, oid):
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n')
         timer = '' if mates else f'    SetGlobalTimer("{fw}T","LOCALS",{FOLLOW_TRIES})\n'
         if not mates:
-            out += follow_aside(oid, fw, test, tgt)
+            out += follow_through(oid, fw, test, tgt)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{timer}    {walk}\nEND\n')
