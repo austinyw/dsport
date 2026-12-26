@@ -2528,6 +2528,13 @@ class InitBuilder:
             if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
                                                       env):
                 addr = nxt; continue
+            if n == 'CALL_LOCAL':
+                from translate import runtime
+                got = runtime.pick_routine(gplir.addr_of(ins.args[0]), env, cid, self.ctx)
+                if got is not None:                       # a search loop that Python runs (runtime.PICKERS)
+                    self.flush(env, actions)
+                    actions.extend(got)
+                    addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
                     and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)

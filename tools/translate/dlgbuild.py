@@ -828,6 +828,10 @@ class DialogBuilder:
                     actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := renameloop.translate(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and (got := loops.rise(ch, k, env, chunk, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and (got := loops.reroll(ch, k, env, chunk, self.ctx, None)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.away_loop(ch, k, env, chunk, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':
@@ -2041,6 +2045,9 @@ class DialogBuilder:
         acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
+        group = renameloop.orders(ins, chunk, self.ctx)
+        if group is not None:                         # the loop behind it renames the speaker too
+            actions.extend(group); return
         r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])

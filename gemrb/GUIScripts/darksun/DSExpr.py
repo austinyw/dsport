@@ -356,6 +356,41 @@ def _seek(r, me, x0, y0, scale, *oids):
 	return 0
 
 
+def _graze(me, x0, y0, scale, *oids):
+	"""GPL 45@0x0554: the first of the scenery `oids` within less than 2 cells of `me` -> its id + PC per copy (region
+	Obj<id>_<copy>; a picked one is switched off). None: 0, and `me` walks to the nearest of them (DSWX, DSWY)."""
+	GemRB.SetGlobal("DSWX", "GLOBAL", 0)
+	GemRB.SetGlobal("DSWY", "GLOBAL", 0)
+	me, best = _objects(me, x0, y0, scale), None
+	for oid in oids if me and _where()[1] else ():
+		left = [(_distance(me[0][0], c), k, c) for k, c in enumerate(_cells("O%d" % oid))
+			if GemRB.EvaluateString('IsActive("Obj%d_%d")' % (oid, k), True)]
+		if not left:
+			continue
+		near = min(left)
+		if near[0] < 2:
+			return oid + PC * near[1]
+		if best is None or near[0] < best[0]:
+			best = near
+	if best:
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		GemRB.SetGlobal("DSWX", "GLOBAL", max(0, (best[2][0] * CELL + CELL // 2 - x0) * scale))
+		GemRB.SetGlobal("DSWY", "GLOBAL", max(0, (best[2][1] * CELL + CELL // 2 - y0) * scale))
+	return 0
+
+
+def _rise(oid, r, me, *geometry):
+	"""The places of scenery `oid` within less than r cells of `me`: Run gives the actions once for each, its point for
+	[@] (translate/loops.py rise). -> how many"""
+	me = _objects(me, *geometry)
+	if me and _where()[1] and _cells("O%d" % oid):
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
+		for x, y in _cells("O%d" % oid):
+			if _distance(me[0][0], (x, y)) < r:
+				_each_names.append("[%d.%d]" % ((x * CELL + CELL // 2 - x0) * scale, (y * CELL + CELL // 2 - y0) * scale))
+	return len(_each_names)
+
+
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
 
@@ -393,6 +428,23 @@ def _chain(cond, r, me, copies, same, *geometry):
 			found.append(cell)
 			_each_names.append(name)
 	return len(_each_names)
+
+
+def _called(oid, copies):
+	"""The living `copies` (as in _each) that wear the id now: Run gives each of them the actions. -> how many"""
+	_each_names.extend(c[1][1] for c in copies[1] if _there(c[1][1]) and _is('CheckStat("%s",%d,179)' % (c[1][1], Eval(oid))))
+	return len(_each_names)
+
+
+def _reroll(v, x, n):
+	"""GPL `WHILE v == x: v = RAND(n)`: v, or one of the other numbers 0..n when v is x."""
+	v, x, n = Eval(v), Eval(x), Eval(n)
+	if v != x:
+		return v
+	if not 0 <= x <= n:
+		return FUNCS["rand"](n)
+	r = FUNCS["rand"](n - 1)
+	return r + (r >= x)
 
 
 def _id(k):
@@ -1020,7 +1072,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "chain": _chain,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "rise": _rise, "reroll": _reroll,
 }
 
 
@@ -1079,7 +1131,9 @@ def Run(text):
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if text.startswith(("each(", "chain(")):
+		if text.startswith("rise("):
+			_execute([a.replace("[@]", at) for at in _each_names for a in actions])
+		elif text.startswith(("each(", "chain(", "called(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)

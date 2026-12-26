@@ -697,6 +697,37 @@ def walk_near(objects, reach, env, chunk, ctx):
     return _walk_self('Myself', enc, text, ctx)
 
 
+# (game, chunk, address) of a routine -> (scenery ids, what is added to the id of the one taken, the counter it steps)
+PICKERS = {('ds2', 45, 0x0554): ((3519, 3520, 3521), 6, ('var', 'gnum', 43))}
+
+
+def pick_routine(addr, env, chunk, ctx):
+    """CALL_LOCAL of a routine of PICKERS -> actions, None: another call. GPL 45@0x0554, Soothsurg and the berries: its
+    WHILE looks for the first bush less than 2 cells from him (it becomes a picked one, REQUEST 9, and gnum[43] goes on) and
+    else for the nearest, to which he GOes. One script pass can't hold the loop's ranges, so Python runs it (DSExpr._graze)."""
+    row = PICKERS.get((C.GAME, chunk, addr))
+    area = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if row is None or area is None or not hasattr(area, 'region'):
+        return None
+    oids, off, count = row
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'graze(of({enc.point("Myself")}),{enc.geometry()},{",".join(map(str, oids))})'
+    except _No:
+        return None
+    x0, y0, scale = (int(v) for v in enc.geometry().split(','))
+    for oid in oids:
+        at = [(x, y) for x, y, _z, _fl, o in area.region.etab if abs(o) == oid]
+        for k, (x, y) in enumerate(at):              # the new object stands where the bush was, as when the party picks it
+            text += (f'|#{oid + 32768 * k}|TriggerActivation("Obj{oid}_{k}",0)|CreateCreatureImpassableAllowOverlap('
+                     f'"{ctx.creature(oid + off)}",[{(x - x0) * scale}.{(y - y0) * scale}],0)|'
+                     f'IncrementGlobal("{C.var_name(count[1], count[2], chunk)}","GLOBAL",1)')
+    key = C.var_key(count, chunk)
+    C._written(env, key)
+    env[key] = C.STALE
+    return _walk_self('Myself', enc, text, ctx)
+
+
 def _walk_self(who, enc, text, ctx):
     acts = _call(enc, text, ctx)
     return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
