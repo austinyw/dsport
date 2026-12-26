@@ -1152,6 +1152,7 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
+    woken_names(world, files, scripts)
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
     for (r, i), why in sorted(world.problems.items(), key=str):
@@ -1200,6 +1201,59 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     print(f'  cross-room references written: {sum(world.refs.values())} '
           + ' '.join(f'{tag}RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
     return n
+
+
+def woken_names(world, files, scripts):
+    """The awake copies of a still object that is placed several times (doors.SLEEPERS) get names of their own in the
+    texts of World.run, in place. A TRANSFORM gives them all the name of their CRE, DS260, and the one that turns them
+    back reached one of them (region 3A's slaves; task ds2-slaves-gone-after-elder-brain). Each names the newest actor
+    called DS260 as it wakes, and the newest DS6260 as it lies down again, so every copy has one name each time, though
+    perhaps another copy's. Only for creatures that turn back and that no trigger or other argument names: a test sees
+    the one actor of that name."""
+    if world.game != 'ds2':
+        return
+    copies = collections.Counter()
+    for r, still in doors.SLEEPERS.items():
+        n = collections.Counter(x.get('oid') for x in world.areas[r]['actors']) if r in world.areas else {}
+        for s in still:
+            copies[s] = max(copies[s], n.get(s, 0))
+    texts = {**world.bafs, **world.dlgs, **files}
+    every = list(texts.values()) + [t for got in scripts.values() for t in got.values()]
+    for s, n in sorted(copies.items()):
+        c = s - 6000
+        back = f'ActionOverride("DS{c}",CreateCreatureObjectOffset("D1C{s:05d}",Myself,[0.0]))'
+        if n < 2 or not any(back in t for t in every):
+            continue
+        order = re.compile(rf'^ *(?:ActionOverride|ChangeEnemyAlly|ChangeSpecifics)\("DS{c}",(?!.*"DS{c}").*$')
+        if any(not order.match(ln) for t in every if f'DS{c}"' in t for ln in t.split('\n') if f'DS{c}"' in ln):
+            continue
+        for name, t in texts.items():
+            new = name_woken(t, c, s, n)
+            if new != t:
+                files[name] = new
+        for got in scripts.values():
+            for name, t in got.items():
+                got[name] = name_woken(t, c, s, n)
+
+
+def name_woken(text, c, s, n):
+    """BAF or D `text` with the n copies of creature c, awake, and of its still object s named one by one."""
+    if f'"DS{c}"' not in text and f'"D1C{c:05d}"' not in text:
+        return text
+    wake = re.compile(rf'^( *)ActionOverride\("DS{s}(_\d+)",CreateCreatureObjectOffset\("D1C{c:05d}",Myself,')
+    order = re.compile(rf'^( *(?:ActionOverride|ChangeEnemyAlly|ChangeSpecifics)\("DS{c})(",.*)$')
+    down = f'CreateCreatureObjectOffset("D1C{s:05d}",Myself,'
+    out = []
+    for ln in text.split('\n'):
+        out.append(ln)
+        if m := wake.match(ln):
+            out.append(f'{m[1]}ActionOverride("DS{s}{m[2]}",SetScriptName("DS{c}","DS{c}{m[2]}"))')
+        elif m := order.match(ln):
+            for k in range(2, n + 1):
+                out.append(f'{m[1]}_{k}{m[2]}')
+                if down in ln:
+                    out.append(f'{m[1]}_{k}",SetScriptName("DS{s}","DS{s}_{k}"))')
+    return '\n'.join(out)
 
 
 def write_links(world, key, links, region, part):
@@ -1458,6 +1512,18 @@ def selftest():
     assert '"DS6540"' not in far and 'DSK3A' not in far and \
         far.index('D1C06540') < far.index('ActionOverride("DS540",DestroySelf())') < far.index('LeaveAreaLUA'), far
     assert room.index('ActionOverride("DS6540",CreateCreature') < room.index('ActionOverride("DS6540",DestroySelf())'), room
+    # its copies wake with names of their own, so that all of them lie down again; not when a trigger asks for one
+    twice = dict(area3a, actors=area3a['actors'] + [dict(actor(6540, 1400, 267, ''), script_name='DS6540_2')])
+    w = World({0x3A: twice}, {}, {}, {(0x3A, 0)})
+    down = '    ActionOverride("DS540",CreateCreatureObjectOffset("D1C06540",Myself,[0.0]))\n    ActionOverride("DS540",DestroySelf())\n'
+    up = '    ActionOverride("DS6540_2",CreateCreatureObjectOffset("D1C00540",Myself,[0.0]))\n'
+    for more, named in (('', True), ('  InMyArea("DS540")\n', False)):
+        texts = {'G0010001': more + down + up}
+        woken_names(w, texts, {})
+        got = texts['G0010001']
+        assert (got.count('"DS540_2"') == 4) == named and (got != more + down + up) == named, got
+        assert not named or '"DS540_2",SetScriptName("DS6540","DS6540_2")' in got and \
+            '"DS6540_2",SetScriptName("DS540","DS540_2")' in got, got
     # a creature that can stand in two places turns its own side at once, and by mail for a copy in the other place
     pair = dict(area, script='D2RG3A', actors=[actor(8, 1263, 267, ''), actor(8, 2600, 200, '')])
     w = World({0x3A: pair}, {'D2RG3A': init.replace('D2RG42', 'D2RG3A').replace('1066', '1058'),
