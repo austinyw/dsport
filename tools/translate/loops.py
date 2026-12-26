@@ -26,6 +26,7 @@ these loops are known (`pack_step`):
 `cell_loop` is another kind, for both builders: a loop over doors and cells whose counters are known. It lives here and
 not in bafbuild, since dlgbuild must not import that (dialog-cache-dlgbuild-imports-bafbuild).
 """
+import itertools
 import gplir
 from translate import core as C
 
@@ -311,12 +312,15 @@ ALL_MONEY = 2000000000        # more than any party has: TakePartyGold takes wha
 
 def all_money(ch):
     """`v = gname[10]; CHANGE_MONEY(-1 * v)` (DS2 GPL 52@0x06f3, "Take what little I have"): all the party's money goes.
-    v was not known, so nothing was taken. In place."""
-    for a, b in zip(ch.ins, ch.ins[1:]):
+    v was not known, so nothing was taken. Not where v is read again before the routine ends: GPL 46@0x0c86 takes it off
+    a debt, which any payment would then have cleared. In place."""
+    for k, (a, b) in enumerate(zip(ch.ins, ch.ins[1:])):
         if a.name == 'SET' and b.name == 'CHANGE_MONEY' and a.args[0][0] == 'var' \
                 and C.unwrap(a.args[1])[:3] == ('var', 'gname', C.REG_MONEY) \
                 and C.unwrap(b.args[0]) in (('bin', (('num', -1), '*', a.args[0])), ('bin', (a.args[0], '*', ('num', -1)))):
-            a.args = [a.args[0], ('num', ALL_MONEY)]
+            rest = itertools.takewhile(lambda i: i.name not in ('LOCAL_RET', 'END_FUNCTION', 'EXIT_GPL'), ch.ins[k + 2:])
+            if not any(repr(a.args[0]) in repr(i.args) for i in rest):
+                a.args = [a.args[0], ('num', ALL_MONEY)]
 
 
 def _pack_if(ch, k):
