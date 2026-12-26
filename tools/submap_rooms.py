@@ -22,7 +22,7 @@ What it cannot write stays in `problems` and keeps the room closed: `python tool
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
 import collections, functools, glob, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import paths, readahead
+import doors, paths, readahead
 from translate import submaps
 
 CELL = 48                                                 # area pixels per DS cell
@@ -33,8 +33,7 @@ BOX = re.compile(r'\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]')
 MAIL_FROM = re.compile(r'(?:CreateCreature|CreateVisualEffect|CreateItem\w*)\(')
 CREATED = re.compile(r'CreateCreature\("D[12]C0*(\d+)",\[(\d+)\.(\d+)\]')
 NEAR = re.compile(r'CreateCreatureObject\w*\("D[12]C0*(\d+)"')
-TRANSFORM = re.compile(r'ActionOverride\("\w+",CreateCreatureObject\w*\("\w+",Myself[,)]')    # X becomes Y where X stands
-TURNS = re.compile(r'ActionOverride\("(\w+)",CreateCreatureObject\w*\("D[12]C0*(\d+)",Myself[,)]')
+TRANSFORM = re.compile(r'ActionOverride\("(DS\w+)",CreateCreatureObject\w*\("D[12]C0*(\d+)",Myself')     # X becomes Y where X stands
 LEAVE = re.compile(r'LeaveAreaLUA\("(D[12]\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
 MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})","(\w+)",\[(\d+)\.(\d+)\]')
 SELF_MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})",(Myself),\[(\d+)\.(\d+)\]')     # a creature's own script moves it
@@ -169,6 +168,9 @@ class World:
                     to = re.fullmatch(r'MoveToPoint\(\[(\d+)\.(\d+)\]\)', m[2])
                     if to and self.opening(r, s, self.place(r, to[1], to[2])):
                         self.homes[r][base(m[1])].add(self.place(r, to[1], to[2]))
+        # creatures kept as still objects in an open room: transformed on the spot, they never stand elsewhere
+        self.still = {f'DS{n}' for r, ns in (doors.SLEEPERS if self.game == 'ds2' else {}).items() for n in ns
+                      if self.homes[r].get(f'DS{n}', set()) - {MAIN}}
 
     def _regions_of(self, text):
         return {int(x, 16) for x in AREA_OF.findall(text)}
@@ -233,9 +235,9 @@ class World:
         # who turns into a picture and back) stands where that one stands
         fixed, turns = set().union(*self.placed.values()), set()
         for n, t in made:
-            got = {(base(x), f'DS{int(y)}') for x, y in TURNS.findall(t)}
+            got = {(base(x), f'DS{int(y)}') for x, y in TRANSFORM.findall(t)}
             turns |= got
-            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TURNS.sub('', t))} 
+            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TRANSFORM.sub('', t))} - self.still
         self.mobile |= {y for _, y in turns if y not in fixed}
         for r in self.areas:
             for x, y in sorted(turns):
@@ -355,6 +357,7 @@ class World:
         here = {c[1] for c in ctx if c[0] == r}
         only = next(iter(here)) if len(here) == 1 else 'many'
         homes, made = self.homes[r], {}
+        woken = {m[1] for m in map(TRANSFORM.match, lines) if m and base(m[1]) in self.still}
         out, post, first, went = [], collections.defaultdict(list), {}, only
 
         def send(p, ln):
@@ -382,6 +385,9 @@ class World:
             if 'MoveGlobal(' in ln or 'MoveViewPoint(' in ln or ln.startswith('//'):
                 out.append(ln)
                 continue
+            m = TRANSFORM.match(ln)
+            if m and f'DS{m[2]}' in self.still:            # back to the still object as the party leaves: there again
+                out += [f'SetGlobal("{self.flag(r, p, f"DS{m[2]}", "AT")}","GLOBAL",1)' for p in sorted(homes[f'DS{m[2]}'], key=str)]
             pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
             over, verb = OVER.match(ln), VERB.match(ln)
             obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
@@ -414,7 +420,7 @@ class World:
                     out.append(f'IncrementGlobal("DSQ{r:02X}{q:02d}_{k}","GLOBAL",1)')
                     self.refs[r] += 1
                 continue
-            if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only}:
+            if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only} and obj not in woken:
                 if only == 'many' and homes[o] & here:
                     self.bad(r, MAIN, 'meets', who, ln)   # the new one is seen on the talk's next page: place by place
                 if only in homes[o] or o in self.mobile:
@@ -430,6 +436,9 @@ class World:
                 if over and over[2] == 'DestroySelf()':
                     if hs == {only}:
                         out.append(ln)
+                    elif obj in woken:                    # after its TRANSFORM, in the same mail: a recall comes first
+                        for p in sorted(hs, key=str):
+                            out.append(ln) if p == only else send(p, ln)
                     else:
                         self.recall[r].add(obj)
                         self.refs[r] += 1
@@ -541,6 +550,12 @@ class World:
             go = next((k for k, ln in enumerate(out) if ln.startswith('ActionOverride(Player1,LeaveAreaLUA(')), None)
             if go is not None:
                 note = [ln for ln in out[go:] if re.match(r'(Set|Increment)Global\(', ln)]
+                # and a creature that goes back to its still object does so while the party is there, which waits for it:
+                # later nobody of that name is near, and its queue would run only on the next visit, after the mail
+                back = [(ln, m[1]) for ln, m in ((ln, TRANSFORM.match(ln)) for ln in out) if m and f'DS{m[2]}' in self.still]
+                ends = {f'ActionOverride("{n}",DestroySelf())' for _, n in back}
+                note += [ln for ln in out[go:] if ln in {b for b, _ in back}] + [ln for ln in out[go:] if ln in ends]
+                note += ['SmallWait(3)'] if back else []
                 out[go:] = note + [ln for ln in out[go:] if ln not in note]
         return out
 
@@ -1251,6 +1266,22 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert '!Contains("DI00005","PK5_1")' in whole and 'SetGlobal("PK5_1","GLOBAL",1)' in whole, whole
     assert 'PK5_1' not in room, room
+    # a creature kept as a still object (doors.SLEEPERS): woken from another room by mail, its end in the same mail;
+    # put back where the script runs, and noted as there
+    area3a = dict(area, script='D2RG3A', actors=[actor(6540, 1263, 267, ''), actor(8, 2600, 200, 'G0010001')])
+    trip = [f'ActionOverride(Player{n},LeaveAreaLUA("D2RG3A","",[2600.900],0))' for n in (1, 2)]
+    wake = '\n      '.join(['ActionOverride("DS540",CreateCreatureObjectOffset("D1C06540",Myself,[0.0]))',
+                            'ActionOverride("DS6540",CreateCreatureObjectOffset("D1C00540",Myself,[0.0]))',
+                            *trip, 'ActionOverride("DS540",DestroySelf())', 'ActionOverride("DS6540",DestroySelf())'])
+    w = World({0x3A: area3a}, {'D2RG3A': init.replace('D2RG42', 'D2RG3A').replace('1066', '1058')},
+              {'G0010001': talk % ('InMyArea("DS6540")', wake)}, {(0x3A, 0)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    far, room = files['G0010001'], scripts[0x3A, 0]['D2RG3A']
+    assert '!Global("DSAT3A00_DS6540","GLOBAL",2)' in far and 'SetGlobal("DSAT3A00_DS6540","GLOBAL",1)' in far, far
+    assert '"DS6540"' not in far and 'DSK3A' not in far and \
+        far.index('D1C06540') < far.index('ActionOverride("DS540",DestroySelf())') < far.index('LeaveAreaLUA'), far
+    assert room.index('ActionOverride("DS6540",CreateCreature') < room.index('ActionOverride("DS6540",DestroySelf())'), room
     # two rooms side by side: ground between them joins them, a wall does not, nor its fog face (value 8)
     import numpy as np
     import rgn2area

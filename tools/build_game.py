@@ -33,7 +33,7 @@ from ie import formats as F
 import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, diskspace, phasecache, resources, sidejob
+import paths, buildlock, buildslots, diskspace, installprogress, phasecache, resources, sidejob
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da).
@@ -81,8 +81,7 @@ def player_pool(what, cap):
           + ('free memory unknown' if ram is None else f'{ram:.1f} GB memory free')
           + ('' if commit is None else f', {commit:.1f} GB with the page file') + ')', flush=True)
     if n < min(cap, 4):
-        print('  memory is short, so this will be slow: closing other programs before an install speeds it up',
-              flush=True)
+        installprogress.say('Memory is short, so this will be slow: closing other programs speeds it up.')
     return n
 
 

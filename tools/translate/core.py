@@ -258,6 +258,30 @@ def merge_shakes(acts):
     return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
 
 
+_COPY_EA = re.compile(r'^SetGlobal\("((?:AL|FS)\d+)","GLOBAL",(\d+)\)$')
+
+
+def is_copy_clear(a):
+    """`a` clears a template's allegiance before a CLONE (actions.new_copy, patrol.fresh_group)."""
+    m = _COPY_EA.match(a)
+    return bool(m) and m.group(2) == '0'
+
+
+def _clear_once(acts):
+    """Each CLONE clears its template's AL/FS<oid> (actions.new_copy): in a row of CLONEs once is enough, and not
+    after a SET_ALLEGIANCE in the same list: it is meant for the copies made next. DS2 GPL 183@0x02d1 makes Dmitri
+    82 neutral, then MAS 51@0x01b1 CLONEs him (his record's side is 4)."""
+    out, done = [], set()
+    for a in acts:
+        m = _COPY_EA.match(a)
+        if m and (m.group(1) not in done or m.group(2) != '0'):
+            done.add(m.group(1))
+        elif m:
+            continue
+        out.append(a)
+    return out
+
+
 _PARTY_LEAVES = re.compile(r'^ActionOverride\(Player(\d),LeaveAreaLUA\((.*)\)\)$')
 _GATHERS = re.compile(r'^ActionOverride\(Player(\d),JumpToObject\(Player1\)\)$')
 
@@ -284,7 +308,7 @@ def order_actions(acts):
     114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs). So does a TELEPORT away of another object that
     a CLONE brings back (GPL 47@0x0d12: Goburnix 235 goes into the flames and comes out on the pressure plate):
     GemRB's name lookup takes the newest actor (Map::GetActor)."""
-    acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
+    acts = spread_attackers(_clone_before_transform(resolve_aliases(_clear_once(acts))))
     first, last = [], []
     for i, a in enumerate(acts):
         m = _LEAVES.match(a)
@@ -1021,6 +1045,7 @@ USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CR
 
 GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
 USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+GLOBAL_PAIRS = []        # [(target, item, chunk, handler address)]: GLOBAL_MAS's USEWITHs of two items (scan_usewith)
 
 
 def scan_use_hosts(gpldata, field_types):
@@ -1045,9 +1070,11 @@ def scan_use_hosts(gpldata, field_types):
 
 
 def scan_usewith(gpldata, field_types):
-    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair). Needs ITEMS."""
+    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
+    Needs ITEMS."""
     import gplir
     out = {}
+    GLOBAL_PAIRS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1058,6 +1085,9 @@ def scan_usewith(gpldata, field_types):
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
                     t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
                     out.setdefault(t, set()).add(item)
+                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+                        GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
@@ -1273,6 +1303,14 @@ def var_key(e, chunk):
 _MARKERS = (('bits',), ('pc',), ('pcs',))      # what is known of a runtime value (bit_set_actions, partymenu)
 
 
+def is_used_id(e):
+    """Is `e` NAMETONUM(obj_special(0x27).0), the id of gname[7] (the object used) as a number?"""
+    if e[0] != 'call' or e[1].name != 'NAMETONUM' or not e[1].args:
+        return False
+    a = unwrap(e[1].args[0])
+    return a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID
+
+
 def static(e, env, chunk):
     """Value of expression if statically known, else UNKNOWN."""
     t = e[0]
@@ -1310,7 +1348,7 @@ def static(e, env, chunk):
         return acc
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
-        if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_click_gname7') \
+        if is_used_id(e) and env and env.get('_click_gname7') \
                 and (env.get('_click_point') is not None or env.get('_click_owner') is not None):
             # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds 6 to it (the berry bush 3519 becomes the
             # picked one, 3525). Without a placement of its own: the clicked object (3535 at GPL 38@0x01cb)
@@ -2720,8 +2758,8 @@ def others_formula(ins, a, b, env):
     X placed more than once, or gname[7]'s own kind (El's death asks for another El): its living-copy count (alive_var; instances.count_blocks keeps it), since a name
     finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
     script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
-    runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
-    one runs no more. In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
+    runs, the dead copy has left it, and so it has in a resume unit (env['_resumed']): the area script runs those of a
+    dying copy (env['_dying'], bafbuild.dying_cut). In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
     party and no copy of X, so only X is tested there too. None: not such a test."""
     sides = [unwrap(x) for x in ins.args[:2]]
     if tuple(sides[0][:3]) != ('var', 'gname', 7):
@@ -2738,7 +2776,10 @@ def others_formula(ins, a, b, env):
         return None
     script = '_owner' in env or '_geom' in env
     if script and not (env.get('_owner') or (None, False))[1]:
-        return None                                        # an area host: gname[7] is no creature
+        if not env.get('_dying'):
+            return None                                    # an area host: gname[7] is no creature
+        if abs(sides[1][1]) in MINDS and abs(sides[1][1]) not in MULTI_COPY and a != b:
+            return here_formula(b)                         # its corpse stands for nothing: X alone is asked
     if a != 'Myself' and not _COPY_REF.fullmatch(a or '') and (script or a is not None):
         return None                                        # (a dialog an object started: gname[7] is None there)
     oid = abs(sides[1][1])
@@ -3663,8 +3704,10 @@ def scratch_name(key):
 
 
 # The Font 1002 and the Cup of Life 30002 (GPL 165) count their drinks in field 7 from the charges of their item
-# record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too
-FIELD7_CHARGED = (1002, 30002)
+# record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too.
+# The ten fans of region 38 (translate/fans.py) keep the way they face there; in a save with the flag already set
+# every fan not turned yet counts as facing north.
+FIELD7_CHARGED = (1002, 30002, *range(1305, 1315))
 
 
 def charged_oid(e, env):
@@ -4835,6 +4878,15 @@ def clock_set(tgt, val, env, chunk, offsets):
     return None
 
 
+def clock_zero(name, v, env, vk, offsets):
+    """SET v = 0 on a variable the game compares with the clock -> its timers end too: `now > v` holds at once.
+    GPL 21@0x0393 (region 43) sends the patrol in now, whatever the clock set at the arrival still had to run."""
+    if v != 0 or not offsets or name not in offsets:
+        return []
+    env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+    return [f'SetGlobal("{clock_timer(name, K)}","GLOBAL",0)' for K in sorted(offsets[name])]
+
+
 def clock_add(tgt, amt, sign, env, chunk, offsets):
     """LONG+= / -= on a variable just set from gname[9] (env '_clock<vk>', '_clockd<vk>'): update its
     GemRB timers with SetGlobalTimer (constant) or SetGlobalTimerRandom (RAND), else None."""
@@ -5527,6 +5579,7 @@ _COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
 
 ID_LOCALS = set()    # (chunk, key) of every local scan_sum_guards finds; the driver fills it
 CLAMPS = set()       # (chunk, {key, key}): variables one test compares with each other
+USED_LOCALS = set()  # (chunk, var_key) of each local that holds the id of the object used: NAMETONUM(obj_special(0x27).0)
 
 
 def scan_sum_guards(gpldata, field_types):
@@ -5558,6 +5611,7 @@ def scan_sum_guards(gpldata, field_types):
         return any(mentions(y, cid) for y in x)
     ID_LOCALS.clear()
     CLAMPS.clear()
+    USED_LOCALS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -5569,6 +5623,7 @@ def scan_sum_guards(gpldata, field_types):
                 compared(i.args, cid)
             sets = [(unwrap(i.args[0]), unwrap(i.args[1])) for i in ins_list if i.name == 'SET']
             sets = [(t, v) for t, v in sets if t[0] == 'var' and t[1] in ('lnum', 'lbignum')]
+            USED_LOCALS.update((cid, var_key(t, cid)) for t, v in sets if is_used_id(v))
             size = -1
             while size != len(ID_LOCALS):
                 size = len(ID_LOCALS)
@@ -5970,13 +6025,6 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
-            # DS2 GPL183 resets both counters to 164/175 before calling GPL27, and before its own loop
-            # @0x026d (every visit with gnum[85] bits 8192 and 16384 clear, ds2-rg33-gpl183-loop).
-            # Only the loop's increment reaches this test between resets. Other scripts
-            # can have missing TODO writers, so don't generalize to arbitrary pairs.
-            if (GAME == 'ds2' and env.get('_camp_init') and chunk in (27, 183) and op == '>'
-                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
-                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
