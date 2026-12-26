@@ -836,9 +836,8 @@ class DialogBuilder:
                         self.note(chunk, ins, menu[2])
                     continue
                 if n == 'WHILE' and f == ('const', True):
-                    from translate.bafbuild import cell_loop
                     wend = ch.ins[ch.index(tgt) - 1]
-                    if wend.name == 'WEND' and cell_loop(ch, gplir.addr_of(wend.args[0]), wend.addr, env, chunk):
+                    if wend.name == 'WEND' and loops.cell_loop(ch, gplir.addr_of(wend.args[0]), wend.addr, env, chunk):
                         # cells and doors, every counter known: all in this response. A script it called started
                         # without the counters and did the first cell only (GPL 187@0x04f9, 188@0x07cb, 323@0x0293)
                         addr = nxt; continue
