@@ -37,6 +37,7 @@ POINT = re.compile(r'\[(\d+)\.(\d+)\]')
 BOX = re.compile(r'\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]')
 MAIL_FROM = re.compile(r'(?:CreateCreature|CreateVisualEffect|CreateItem\w*)\(')
 CREATED = re.compile(r'CreateCreature\("D[12]C0*(\d+)",\[(\d+)\.(\d+)\]')
+TO_PARTY = re.compile(r'ActionOverride\("(\w+)",MoveToObject\(Player1\)\)')
 NEAR = re.compile(r'CreateCreatureObject\w*\("D[12]C0*(\d+)"')
 TRANSFORM = re.compile(r'ActionOverride\("(DS\w+)",CreateCreatureObject\w*\("D[12]C0*(\d+)",Myself')     # X becomes Y where X stands
 LEAVE = re.compile(r'LeaveAreaLUA\("(D[12]\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
@@ -359,6 +360,18 @@ class World:
         return box.setdefault(tuple(acts), len(box))
 
     def actions(self, lines, ctx, who, init=False):
+        """split_actions, with the wait before a walk to Player1 (dlgportraits.walk_after_helper) kept with the walk:
+        two orders to one creature, and the walk stays where the party is while the wait would go by mail."""
+        waits, bare = {}, []
+        for ln in lines:
+            m = TO_PARTY.fullmatch(ln)
+            if m and bare and bare[-1].startswith(f'ActionOverride("{m[1]}",SmallWait('):
+                waits[ln] = bare.pop()
+            bare.append(ln)
+        out = self.split_actions(bare, ctx, who, init)
+        return [x for ln in out for x in ([waits[ln]] if ln in waits else []) + [ln]] if waits else out
+
+    def split_actions(self, lines, ctx, who, init=False):
         """One action list for the places ctx -> its lines, with what belongs elsewhere mailed."""
         rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
         if not rs:
@@ -1309,6 +1322,13 @@ def selftest():
     assert 'Global("DSS84202_DS9","GLOBAL",1)' in far and 'MoveToObject' not in far and 'DSQ4202_' in far, far
     assert 'StateCheck("DS9",8)\n  !Global("DSS84202_DS9","GLOBAL",1)' in room, room
     assert 'ActionOverride("DS9",MoveToObject("DS7"))' in room and 'MoveToObject(Player1)' not in room, room
+    # the wait before a walk to the party stays with the walk (narrator-blocks-go-party)
+    pair = 'ActionOverride("DS9",SmallWait(20))', 'ActionOverride("DS9",MoveToObject(Player1))'
+    w = World({0x42: crowd}, {'D2RG42': init}, {'G0010001': talk % ('True()', order(*pair, 'ActionOverride("DS9",Attack(Player1))'))}, {(0x42, 2)})
+    files, scripts = w.run()
+    room = scripts[0x42, 2]['D2RG42']
+    for text in (files.get('G0010001', ''), room, scripts[0x42, MAIN]['D2RG42']):
+        assert text.count('SmallWait(20)') == text.count('MoveToObject(Player1)'), text
     # X becomes Y where X stands (a TRANSFORM), also where X can be made anew beside someone; its mail is read before
     # the recall that destroys X (D2RG36's Halla never came)
     turn = talk % ('True()', order('ActionOverride("DS9",CreateCreatureObjectOffset("D1C00005",Myself,[0.0]))', 'ActionOverride("DS9",DestroySelf())'))
