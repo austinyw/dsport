@@ -5871,8 +5871,8 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
-                if letter == 'A' and host == 'actor' and ctx.game == 'ds2' and patrol.group_of(oid):
-                    # AttackedBy holds for one pass, and the escorts' FOLLOW walk (-0.5) matches in most of them
+                if letter == 'A' and host == 'actor':
+                    # AttackedBy holds for one pass, and a FOLLOW walk (-0.5) matches in most of them
                     order = -0.7
                 if h.opens_doors and host == 'actor':
                     # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
