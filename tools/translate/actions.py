@@ -649,11 +649,12 @@ def _fetch(ins, env, chunk, ctx):
     if not all(isinstance(v, int) for v in spot):
         return None
     _, px, py = ctx.point(ctx.region, *spot)
-    take = f'PickUpItem("{C.item_res(item)}")'
+    # the walk may end beside the spot, and PickUpItem looks only at the pile of the taker's own 16x12 px square
+    take = [f'JumpToPoint([{px}.{py}])', f'PickUpItem("{C.item_res(item)}")']
     order = _order(ins.args[1], 'FETCH', env, chunk, ctx)
     if getattr(ctx, 'in_dialog', False):        # his own script walks after the talk, as for GOXY
-        return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, take))})']
-    return order + _who_actions(who, f'MoveToPoint([{px}.{py}])') + _who_actions(who, take)
+        return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, '\n    '.join(take)))})']
+    return order + [a for x in [f'MoveToPoint([{px}.{py}])', *take] for a in _who_actions(who, x)]
 
 
 def _clones(x):
