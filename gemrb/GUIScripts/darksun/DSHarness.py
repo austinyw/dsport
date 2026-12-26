@@ -284,6 +284,10 @@ def _OnTarget(tgt, due, now):
 	dx, dy = tgt["pos"][0] - info["PositionX"], tgt["pos"][1] - info["PositionY"]
 	if abs(dx) <= AIM_HOLD_SLACK and abs(dy) <= AIM_HOLD_SLACK:
 		if "by" in tgt:   # absent when the point was only off the screen for a moment
+			# GameControl::OnMouseOver finds the creature under the mouse only on a mouse move, and at the point of the
+			# move before it: after the one correcting move it still has the old one, so a click on a creature did
+			# nothing (click-dialog-gname6-player). Move twice, as a click does
+			_Push("move", tgt["p"])
 			Emit("note", msg="click: the view moved after the aim; mouse corrected by %s" % (tgt["by"],))
 		S["pressed_at"] = [info["PositionX"], info["PositionY"]]   # for a py step's assert
 		return True

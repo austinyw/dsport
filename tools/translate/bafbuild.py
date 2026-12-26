@@ -5526,6 +5526,7 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
+                ctx.clicks.setdefault(d, set()).add(oid)           # gname[6] is who clicked (DialogBuilder.build)
                 if byid.transforms_by_id(ctx, ch, off):    # it must know which of its creatures speaks
                     ctx.speakers.setdefault(d, set()).add(oid)
                 mark = (0 if letter == 'U' else 100) + i + 1
