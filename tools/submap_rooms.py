@@ -233,10 +233,11 @@ class World:
         fixed, turns = set().union(*self.placed.values()), set()
         for n, t in made:
             got = {(base(x), f'DS{int(y)}') for x, y in TURNS.findall(t)}
-            turns |= {(x, y) for x, y in got if y in fixed}
-            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TURNS.sub('', t))} | {y for _, y in got if y not in fixed}
+            turns |= got
+            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TURNS.sub('', t))} 
         while any(x in self.mobile and y not in self.mobile for x, y in turns):
             self.mobile |= {y for x, y in turns if x in self.mobile}
+        self.mobile |= {y for _, y in turns if y not in fixed}
         for r in self.areas:
             for x, y in sorted(turns):
                 if y not in self.mobile and self.homes[r].get(x):
