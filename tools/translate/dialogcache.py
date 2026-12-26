@@ -378,8 +378,8 @@ def selftest():
     ctx = types.SimpleNamespace(owner=None, creatures={5}, _pics=({5, 6}, set()))
     ctx.toggle_sets = lambda: ctx._pics
     snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores',
-                          'clicks'),
-                        {}) | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
+                          'shop_talkers', 'clicks'), {}) \
+        | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
     for oid, ok, change in ((5, True, set()), (6, False, {5, 6})):      # a hit and a miss of toggle_actor
         rc = driver._RecordCtx(ctx, snap, 1)
         assert rc.toggle_actor(oid) is ok
@@ -409,9 +409,11 @@ def selftest():
         ctx._records, ctx._item_types_path = root, []
         ctx.scale, ctx.sound_prefix = 1, ''
         ctx.sounds, ctx.song_idx, ctx.region_tracks = set(), {}, {}
-        ctx.areas[50] = types.SimpleNamespace(name='D2RG32', crop=(0, 0, 8, 8))
+        ctx.areas[50] = types.SimpleNamespace(name='D2RG32', crop=(0, 0, 8, 8), actors=[],
+                                              region=types.SimpleNamespace(etab=[]))
         ctx._doors = {7: 'door'}
         ctx.door = ctx._doors.get
+        ctx.count_placed = lambda: {5: 1} if ctx.areas else {}      # varies by partial, like the areas
         ctx.toggle_sets = lambda: (frozenset(), frozenset(ctx.areas))
         # A test may start within the ten-second edit guard after saving the module.
         with patch.object(driver.dialogcache, '_STARTED', time.time()):

@@ -420,6 +420,12 @@ def _feet(k):
 	return p[1] << 16 | p[0]
 
 
+def _laid(oid, k):
+	"""... where the items of the clicked copy of object `oid` lie: LP_<oid>, set by the click that started the dialog
+	(translate/bafbuild.searched_copies); of captured object k when no click did."""
+	return Global("LP_%d" % oid) or _feet(k)
+
+
 def _tp(*args):
 	"""... packed as CreateCreatureAtLocation reads it: x in the high half."""
 	px, py = _px(*args)
@@ -989,7 +995,7 @@ FUNCS = {
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
-	"spot": _spot, "feet": _feet, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
+	"spot": _spot, "feet": _feet, "laid": _laid, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"track": _track, "monster": _monster, "monsters": _monsters,
 	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
 	"not": lambda a: int(not Eval(a)),

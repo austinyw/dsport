@@ -283,7 +283,7 @@ def _OnTarget(tgt, due, now):
 	info = GemRB.GetAreaInfo()
 	dx, dy = tgt["pos"][0] - info["PositionX"], tgt["pos"][1] - info["PositionY"]
 	if abs(dx) <= AIM_HOLD_SLACK and abs(dy) <= AIM_HOLD_SLACK:
-		if "since" in tgt:
+		if "by" in tgt:   # absent when the point was only off the screen for a moment
 			# GameControl::OnMouseOver finds the creature under the mouse only on a mouse move, and at the point of the
 			# move before it: after the one correcting move it still has the old one, so a click on a creature did
 			# nothing (click-dialog-gname6-player). Move twice, as a click does
@@ -334,6 +334,10 @@ def _InputTick():
 			elif kind != "none":
 				_Push(kind, a)
 				if kind == "down":   # down and up never in one frame: GemRB would see no press
+					break
+				if kind == "move" and _inq and _inq[0][1] == "aim":
+					# GemRB takes the move at the end of this frame. After a slow frame both are due at once, and
+					# _OnTarget would read the old mouse point and "correct" from it (baseline-regression-2026-12-25-4)
 					break
 	except Exception as e:
 		del _inq[:]

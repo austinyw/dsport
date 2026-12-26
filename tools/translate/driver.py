@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, buildslots, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, foldarith, gamelevel, hostilesight, idvars, stores, submaps, tryhints
+from translate import dialogcache, dlgportraits, foldarith, gamelevel, hostilesight, idvars, runtime, stores, submaps, tryhints
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -1052,7 +1052,7 @@ Try = collections.namedtuple('Try', 'widen collapse forks tests copies scratch p
 
 def _start_try(ctx, name, t, holder):
     """The DialogBuilder of try `t`, on a clean slate: a try gives the same dialog whatever was tried before it."""
-    C.reset_formulas()
+    C.reset_formulas(); runtime.reset_calls()
     ctx.reset()
     C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
     C.RAND_CMP, C.PENDING_BITS = t.tests
@@ -1266,7 +1266,7 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
 def _worker_build_dialog(args, base=None):
     """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log + what it
     read. `base`: the Ctx to build on (a serial build that fills the cache: the build's own; default _WCTX)."""
-    with C.formula_scope():          # as _build_one_serial
+    with C.formula_scope(), runtime.call_scope():          # as _build_one_serial
         return _worker_job(args, base)
 
 
@@ -1473,8 +1473,8 @@ _NUMBER_SET = re.compile(r'(SetGlobal|BitGlobal)\("(T[A-Z]|WK|OF)(\d+)","GLOBAL"
 def _renumbered(ctx, res):
     """`res` with the numbers the present `ctx` gives its handlers, walk points and followed targets
     (Ctx.entity_handler, dialog_walk, follow). A dialog only writes them, as SetGlobal("T<letter><oid>") /
-    BitGlobal("TW<oid>"), SetGlobal("WK<oid>") and SetGlobal("OF<oid>"), and different entries keep different
-    numbers, so a build on `ctx` differs in nothing else: G1280001 and G0460001, 90 s each, were built twice for a
+    BitGlobal("TW<oid>"), SetGlobal("WK<oid>") and SetGlobal("OF<oid>"), in its actions and in the texts of its
+    calls (runtime.orders: `#170|SetGlobal("TL170","GLOBAL",3)`), and different entries keep different numbers, so a build on `ctx` differs in nothing else: G1280001 and G0460001, 90 s each, were built twice for a
     1 that became a 2 (translator-failed-tries). `res` itself when they are the same, or when a number is not
     one the log gave (_holds then says no)."""
     from translate import actions as A
@@ -1515,14 +1515,15 @@ def _renumbered(ctx, res):
         if k is None or (fn == 'BitGlobal') != (var == 'TW'):
             raise KeyError(m[0])
         return f'{fn}("{var}{oid}","GLOBAL",{A.usewith_bit(k) if var == "TW" else k}'
-    states = res[5]
+    states, texts = res[5], res[10]
     try:
+        texts = [_NUMBER_SET.sub(sub, t) for t in texts]
         if states:
             states = [{**s, 'trans': [{**t, 'actions': [_NUMBER_SET.sub(sub, a) for a in t['actions']]}
                                       if t['actions'] else t for t in s['trans']]} for s in states]
     except KeyError:
         return res
-    return res[:5] + (states,) + res[6:9] + (log,) + res[10:]
+    return res[:5] + (states,) + res[6:9] + (log, texts) + res[11:]
 
 
 def _apply_log(ctx, log, tra_list, deltas):
