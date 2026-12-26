@@ -6,8 +6,9 @@ the Dark Sun stats of its IT1R base type (GPLDATA.GFF, 20-byte rows, see
 eye stalks: IT1R placement 0 and weight >= 30 lb) get no ITM.
 
 Icon: the item's world sprite (OJFF bmp_id, frame 0, default palette, index 0 transparent) scaled by
-the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>), used as
-inventory, ground and description icon.
+the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>) as
+inventory and description icon, and the same picture anchored at its centre as ground icon (DIG<bmp>): GemRB draws
+a pile's icon at its Pos with the frame's anchor, and the click box is the 16x12 cell around Pos.
 
 Items with a gear model (items3d-icons; DS2 too, items3d-icons-ds2) take its renders instead (art/items3d, tools/blender/render_items.py):
 the 32x32 three-quarter icon as inventory and description icon (DIX<code><look>), the item lying at the area
@@ -218,6 +219,10 @@ def bam_name(bmp):
     return f'DIB{bmp}'
 
 
+def ground_name(bmp):
+    return f'DIG{bmp}'
+
+
 class BaseType:
     """One IT1R row."""
     def __init__(self, idx, b):
@@ -385,7 +390,7 @@ def launcher_dice(types, records):
 
 
 def icon_frame(chunk):
-    """World sprite frame 0 -> (32x32 uint8 image, 16, 16)."""
+    """World sprite frame 0 -> 32x32 uint8 image, the sprite at its centre."""
     f = dsimg.decode_object(chunk, 0)
     img = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
     big = max(f.w, f.h)
@@ -400,7 +405,7 @@ def icon_frame(chunk):
     h, w = img.shape
     y0, x0 = (32 - h) // 2, (32 - w) // 2
     out[y0:y0 + h, x0:x0 + w] = img
-    return out, 0, 0
+    return out
 
 
 def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0, res=''):
@@ -810,11 +815,14 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                 renders[look] = write_render_bams(out_dir, *look)
             icon, ground = renders[look]
         else:
+            ground = ground_name(bmp) if bmp else None
             kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
             if bmp is not None and bmp not in icons:
-                frame = icon_frame(o.get('BMP ', bmp))
+                img = icon_frame(o.get('BMP ', bmp))
                 pal = pals.icon(rdff, bmp) if pals else game.default_pal
-                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
+                for res, cx, cy in ((icon, 0, 0), (ground, img.shape[1] // 2, img.shape[0] // 2)):
+                    frame = (img, cx, cy)
+                    open(os.path.join(out_dir, res + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
                 icons.add(bmp)
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
@@ -927,7 +935,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
             json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept}, f, indent=1)
-    return done, len(icons) + 2 * len(renders)
+    return done, 2 * (len(icons) + len(renders))
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
