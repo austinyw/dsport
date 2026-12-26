@@ -17,7 +17,8 @@ FAR = 'land(ge(near(of({me}),of({p1358}),0,{geo}),15),ge(near(of({me}),of({p1359
 SITES = {
     (100, 0x08c6): (173, 268, 15, [('1', [ATTACK])]),                       # 100@0x08a8 HUNT(name(-268))
     # 104@0x0825: HUNT(name(-270)) unless lflag[0]; the dialog's loop, run by any copy's script: from the speaker's place
-    (104, 0x083e): (237, 270, 15, [('eq(g(L104F00),0)', [ATTACK])]),
+    # They are 270 either way: the statue's handler 104@0x04a0 calls them later (LATER)
+    (104, 0x083e): (237, 270, 15, [('1', []), ('eq(g(L104F00),0)', [ATTACK])]),
     # 104@0x08cf-0x0940: neutral with 1358 or 1359 within 15 cells of the hurt one, else HUNT
     (104, 0x08a5): (237, 270, 15, [(FAR, [ATTACK]), (f'not({FAR})', [f'ChangeEnemyAlly([@],{NEUTRAL})'])]),
     # 200@0x06d3-0x06e4: hostile, mind 2, HUNT; 276 is a real rename (core.RENAMED_IDS), so it comes last
@@ -27,6 +28,16 @@ SITES = {
 SPEAKER = {(104, 0x083e)}
 # loops whose code behind them is in blocks of its own, which no longer know the creature's new name: it gets the orders here
 WITH_IT = SPEAKER | {(104, 0x08a5)}
+# What the code around a WITH_IT loop does to the group, which the loop's own call has done: (chunk, address) -> its actions.
+# As orders to an alias of 237 they reached every psurlon of the region (task rename-loop-nearby-copies).
+BEHIND = {
+    (104, 0x0819): [],                                          # gname[6] itself: 0 cells from its own place
+    (104, 0x082e): [C.order_set(270, 'HUNT')],
+}
+# Orders to the group from a script that has not made it: (chunk, address) -> (old id, new id, orders to who wears it)
+LATER = {
+    (104, 0x050f): (237, 270, ['ChangeEnemyAlly([@],255)', ATTACK]),   # with 0x0505, REQUEST(18, name(-270), 2, 0)
+}
 # GPL 10@0x00f0: the loop goes from copy to copy of 55, each within 30 cells of the last. The eight just made stand at (50, 80)
 # and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
 # a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
@@ -83,6 +94,21 @@ def translate(ch, k, env, chunk, ctx):
         stamp = [A._stamp(new, '[@]')] if i == 0 else []
         out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
     return out + _end(ch, k, env, chunk)
+
+
+def orders(ins, chunk, ctx):
+    """The actions of a statement of BEHIND or LATER, or None for any other."""
+    at = (chunk, ins.addr)
+    if C.GAME != 'ds1' or at in BEHIND:
+        return list(BEHIND[at]) if C.GAME == 'ds1' else None
+    if at not in LATER:
+        return None
+    old, new, acts = LATER[at]
+    names = [f'DS{old}' if n == 1 else f'DS{old}_{n}' for n in range(1, ctx.times_placed(ctx.region, old) + 1)]
+    if not names:
+        return None
+    text = f'called({new},of({",".join(f"o(0,{n})" for n in names)}))'
+    return R._call([], '|'.join([text, *acts]), ctx) + [C.order_set(new, 'HUNT')]
 
 
 def _end(ch, k, env, chunk):

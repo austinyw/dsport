@@ -93,9 +93,8 @@ ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (act
 # the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
 # real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
 # gap-unplaced-object-triggers).
-# Not 270: GPL 104@0x0838 renames the psurlon 237 that warned the party and, in a loop that is not translated
-# (RANGE from it to the other copies), every 237 near it; its orders then go to all of them. Those keep the ALIAS
-# marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
+# Not 270: GPL 104@0x0838 gives it to the psurlon 237 that warned the party and to every 237 near it. They keep their
+# names and carry 270 in the stat of the id only; translate/renameloop.py gives the group its orders.
 RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
 # object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
 RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}

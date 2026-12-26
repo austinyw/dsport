@@ -379,6 +379,12 @@ def _each(cond, r, me, copies, same, *geometry):
 	return len(_each_names)
 
 
+def _called(oid, copies):
+	"""The living `copies` (as in _each) that wear the id now: Run gives each of them the actions. -> how many"""
+	_each_names.extend(c[1][1] for c in copies[1] if _there(c[1][1]) and _is('CheckStat("%s",%d,179)' % (c[1][1], Eval(oid))))
+	return len(_each_names)
+
+
 def _id(k):
 	"""The DS object id that GetStat(<object>,179) put into DSX<k> (tools/objid.py); 0 is no converted creature."""
 	v = GemRB.GetGameVar("DSX%d" % k)
@@ -1004,7 +1010,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each, "called": _called,
 }
 
 
@@ -1063,7 +1069,7 @@ def Run(text):
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if text.startswith("each("):
+		if text.startswith(("each(", "called(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)
