@@ -50,6 +50,11 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+# DS2 calls that never run inside themselves, (chunk, address) -> (chunk, return address) of the call that must not be on
+# the stack. The walk could not tell and nested them to MAX_CALLS.
+# GPL 123: 0x0117 sets gflag[67] first, and 0x00df calls it only while that is 0.
+# GPL 245@0x0680 calls 256@0x037d while creature 562 is near; that transforms 562 (0x03ff), then calls 245 again.
+NEVER_NESTED = {(123, 0x00DF): (123, 0x00E2), (245, 0x0680): (256, 0x04B0)}
 DEAD_OWNER = '_dying'        # in a resume point's locals: the area script runs it for a dead owner (dying_cut)
 GETXY_STATE = C.GETXY_KEYS   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
@@ -2475,11 +2480,9 @@ class InitBuilder:
                 f = ('const', True) if walk else self.cond(e, env, key, ins, actions)      # its first test holds
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
-                menu = partymenu.step(ch, k, env, cid) if n == 'WHILE' and f == ('const', True) else None
+                menu = partymenu.step(ch, k, env, cid, self.ctx) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
                     actions.extend(menu[0]); addr = menu[1]
-                    if menu[2]:
-                        self.note(key, ins, menu[2], actions)
                     continue
                 if n == 'WHILE' and f == ('const', True) and env.get('_geom'):
                     scan = self.party_scan(key, addr, tgt, cid)
@@ -2572,6 +2575,9 @@ class InitBuilder:
                     self.flush(env, actions)
                     actions.extend(got)
                     addr = nxt; continue
+            if C.GAME == 'ds2' and (inner := NEVER_NESTED.get((key[1], ins.addr))) and \
+                    any(k == ('GPL ', inner[0]) and at == inner[1] for k, at in stack):
+                addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
                     and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
@@ -2759,7 +2765,7 @@ class InitBuilder:
                 break
             if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER'):
                 if self.handler:
-                    acts, why = movelatch.sets(self.ctx.g, self.ctx.game, key[1], ins.addr, ins) if key[0] == 'GPL ' \
+                    acts, why = movelatch.sets(self.ctx, key[1], ins.addr, ins) if key[0] == 'GPL ' \
                         else ([], 'move trigger registered by a handler')
                     actions.extend(acts)
                     if why:
@@ -4176,11 +4182,12 @@ def death_sync_block(tv, i, dead, dh):
 
 def death_compared(chunk, off):
     """Objects a death handler at `off` compares obj_special(0x26) (the dead creature) with, up to its first
-    EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests."""
-    dead = ('special', 0x26)
+    EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests. After
+    SET_OTHER(gname[6]) the dead one is obj_special(0x2c) too (DS2 GPL 5@0x01b7)."""
+    dead = [('special', 0x26)]
 
     def is_dead(e):
-        return e[0] == 'field' and e[1] == dead and C.fpath(e) == C.F_ID
+        return e[0] == 'field' and e[1] in dead and C.fpath(e) == C.F_ID
 
     def names(e, out):
         if isinstance(e, tuple):
@@ -4200,6 +4207,8 @@ def death_compared(chunk, off):
         if ins.name == 'EXIT_GPL' and depth == 0:     # an early EXIT_GPL inside an IF (GPL 325@0x0cc4) or a
             break                                      # COMPARE arm goes on to the later arms
         depth += {'IF': 1, 'ENDIF': -1, 'COMPARE': 1, 'CMPEND': -1}.get(ins.name, 0)
+        if ins.name == 'SET_OTHER' and C.GAME == 'ds2':
+            dead[1:] = [('special', 0x2C)] if C.unwrap(ins.args[0]) == ('var', 'gname', 6) else []
         if ins.name == 'COMPARE':
             cmp_dead.append(is_dead(C.unwrap(ins.args[0])))
         elif ins.name == 'CMPEND' and cmp_dead:
@@ -5168,14 +5177,12 @@ def copy_talks(ctx, regions, placed_in):
     """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
     have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
     handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
-    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions.
-    The second kind is DS1 only: DS2's 19 are not checked yet (task ds2-copy-talk-same-region)."""
+    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions."""
     from translate import driver
     cre = getattr(ctx, 'talk_cre', {})
-    copied = ctx.templates if ctx.game == 'ds1' else ()
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if (oid in copied if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
+            if (oid in ctx.templates if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
 
 
 def region_area_names(ctx, rid):
@@ -5785,6 +5792,21 @@ def translate_inits(ctx, regions, src_dir):
                 blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(item)))
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
+    # the box a talk laid round the party: its next step runs the handler, in the region's own script
+    for rid in area_text:
+        for ch, off, latch in movelatch.party_boxes(ctx.game, rid):
+            ctx.region = rid
+            h = InitBuilder(ctx, rid, ctx.areas[rid].name, placed_in.get(rid, set()), handler=True, host='area',
+                            pc=f'PMP{rid:02X}', gname={5: 'Player1', 6: 'Player1', 7: 'Player1'})
+            h.dlg_gname, h.actor = dict(h.gname), 'pc'
+            hu = h.build_handler(ch, off)
+            blocks.setdefault(('area', rid), []).append((-2, movelatch.party_step(latch, ctx) + '\n' + units_baf(
+                hu, h.pc, [f'Global("{latch}","GLOBAL",1)', f'!GlobalsEqual("{movelatch.WAS_AT}","{movelatch.IS_AT}")'],
+                f'box round the party: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).',
+                start_tail=[f'SetGlobal("{latch}","GLOBAL",0)'], arm_sets=True,
+                arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())))
+            todo.setdefault(rid, []).extend(('box round the party', t) for t in h.todo)
+
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
         return {o for o in ctx.creatures if C.item_res(o) is None} | C.renamed_ids()
 
@@ -5948,6 +5970,10 @@ def translate_inits(ctx, regions, src_dir):
                         f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
                         f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","LOCALS",{mark})\nEND\n')
                 add(blocks, ('actor', oid), (-1, text))
+                if kind == 'CREATE_PICKUP_TRIGGER' and oid in A.TAKEN.values():
+                    v = f'Global("{A.taken_var(oid)}","GLOBAL",'
+                    add(blocks, ('actor', oid), (-2, f'// taken (GPL {ch}): it leaves when its dialog is over\n\nIF\n  {v}1)\n'
+                                                     f'THEN\n  RESPONSE #100\n    Set{v}0)\n    DestroySelf()\nEND\n'))
                 continue
             if C.GAME == 'ds2' and letter == 'U' and host == 'area' and a is not None \
                     and oid in (DS2_FIGHT_OVER, DS2_DEATH):

@@ -164,6 +164,22 @@ def _routine_clones(ch, ins):
     return out
 
 
+def _caller_clones(ch, ins):
+    """... or made just before the CALL_LOCAL of the routine that starts at `ins` (GPL 155@0x10be, a salesman's three
+    lots: 320, 324, 325) -> [oid]."""
+    out = []
+    for k, i in enumerate(ch.ins):
+        if k and i.name == 'CALL_LOCAL' and gplir.addr_of(i.args[0]) == ins.addr and ch.ins[k - 1].name == 'CLONE':
+            who = C.unwrap(ch.ins[k - 1].args[0])
+            if who[0] == 'name':
+                out.append(who[1])
+    return out
+
+
+def _made_for(ch, ins):
+    return _routine_clones(ch, ins) or _caller_clones(ch, ins)
+
+
 def _other(e):
     return e[0] == 'var' and e[1] == 'gname' and e[2] in (C.REG_OTHER, C.REG_OTHER1)
 
@@ -192,7 +208,7 @@ def scan(ctx, talk_entries):
                 if e[0] == 'name':
                     merchants.add(e[1])
                 elif ds2 and _other(e):
-                    merchants.update(_routine_clones(ctx.chunk(c), ins))
+                    merchants.update(_made_for(ctx.chunk(c), ins))
             for to, item, n in _gives(ins, c):
                 if to[0] == 'name' and C.item_res(item):
                     named_stock[to[1]][C.item_res(item)] += n
@@ -204,7 +220,7 @@ def scan(ctx, talk_entries):
             if (c, ins.addr) in sites:
                 continue
             sites.add((c, ins.addr))
-            if any(_self(e) or ds2 and _other(e) and not _routine_clones(ctx.chunk(c), ins) for e in _shops(ins)):
+            if any(_self(e) or ds2 and _other(e) and not _made_for(ctx.chunk(c), ins) for e in _shops(ins)):
                 merchants.add(oid)
                 ctx.shop_talkers[f'G{ch:03d}{off:04X}'].add(oid)
             for to, item, n in _gives(ins, c):

@@ -383,6 +383,15 @@ def called_chunks(get, chunk):
     return out
 
 
+def _said(parts):
+    """The pieces of a random case -> [(None or a condition, text)]: two when one of them is a routine's word
+    (one_of_two): the one without a condition first, since the last reply that holds wins (continue_trans)."""
+    pick = next((p for p in parts if isinstance(p, tuple)), None)
+    if pick is None:
+        return [(None, ''.join(parts))]
+    return [(f, ''.join(p if isinstance(p, str) else p[k] for p in parts)) for f, k in ((None, 2), (pick[0], 1))]
+
+
 class DialogBuilder:
     def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
@@ -904,11 +913,13 @@ class DialogBuilder:
                         if ch.ins[j].name == 'ELSE':
                             end = gplir.addr_of(ch.ins[j].args[0])
                         actions.extend(acts); addr = end; continue
-                menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
+                hit = partymenu.hit_loop(ch, k) if n == 'WHILE' and f == ('const', True) else None
+                if hit:                                   # the first member it finds, or none
+                    return self.fork(chunk, stack, [
+                        (g, hit[-1], e, actions + acts) for g, e, acts in partymenu.hit_ways(hit, env, chunk)])
+                menu = partymenu.step(ch, k, env, chunk, self.ctx) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
                     actions.extend(menu[0]); addr = menu[1]
-                    if menu[2]:
-                        self.note(chunk, ins, menu[2])
                     continue
                 if n == 'WHILE' and f == ('const', True):
                     wend = ch.ins[ch.index(tgt) - 1]
@@ -2378,8 +2389,10 @@ class DialogBuilder:
                                               'CALL_LOCAL', 'CALL_GLOBAL')
 
     def rolled_text(self, chunk, k, env):
-        """`COMPARE(RAND(n))` at instruction k whose cases only print constant text (GPL 209@0x00a5, a guard's three
-        greetings) -> (address after its CMPEND, [(case value, text)]), else None."""
+        """`COMPARE(RAND(n))` at instruction k whose cases print constant text (GPL 209@0x00a5, a guard's three
+        greetings), call a routine that prints one of two words (9@0x112e: `his` or `her`) or set a flag to a number
+        (209@0x0e73) -> (address after its CMPEND, [(case value, None or a condition, text, {flag: number})]), else
+        None."""
         ch = self.chunk(chunk)
         if not C.has_call(ch.ins[k].args[0], lambda c: getattr(c, 'name', None) == 'RAND'):
             return None
@@ -2387,13 +2400,19 @@ class DialogBuilder:
         while i < len(ch.ins):
             ins = ch.ins[i]
             if ins.name == 'IFCOMPARE':
-                cases.append((ins.args[0], []))
+                cases.append((ins.args[0], [], {}))
             elif ins.name == 'CMPEND':
-                return (ins.addr + ins.size, [(v, ''.join(t)) for v, t in cases]) if cases else None
+                return (ins.addr + ins.size, [(v, f, t, sets) for v, parts, sets in cases for f, t in _said(parts)]) \
+                    if cases else None
             elif not cases:
                 return None
             elif ins.name == 'PRINT_NEWLINE':
                 cases[-1][1].append('\n')
+            elif ins.name == 'CALL_LOCAL' and (words := self.one_of_two(chunk, gplir.addr_of(ins.args[0]), env)) \
+                    and not any(isinstance(t, tuple) for t in cases[-1][1]):
+                cases[-1][1].append(words)
+            elif ins.name == 'SET' and ins.args[0][:2] == ('var', 'lflag') and ins.args[1][0] == 'num':
+                cases[-1][2][ins.args[0]] = ins.args[1][1]
             elif ins.name == 'PRINT_STRING' and not self.control(ins, env, chunk):
                 text = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
                 if not isinstance(text, str):
@@ -2403,6 +2422,20 @@ class DialogBuilder:
                 return None
             i += 1
         return None
+
+    def one_of_two(self, chunk, addr, env):
+        """The routine at `addr` only prints one constant word or another -> (condition, word, word), else None."""
+        ch = self.chunk(chunk)
+        k = ch.index(addr)
+        body = ch.ins[k:k + 7] if k is not None else []
+        if [i.name for i in body] != ['ACCUM', 'IF', 'PRINT_STRING', 'ELSE', 'PRINT_STRING', 'ENDIF', 'LOCAL_RET']:
+            return None
+        words = [C.static(body[j].args[-1], env, chunk) for j in (2, 4)]
+        try:
+            f = C.simplify(C.formula(body[0].args[0], env, chunk))
+        except C.Untranslatable:
+            return None
+        return (f, *words) if all(isinstance(w, str) and w not in C.TEXT_CONTROLS for w in words) else None
 
     def one_call(self, chunk, addr, stack, env, actions):
         """A stretch with loops that the game runs in one Python call (translate/onecall.py): the call goes into the
@@ -2443,16 +2476,24 @@ class DialogBuilder:
             idx = self.new_state(key, HELPER)
             self.depth += 1
             try:
-                alts = self.run(chunk, end, stack, {**env, 'prefix': env.get('prefix', ()) + (f'<{tok}>',)}, [])
+                after, flags = dict(env), {t: None for _v, _f, _t, sets in cases for t in sets}
+                for t in flags:                            # one way on for all cases: tests read the flag's global
+                    k = C.var_key(t, chunk)
+                    flags[t] = env.get(k)
+                    C.forget(after, k); C.forget_copies(after, k); after.pop(k, None)
+                alts = self.run(chunk, end, stack, {**after, 'prefix': env.get('prefix', ()) + (f'<{tok}>',)}, [])
                 if len(alts) != 1 or alts[0].actions or alts[0].cond != ('const', True):
                     on = self.new_state(('rolled',) + key, HELPER)
                     self.states[on]['trans'] = self.capped(self.continue_trans(alts))
                     alts = [Alt(('const', True), [], on)]
-                out = []
-                for i, (v, text) in enumerate(cases):
+                out, last = [], max(i for i, c in enumerate(cases) if c[1] is None)     # what is left when no case holds
+                for i, (v, also, text, sets) in enumerate(cases):
                     f = self.cond_of(('bin', (ins.args[0], '==', v)), env, chunk, ins, quiet=True)
-                    out.append(Alt(('const', True) if i == len(cases) - 1 else f,
-                                   [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
+                    f = C.simplify(('and', [f, also])) if also else f
+                    acts = [f'SetGlobal("{C.var_name(t[1], t[2], chunk)}","GLOBAL",{sets.get(t, was)})'
+                            for t, was in flags.items() if isinstance(sets.get(t, was), int)]
+                    out.append(Alt(('const', True) if i == last else f,
+                                   acts + [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
                 self.states[idx]['trans'] = self.capped(self.continue_trans(out))
             finally:
                 self.depth -= 1
