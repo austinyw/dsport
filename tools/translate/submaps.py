@@ -641,6 +641,8 @@ PARTS = {
     # boxes (17,66 <-> 17,69 and 59,72 <-> 59,75). Each area shows the face of the cliff (rows 67..68 and 73..74).
     0x1E: (Part('lower level', ((0, 68, 24, 30), (24, 50, 20, 48), (44, 74, 34, 24), (78, 52, 50, 46)), False,
                 walls=((0, 67, 24, 2), (44, 73, 34, 2), (84, 49, 12, 3)), levels=True),),
+    # Over the sewer wall, which one climbs (GPL 120@0x0b00: a TELEPORT, so no links); both areas show its rows 13 and 14.
+    0x28: (Part("the Red Slaad's room", ((0, 0, 42, 14),), False, walls=((0, 13, 42, 2),)),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
 }
 
