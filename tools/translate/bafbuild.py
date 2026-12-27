@@ -5434,6 +5434,9 @@ def cell_regions(ctx, placed_in):
     return out
 
 
+_STARTED = re.compile(r'StartDialogOverride\("(\w+)"')
+
+
 def cell_blocks(ctx, rid, names):
     """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = its owner (Player1, or the
     creature named in it) stands in its cells of this area. A speaker's own cell (DSCM*) goes to the speaker's
@@ -5460,6 +5463,27 @@ def cell_blocks(ctx, rid, names):
         for v, cond in ((1, inside), (0, outside)):
             out += f'IF\n  !Global("{var}","{scope}",{v})\n  {cond}\n{keep(v)}'
     return out
+
+
+def box_cell_blocks(ctx, rid, text):
+    """Leading blocks for `text`, the script of a move box or an exit, that set the party's DSC*
+    cell globals which the dialogs it starts test. The area script keeps them too (cell_blocks), but it runs once in
+    16 ticks on a turn of its own: the box could open its dialog on the cell Player1 stood in the turn before (D2RG37's
+    way out of the jungle, task ds2-box-dialog-cell-race). A test that box_cells answers stays right either way. The conditions do the work and no block fires: a block
+    that ends in Continue() would clear an Entered the handler has not answered yet."""
+    known = getattr(ctx, 'dialog_cells', {})
+    names = {n for d in _STARTED.findall(text) for n in known.get(d, ((), ()))[0]
+             if C.CELL_VAR.fullmatch(n).group(1) is None}
+    a, out = ctx.areas[rid], ''
+    for name in sorted(names):
+        boxes = ['Player1[%d.%d.%d.%d]' % tuple(r) for r in C.cell_rects(areaproj.of(a, ctx.scale), C.cell_var_bounds(name))]
+        inside = ([f'OR({len(boxes)})'] if len(boxes) > 1 else []) + [f'Exists({b})' for b in boxes]
+        for v, cond in ((1, inside), (0, [f'!Exists({b})' for b in boxes])):
+            if v and not boxes:                            # no such cell in this area
+                continue
+            out += 'IF\n' + ''.join(f'  {t}\n' for t in (*cond, f'TriggerSetGlobal("GLOBAL{name}",{v})', 'False()')) + \
+                'THEN\n  RESPONSE #100\n    NoAction()\nEND\n'
+    return out and f'// the cells its dialogs test, as of this turn (bafbuild.box_cell_blocks)\n{out}\n'
 
 
 def use_toggle(ctx, area, oid):
@@ -5881,21 +5905,26 @@ def translate_inits(ctx, regions, src_dir):
     both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
 
     # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
-    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration)
+    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration).
+    # A handler of DS2's game events, which no region places, runs in the area script of each of them (GPL 218@0x0001
+    # in 3D and 3E; task ds2-death-handler-second-region)
     second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
 
     def second_clicks():
-        """[((letter, oid), i, region)] of the click handlers' other regions that have no info point yet."""
+        """[((letter, oid), i, region)] of the click and game event handlers' other regions that have none yet."""
         out = []
         for (letter, oid), hs in list(ctx.handlers.items()):
             if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
                 continue
+            event = C.GAME == 'ds2' and letter == 'U' and oid in (DS2_FIGHT_OVER, DS2_DEATH)
             for i, h in enumerate(hs):
+                if event and (not h[0] or empty_handler(ctx, *h[:2])):    # GPL 24@0x0001 switches the event off
+                    continue
                 for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
                     a = ctx.areas.get(r)
                     if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
-                            and oid not in placed_in.get(r, ()) and hasattr(a, 'region') \
-                            and object_boxes(a, ctx.scale, oid):
+                            and hasattr(a, 'region') and (event or oid not in placed_in.get(r, ())
+                                                          and object_boxes(a, ctx.scale, oid)):
                         out.append(((letter, oid), i, r))
         return out
 
@@ -6053,7 +6082,8 @@ def translate_inits(ctx, regions, src_dir):
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
                     corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
+                                    host='area', owner=owner,
+                                    pc=f'P{letter}{oid}_{i + 1}{sfx}' + (f'_{rid:02X}' if rid != first else ''),
                                     gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
                     h.dead = corpse is not None
                     h.actor = 'owner' if corpse else None
@@ -6473,6 +6503,10 @@ def translate_inits(ctx, regions, src_dir):
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]) + area_last.get(rid, ''))
+    for rid in area_text:                       # every dialog is built: what each one tests is known
+        for name in sorted({r['script'] for r in ctx.areas[rid].regions if r.get('script') in region_text}):
+            if lead := box_cell_blocks(ctx, rid, region_text[name]):
+                _write(bdir, name, lead + region_text[name])
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats
