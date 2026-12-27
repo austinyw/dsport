@@ -614,6 +614,11 @@ def empties_clicked(i, chunk):
     return (C.GAME, chunk, i.addr) in EMPTIED and i.name == 'REQUEST'
 
 
+# The niche 5140 of region 3A takes three stones; 5140 + 1, 2 and 4 for each (GPL 91@0x0a4b-0x0a65) is its picture then.
+# The script on its point (bafbuild.niche_blocks) shows the picture whose id this global holds
+NICHE, NICHE_POINT = 'DSNICHE', 5140
+
+
 def opens_clicked(i):
     """DS2 GPL 325@0x088c: the clicked chest 5508, "other" since 325@0x0716, becomes the open one 2210."""
     return C.GAME == 'ds2' and i.name == 'REQUEST' and len(i.args) > 2 and i.args[0] == ('num', 9) and \
@@ -2384,6 +2389,8 @@ def _map_action(ins, env, chunk, ctx):
                 if ref is not None:
                     return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if (C.GAME, chunk, ins.addr) == ('ds2', 91, 0x0a65):
+                return [f'SetGlobal("{NICHE}","GLOBAL",0)', f'AddGlobals("{NICHE}","{C.var_name("lnum", 1, chunk)}")'], None
             if opens_clicked(ins) and env.get('_click_owner') is not None:
                 return _transform_clicked(env['_click_owner'], oid, env, ctx), None
             if ins.args[1][0] == 'name' and oid is not None and item_swap(ins.args[1][1], ctx) == oid:

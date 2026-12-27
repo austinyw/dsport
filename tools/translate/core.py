@@ -3900,6 +3900,9 @@ NO_EFFECT = {
 # ... and DS2's
 NO_EFFECT_DS2 = {
     (35, 0x1682): 'the two statements after it name their object, and nothing there reads gname[12]',
+    (148, 0x0ebc): 'only the talk of the 158 in the north (148@0x028f) comes here without a number in lnum[0]: no merchant '
+                   'has been made, so there is no stock to show',
+    (148, 0x0ebf): 'no merchant has been made on this path, see 148@0x0ebc',
     (163, 0x0380): 'this case is for the fan used on the tapestry, which has a handler of its own (USEWITH); this is the '
                    'talk a click on the tapestry starts',
     (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
@@ -4203,6 +4206,9 @@ def skill_check_formula(ins, env, chunk):
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
 
 
+ON_SCREEN_CELLS = 14
+
+
 def on_screen_formula(ins, env, chunk):
     """DS2 REQUEST(45, who, 0, 0): is the object drawn in the view now? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1 when the
     object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte, which the
@@ -4210,6 +4216,12 @@ def on_screen_formula(ins, env, chunk):
     player's eyes: GPL 81@0x04f9 lets the hidden Winchester leave only when it is 0, GPL 265@0x0180 places an ambush
     then. IE's OnScreen asks it of the creature that runs the script only (Triggers.cpp ignores its object)."""
     owner = env.get('_owner')
+    if DIALOG_CELLS is None and owner and not owner[1] and unwrap(ins.args[1])[:3] == ('var', 'gname', 6) and \
+            env.get('_reg6') is None:
+        # the idle handler of placed scenery (the pedestal 3202, GPL 101@0x0519), which no trigger of GemRB can look for:
+        # half a DS screen (320 px) and its own width from the active member, who the view follows
+        far = gplir.Instr(ins.addr, ins.op, 'RANGE', [('var', 'gname', 5), ('name', owner[0])], None)
+        return formula(('bin', [('call', far), '<', ('num', ON_SCREEN_CELLS)]), env, chunk)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
         raise Untranslatable('REQUEST 45 (on screen) of another object')
@@ -6410,7 +6422,8 @@ def orders_formula(ins, op, c, env, chunk):
         who = lambda s: ('lit', f'Name("{obj_script_name(s)}",Myself)')
         return exclusive_cases(('and', [('or', [('not', who(s)), test(s)]) for s in DIALOG_SPEAKERS]),
                                ('and', [('or', [('not', who(s)), ('not', test(s))]) for s in DIALOG_SPEAKERS]))
-    if oid is None and GAME == 'ds2' and (obj_ref(ins.args[0], env, chunk) or '').startswith(('Player', 'LastTrigger')):
+    if oid is None and GAME == 'ds2' and (obj_ref(ins.args[0], env, chunk) or '').startswith(('Player', 'LastTrigger')) \
+            or oid is None and GAME == 'ds2' and chunk == 134:
         # the active member who stepped on a box (GPL 142@0x013a calls 134@0x0156, 121's talk): he has no order, 0
         return ('const', {'==': c == 0, '!=': c != 0, '>': 0 > c, '<': 0 < c, '>=': 0 >= c, '<=': 0 <= c}[op])
     if oid is None:
@@ -6475,6 +6488,11 @@ def search_formula(ins, env, chunk):
         # GPL 24@0x0957 (the tracking roll): "does the tracker wear the Boots". Every caller of its entry 0x0949
         # (GPL 39, 187, 234, 236, 238, 245) rolls for the active member, most by SET_OTHER(gname[5]) just before
         who = ('var', 'gname', 5)
+    if GAME == 'ds2' and unwrap(crit[0][2])[0] == 'call' and unwrap(crit[0][2])[1].name == 'NUMTONAME':
+        v = static(unwrap(crit[0][2])[1].args[0], env, chunk)           # rolled on this path (GPL 153@0x0482)
+        v = name_value(v) or v
+        if isinstance(v, int) and not isinstance(v, bool) and item_res(v):
+            crit = [(*crit[0][:2], ('name', v))]
     if unwrap(crit[0][2])[0] != 'name' and who not in PARTY_WHO:
         # GPL 153@0x048e, 54@0x1ae9: does the merchant still have one of its wares? Those are in its STO here
         raise Untranslatable(f"SEARCH of another's stock for a computed object: {gpl_text(unwrap(crit[0][2]))}")

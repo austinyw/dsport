@@ -352,6 +352,15 @@ def makes_creature(ctx, chunk, addr):
     return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'makes_creature', hit=hit)
 
 
+def niche_blocks(ctx):
+    """The niche's point shows the picture with the stones the party has put in (actions.NICHE), instead of the last one."""
+    ids = range(A.NICHE_POINT + 1, A.NICHE_POINT + 8)
+    return '// GPL 91@0x0a65: the niche with the stones put in\n\n' + '\n'.join(
+        f'IF\n  Global("{A.NICHE}","GLOBAL",{new})\nTHEN\n  RESPONSE #100\n    SetGlobal("{A.NICHE}","GLOBAL",0)\n'
+        + ''.join(f'    ActionOverride("{C.obj_script_name(o)}",DestroySelf())\n' for o in ids if o != new)
+        + f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\nEND\n' for new in ids)
+
+
 def point_turn_blocks(oid, made, ctx):
     """The info point of placed object `oid` once a dialog turned it into one of `made` (actions.point_turns). Of several
     placed ones it is the one Player1 stands at: he used the item there (usewith_entry's reach is 5)."""
@@ -6037,6 +6046,8 @@ def translate_inits(ctx, regions, src_dir):
                             add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(o)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
+                    if C.GAME == 'ds2' and oid == A.NICHE_POINT and i == 0:
+                        add(blocks, ('click', (rid, coid)), (-3.5, niche_blocks(ctx)))
                     if made := A.point_turns(oid, ch, ctx) if ch in ctx.g.types.get('GPL ', {}) else ():
                         add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx)))
                     if both and (rid, oid) not in here_done:

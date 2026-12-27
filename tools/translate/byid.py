@@ -135,6 +135,8 @@ _FLOWS = {}
 # creature or of 29, 37 or 88 first.
 FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 317, 326}),
                 # Ptar's talk: 47@0x022f has just found his captive 445, and 47@0x02fb makes her "other"
+                # 145@0x0001 made the speaker, 326, "other" before it called 0x00b8
+                ('ds2', 145, 0x00b8, 0x0299): frozenset({326}),
                 ('ds2', 47, 0x0242, 0x0242): frozenset({445}),
                 # the throne room's two door guards: 59@0x0151 and 0x015d (talk) make themselves "other", the sight
                 # handler 59@0x0260 (MAS 59@0x011f) and the end of the talk (0x0328) send that one back to his place
