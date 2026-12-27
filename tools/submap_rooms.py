@@ -794,7 +794,8 @@ class World:
                             continue
                         m = STATE.match(t)
                         box = BOX.search(t) if n[2] == 'Exists' else None
-                        if len(rs) > 1 or not m and not box:
+                        # it runs in another region too, with open rooms or without: place by place
+                        if len({q for q, _ in ctx}) > 1 or not m and not box:
                             for p in hs | here if len(rs) == 1 else hs:
                                 if p is not MAIN:
                                     self.bad(r, p, 'state', who, t)
@@ -1561,6 +1562,13 @@ def selftest():
     mine = w.run()[0]['DS9']
     assert 'MoveGlobal("D2RG42",Myself,[3864.2760])' in mine and 'MoveGlobal("D24202",Myself,[936.216])' in mine, mine
     assert 'Exists(Myself[0.2640.6144.4704])' in mine, mine
+    # DS8 also lives in a region without rooms: there it asks for the DS9 beside it (the yuan-ti of D2RG37, who asked
+    # for the halflings in region 01's rooms, and let them go without the scene)
+    asks = 'IF\n  InMyArea("DS9")\n  !IsActive("DS9")\nTHEN\n  RESPONSE #100\n    SetGlobal("A","GLOBAL",1)\nEND\n'
+    w = World({0x42: area, 0x37: dict(area, script='D2RG37')}, {'D2RG42': init, 'D2RG37': '', 'DS8': asks}, {}, {(0x42, 2)})
+    away, beside = sorted(w.blocks(w.run()[0]['DS8'].lstrip('\n'))[-2:], key=lambda b: 'D2RG37' in b)
+    assert not w.problems and 'DSAT4202_DS9' in away and 'AreaCheckObject("D2RG42",Myself)' in away, away
+    assert '  InMyArea("DS9")\n  !IsActive("DS9")\n  AreaCheckObject("D2RG37",Myself)' in beside and 'DSA' not in beside, beside
     # who is taken to a room gets his orders there after he has come (D2RG3B's jann stayed peaceful)
     take = talk % ('True()', '\n      '.join(('Activate("DS8")', 'ChangeEnemyAlly("DS8",255)', 'CreateCreature("D1C00007",[5736.2136],0)',
                                    'MoveGlobal("D2RG42","DS8",[5736.2136])')))
