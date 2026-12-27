@@ -150,6 +150,8 @@ OBJECTS = {
                    (0x059c, 'SET_OTHER', ('var', 'gname', 7), ('name', 1344))],
     # ... the spray bottle, the only item whose USE reaches it
     ('GPL ', 119): [(0x082e, 'REQUEST', ('var', 'gname', 7), ('name', 30053))],
+    # ... the mound its loop's RANGE has just found (0x0157, 0x01fa)
+    ('GPL ', 244): [(0x018a, 'SET', ('special', 40), ('obj', 6550))],
     # ... the opened chest 325@0x088c has just made "other"
     ('GPL ', 325): [(0x08cb, 'GIVE', ('var', 'gname', 12), ('name', 2210))],
     ('GPL ', 101): [(0x04fa, 'CREATE_NOORDERS_TRIGGER', ('var', 'gname', 7), ('name', 3202))],

@@ -182,10 +182,13 @@ def creatures(ctx):
     return None if got is None else set(got)
 
 
-def in_variable(var, chunk, ctx):
+def in_variable(var, chunk, ctx, addr):
     """The objects whose id the variable can hold: the ids the scripts put into it (idvars.scan), else, as when a loop
     counts it, any creature of the region (None: not known). (_cases drops a statement that has too many.)"""
     from translate import idvars
+    here = idvars.at(var, chunk, addr)
+    if here:
+        return here
     known = idvars.VALUES.get(C.var_key(var, chunk))
     return creatures(ctx) if known is None or C.var_key(var, chunk) in idvars.LOOSE else {o for o in known if o > 0}
 
@@ -251,7 +254,7 @@ def actions(ins, env, chunk, ctx, plain):
     u = C.unwrap(ins.args[k])
     if u[0] == 'call' and u[1].name == 'NUMTONAME':
         v = _named(u)
-        return _cases(ins, k, in_variable(v, chunk, ctx), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
+        return _cases(ins, k, in_variable(v, chunk, ctx, ins.addr), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
     reg = register(ins.args[k])
     if reg is None or env.get(f'_reg{reg}') or env.get(f'_reg{reg}_party'):
         return None
@@ -263,7 +266,7 @@ def actions(ins, env, chunk, ctx, plain):
         if isinstance(now, int) and not isinstance(now, bool) and now > 0:       # the path knows the variable's value
             acts, why = plain(_with(ins, k, now), env, chunk, ctx)
             return None if why else acts
-        return _cases(ins, k, in_variable(var, chunk, ctx), var, env, chunk, ctx, plain)
+        return _cases(ins, k, in_variable(var, chunk, ctx, ins.addr), var, env, chunk, ctx, plain)
     if len(ids) == 1 and ANY not in ids:
         acts, why = plain(_with(ins, k, *ids), env, chunk, ctx)
         return None if why else acts
