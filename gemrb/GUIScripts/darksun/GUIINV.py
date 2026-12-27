@@ -416,7 +416,51 @@ def _ConsumeItem (item, pc):
 	DSSpellbook.SetupSlots (pc)
 
 
+# Dark Sun charged items (task charged-magic-items; DS1 91F7:03D0): Use on a wand, rod, one-use scroll or charged weapon
+# casts its spell, at a target picked with the spell pointer unless it is on the user, and takes a charge.
+# dscharge.2da (tools/items.py) names the header that casts and KEEP, the charges it cannot use (a weapon's last: GemRB
+# refills a header at 0 when a save loads). The action bar has no quick items, so this button is the way to use them.
+_update_item_display = InventoryCommon.UpdateItemDisplay
+
+
+def ChargedUse (slotItem):
+	"""-> (header, casts left) of a charged item, or None."""
+	T = GemRB.LoadTable ("dscharge", True)
+	row = T.GetRowIndex (slotItem["ItemResRef"].upper ()) if T else -1
+	if row in (-1, None):
+		return None
+	header = T.GetValue (row, 0, GTV_INT)
+	return header, slotItem["Usages%d" % header] - T.GetValue (row, 1, GTV_INT)
+
+
+def _UseCharge (slotItem, pc, header):
+	win = GemRB.GetView ("WIN_INV")
+	if win:
+		win.Close ()
+	GemRB.GameSelectPC (pc, True, SELECT_REPLACE)   # the click on the target casts for the selected PC
+	GemRB.UseItem (pc, slotItem["Slot"], header, -1)
+
+
+def _UpdateItemDisplay (Window, slotItem, itemtype):
+	_update_item_display (Window, slotItem, itemtype)
+	use = ChargedUse (slotItem)
+	if not use:
+		return
+	header, left = use
+	Window.GetControl (5).Append ("\n\nCharges left: %d" % left)
+	# not on the ground; a quest item's own USE goes first, as in DS
+	if left <= 0 or not itemtype & 1 or GemRB.GetItem (slotItem["ItemResRef"])["Dialog"] not in ("", "*"):
+		return
+	pc = GemRB.GameGetSelectedPCSingle ()
+	Button = Window.GetControl (9)
+	Button.SetFlags (IE_GUI_BUTTON_PICTURE, OP_SET)
+	Button.SetState (IE_GUI_BUTTON_ENABLED)
+	Button.SetText (105)   # Use
+	Button.OnPress (InventoryCommon.ItemPress (_UseCharge, slotItem, pc, header))
+
+
 if not getattr (InventoryCommon, "_ds_patched", False):
+	InventoryCommon.UpdateItemDisplay = _UpdateItemDisplay
 	InventoryCommon.ConsumeItem = _ConsumeItem
 	InventoryCommon.OpenErrorWindow = _OpenErrorWindow
 	InventoryCommon.ReadItemWindow = _ReadItemWindow
