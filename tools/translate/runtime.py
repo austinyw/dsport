@@ -321,7 +321,7 @@ class _Encoder:
             if idx == C.REG_MONEY:
                 self.reads |= {'@', '$'}
                 return 'money()'
-            if idx == C.REG_REGION and C.DIALOG_CELLS is not None and C.REGION_IN_DIALOGS:
+            if idx == C.REG_REGION and C.DIALOG_CELLS is not None:
                 self.reads.add('DS_AREA')     # every region's init stores it (core._region_cmp, bafbuild.AREA_VAR)
                 return 'sub(g(DS_AREA),1000)'
             if idx == C.CLOCK[2]:
@@ -959,6 +959,28 @@ _DOOR = re.compile(r'(?:OpenDoor|CloseDoor|Lock)\("DR\d+"\)|ApplySpell\("DSPIC\d
 _GOLD = re.compile(r'(?:Give|Take)(?:Party|Object)Gold(?:Global)?\(')     # ... which only a call that counts money sees
 
 
+# take a turn of the queue, but no computation reads what they change except the counter itself
+_COUNTS = re.compile(r'(?:IncrementGlobal|AddXP2DA|AddJournalEntry)\(')
+
+
+def writes_first(actions):
+    """`actions` with the instant ones in front of the counters and awards among them (IncrementGlobal, AddXP2DA) when
+    no instant one behind them has their variables, or None: `lflag[4] = 0; lnum[1] += 1`, then a test of lflag[4] (DS2 GPL
+    11@0x039a: the last question is asked, so the talk ends)."""
+    first, late, counters = [], [], set()
+    for a in actions:
+        names = set(re.findall(r'"(\w+)"', a)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
+        if _COUNTS.match(a):
+            late.append(a); counters |= names
+        elif (names | read_names([a])) & counters:
+            return None
+        else:
+            first.append(a)
+    if not late or BREAK in actions or any(a in _ACTS for a in actions) or not immediate(first):
+        return None
+    return first + [BREAK] + late
+
+
 def before_page(actions, call, reads):
     """A dialog transition's `actions` plus a `call` whose result the next page tests -> the list, or None. GemRB runs
     the list before that page only when all of it (or all up to a BreakInstants) is in dlginst.ids; otherwise the call
@@ -966,6 +988,8 @@ def before_page(actions, call, reads):
     if immediate(actions + call):
         return actions + call
     head, rest = [], actions
+    if C.GAME == 'ds2':
+        actions = writes_first(actions) or actions
     if BREAK in actions:
         head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
     for a in rest:
