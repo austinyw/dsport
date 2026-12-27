@@ -50,6 +50,11 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+# DS2 calls that never run inside themselves, (chunk, address) -> (chunk, return address) of the call that must not be on
+# the stack. The walk could not tell and nested them to MAX_CALLS.
+# GPL 123: 0x0117 sets gflag[67] first, and 0x00df calls it only while that is 0.
+# GPL 245@0x0680 calls 256@0x037d while creature 562 is near; that transforms 562 (0x03ff), then calls 245 again.
+NEVER_NESTED = {(123, 0x00DF): (123, 0x00E2), (245, 0x0680): (256, 0x04B0)}
 DEAD_OWNER = '_dying'        # in a resume point's locals: the area script runs it for a dead owner (dying_cut)
 GETXY_STATE = C.GETXY_KEYS   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
@@ -2579,6 +2584,9 @@ class InitBuilder:
                     self.flush(env, actions)
                     actions.extend(got)
                     addr = nxt; continue
+            if C.GAME == 'ds2' and (inner := NEVER_NESTED.get((key[1], ins.addr))) and \
+                    any(k == ('GPL ', inner[0]) and at == inner[1] for k, at in stack):
+                addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
                     and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
@@ -4183,11 +4191,12 @@ def death_sync_block(tv, i, dead, dh):
 
 def death_compared(chunk, off):
     """Objects a death handler at `off` compares obj_special(0x26) (the dead creature) with, up to its first
-    EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests."""
-    dead = ('special', 0x26)
+    EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests. After
+    SET_OTHER(gname[6]) the dead one is obj_special(0x2c) too (DS2 GPL 5@0x01b7)."""
+    dead = [('special', 0x26)]
 
     def is_dead(e):
-        return e[0] == 'field' and e[1] == dead and C.fpath(e) == C.F_ID
+        return e[0] == 'field' and e[1] in dead and C.fpath(e) == C.F_ID
 
     def names(e, out):
         if isinstance(e, tuple):
@@ -4207,6 +4216,8 @@ def death_compared(chunk, off):
         if ins.name == 'EXIT_GPL' and depth == 0:     # an early EXIT_GPL inside an IF (GPL 325@0x0cc4) or a
             break                                      # COMPARE arm goes on to the later arms
         depth += {'IF': 1, 'ENDIF': -1, 'COMPARE': 1, 'CMPEND': -1}.get(ins.name, 0)
+        if ins.name == 'SET_OTHER' and C.GAME == 'ds2':
+            dead[1:] = [('special', 0x2C)] if C.unwrap(ins.args[0]) == ('var', 'gname', 6) else []
         if ins.name == 'COMPARE':
             cmp_dead.append(is_dead(C.unwrap(ins.args[0])))
         elif ins.name == 'CMPEND' and cmp_dead:

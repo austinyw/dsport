@@ -106,6 +106,10 @@ NO_SUCH_DOOR = {(94, 2410): 'object 2410 is placed in no region and nothing crea
 # FETCH of such an object, by (chunk, address). DS2 GPL 231@0x0a59 tests RANGE(gname[6], name(-5150)) < 5 first, which is
 # 999 for an object that is nowhere: the alchemist only says that he looks for the potion, in the original too.
 NO_SUCH_ITEM = {(231, 0x0A69): 'object 5150 is placed in no region and nothing creates it, so the test before it is false'}
+# USEWITH registered on the object a TRANSFORM of a computed object makes, by (chunk, address). DS2 GPL 91@0x0a04 puts one
+# of the gems 3134-3136 into the wall 5140, which turns into 5140 + the gems in it; here the wall stays 5140 and keeps
+# its three handlers, so the other gems fit without a new one.
+SAME_USEWITH = {(91, 0x0A93), (91, 0x0AB0), (91, 0x0ACD)}
 # TAKE of the object the handler is about, where that is no item, by (chunk, address)
 NOT_CARRIED = {(1, 0x118A): 'the menu opens only when gname[7] is the pedestal 3301 (0x075b), which nobody carries'}
 # MISSILEs with no spell to show, by (chunk, address)
@@ -670,14 +674,15 @@ def _fetch(ins, env, chunk, ctx):
     -> actions, or None."""
     item, who = _static_object_id(ins.args[0], env, chunk), _obj_ref(ins.args[1], env, chunk, ctx)
     oid = _order_oid(ins.args[1], env, chunk, ctx)
-    if item is None or not who or not isinstance(oid, int) or oid <= 0 or not C.item_res(item) or \
-            not ctx.has_region(ctx.region):
+    if item is None or not who or not isinstance(oid, int) or oid <= 0 or not ctx.has_region(ctx.region):
         return None
+    if not C.item_res(item):
+        return _fetch_placed(ins, item, who, env, chunk, ctx)
     spots = {(C.static(a[2], env, chunk), C.static(a[3], env, chunk)) for a in _clones(ctx.chunk(chunk).ins)
              if a[0] == ('name', item)}
     spot = next(iter(spots)) if len(spots) == 1 else (None, None)
     if not all(isinstance(v, int) for v in spot):
-        return None
+        return _fetch_placed(ins, item, who, env, chunk, ctx)
     _, px, py = ctx.point(ctx.region, *spot)
     # the walk may end beside the spot, and PickUpItem looks only at the pile of the taker's own 16x12 px square.
     # NoInterrupt: a hostile taker's combat script would clear the errand (DS2's thief 60, GPL 149);
@@ -688,6 +693,22 @@ def _fetch(ins, env, chunk, ctx):
     if getattr(ctx, 'in_dialog', False):        # his own script walks after the talk, as for GOXY
         return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, '\n    '.join(take)))})']
     return order + [a for x in [walk, *take] for a in _who_actions(who, x)]
+
+
+def _fetch_placed(ins, item, who, env, chunk, ctx):
+    """... of an object the region places once (DS2 GPL 89@0x0eaa the cook 254's dish 5165, GPL 87@0x17cf the mind
+    flayer 534's parts, GPL 187@0x19d1 the Fire Ruby for 209): he walks to it. He takes it when it lies in a pile there; a
+    picture of the map stays where it is."""
+    if getattr(ctx, 'in_dialog', False):
+        return None
+    a = ctx.areas.get(ctx.region)
+    spots = [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == item] \
+        if hasattr(a, 'region') else []
+    if len(spots) != 1:
+        return None
+    _, px, py = ctx.point(ctx.region, *spots[0])
+    acts = [f'MoveToPoint([{px}.{py}])'] + ([f'PickUpItem("{C.item_res(item)}")'] if C.item_res(item) else [])
+    return _order(ins.args[1], 'FETCH', env, chunk, ctx) + [a for x in acts for a in _who_actions(who, x)]
 
 
 def _clones(x):
@@ -784,6 +805,8 @@ def arena_taunts(ctx):
 
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if C.GAME == 'ds2' and (chunk, ins.addr) in SAME_USEWITH:
+        return [], None
     if (C.GAME, chunk, ins.addr) == ('ds1', 5, 0x001f):     # on each party member in the arena: arena_taunts
         return [f'SetGlobal("{TAUNTS}","GLOBAL",1)'], None
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
@@ -816,6 +839,8 @@ def _register(ins, env, chunk, ctx):
         if not hasattr(ctx, 'usewith_first'):
             ctx.usewith_first = {}
         ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
+    if letter == 'P' and C.GAME == 'ds2' and C.item_res(oid) is None:
+        letter = 'U'        # no item (the cart's tapestry 2984, the egg 1703): a click takes it, and the handler gives one
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
     if letter == 'W':                                      # one bit per registration: they all stay live
         if k > USEWITH_BITS:
@@ -1604,6 +1629,8 @@ def _drop(ins, env, chunk, ctx):
         oid = _item(item, env, chunk)[0]
         if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
             return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
+        if C.GAME == 'ds2' and (chunk, ins.addr) == (89, 0x0F61):   # the cook 254's dish 5165, see _fetch_placed
+            return [], f'DROP of a single item; no effect: object {oid} is a picture of the map, which never left its place'
         c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
         if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
             return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
@@ -2646,6 +2673,8 @@ def _map_action(ins, env, chunk, ctx):
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
             return (acts, None) if acts else ([], 'TRANSITION_LINE with a computed line')
+        if code == 48:                      # GET_FIELD as a statement (DS2 GPL 311@0x0077)
+            return [], 'REQUEST 48; no effect: the value read is thrown away'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
