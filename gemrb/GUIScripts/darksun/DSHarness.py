@@ -1034,7 +1034,7 @@ def DoOnArea(cur, now):
 
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
 _RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum(LT|GT)?\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
-_RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
+_RANGE = re.compile(r"\bRange\(\s*([^,()]+?)\s*,\s*\d+\s*\)", re.I)
 _LOCALS = re.compile(r'(!?)\s*Global(GT|LT)?\(\s*"([^"]+)"\s*,\s*"LOCALS"\s*,\s*(-?\d+)\s*\)', re.I)
 _actor_ids = {}  # script name (lower case) -> global ID, found by SpeakerID
 _last_probed = [10000]  # the highest actor id SpeakerID has seen
@@ -1091,6 +1091,16 @@ def _speaker_locals(m):
 	want, op = int(m.group(4)), (m.group(2) or "").upper()
 	hit = val > want if op == "GT" else val < want if op == "LT" else val == want
 	return "True()" if hit != bool(m.group(1)) else "False()"
+
+
+def _speaker_range(m):
+	"""True() for a Range() of a talk, but False() about a named creature that is not in the area (gone, or in
+	another one), as GameScript::Range answers. The speaker is always there."""
+	ob = m.group(1)
+	if ob.startswith('"') and ob.strip('"').lower() != S["speaker"].lower() \
+	   and not GemRB.EvaluateString("InMyArea(%s)" % ob, True):
+		return "False()"
+	return "True()"
 
 
 _rng_spread = []   # once per process: GemRB's RNG is seeded once, from time()
@@ -1153,10 +1163,11 @@ def Eval(lines):
 		# resolves in any context, so leave it (it used to become Player1(<object>)).
 		lines = [re.sub(r"\bLastTalkedToBy(\(\))?(?!\s*\()", "Player1", ln, flags=re.I) for ln in lines]
 		# Range() measures from the trigger's owner (the speaker), which EvaluateString can't be (area
-		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds: the
-		# talker is beside the speaker (core.range_formula assumes the same). The engine still decides
-		# which state really opens; a wrong guess shows as a trace var mismatch.
-		lines = [_RANGE.sub("True()", ln) for ln in lines]
+		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds, as the
+		# talker is beside the speaker (core.range_formula assumes the same); only a named creature that is not
+		# in the area is out of range (_speaker_range). The engine still decides which state really opens; a
+		# wrong guess shows as a trace var mismatch.
+		lines = [_RANGE.sub(_speaker_range, ln) for ln in lines]
 		# Global(..,"LOCALS",..) reads the trigger owner's (the speaker's) variables, but the area's here:
 		# read the speaker's and put in the result.
 		lines = [_LOCALS.sub(_speaker_locals, ln) for ln in lines]
