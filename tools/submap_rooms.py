@@ -322,6 +322,10 @@ class World:
                             q = self.place(r1, px, py)
                             if self.homes[r1].get(n) and any(self.way(r1, p) for p in self.homes[r1][n] | {q}):
                                 self.homes[r1][n].add(q)
+            for r in self.areas if self.game == 'ds2' else ():     # a Kartang sent into a room falls asleep there (D2RG36's
+                for x, y in turns:                                 # 550 -> 6550) and must be found there to wake
+                    if y not in self.mobile and self.homes[r].get(x):
+                        self.homes[r][y] |= self.homes[r][x]
             if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
                 break
         for n in list(ctx):                                # a dialog that moves the party goes on in the new place
