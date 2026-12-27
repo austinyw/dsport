@@ -387,6 +387,10 @@ def ds2_missile(ins, env, chunk, ctx):
     at_object = C.static(ins.args[1], env, chunk) != 9999
     tgt = getattr(ctx, 'missile_to', (None, None))
     tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
+    if (chunk, ins.addr) == (137, 0x01D9) and not isinstance(b, int):
+        # the ward's jet: lnum[3] is 2 ** RAND(3), and each of 1, 2, 4, 8 sets the spell. The page's branch for any other
+        # value is never taken
+        return [], None
     if not isinstance(b, int):
         return [], 'MISSILE of a computed spell'
     cast, missile = ctx.missile_fx(b % 1000)
@@ -401,7 +405,7 @@ def ds2_missile(ins, env, chunk, ctx):
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
         acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
     elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
-        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # GPL 184@0x039d's tome
+        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
     if cast:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):

@@ -235,7 +235,8 @@ def request_subs():
 
 # Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
 # the script gives. 11 Shocking Grasp: GPL 184@0x039d, the tome's jolt, level 10: 1d8 + 1 a level, no save
-DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')]}
+# 173 Dehydrate: GPL 137@0x01d9, the ward's water jet, level 15: 2d6 + 1 a level, no save
+DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 15)]}
 
 
 def record_res(sid):
