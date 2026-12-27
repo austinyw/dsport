@@ -5434,6 +5434,9 @@ def cell_regions(ctx, placed_in):
     return out
 
 
+_STARTED = re.compile(r'StartDialogOverride\("(\w+)"')
+
+
 def cell_blocks(ctx, rid, names):
     """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = its owner (Player1, or the
     creature named in it) stands in its cells of this area. A speaker's own cell (DSCM*) goes to the speaker's
@@ -5460,6 +5463,27 @@ def cell_blocks(ctx, rid, names):
         for v, cond in ((1, inside), (0, outside)):
             out += f'IF\n  !Global("{var}","{scope}",{v})\n  {cond}\n{keep(v)}'
     return out
+
+
+def box_cell_blocks(ctx, rid, text):
+    """Leading blocks for `text`, the script of a move box or an exit, that set the party's DSC*
+    cell globals which the dialogs it starts test. The area script keeps them too (cell_blocks), but it runs once in
+    16 ticks on a turn of its own: the box could open its dialog on the cell Player1 stood in the turn before (D2RG37's
+    way out of the jungle, task ds2-box-dialog-cell-race). A test that box_cells answers stays right either way. The conditions do the work and no block fires: a block
+    that ends in Continue() would clear an Entered the handler has not answered yet."""
+    known = getattr(ctx, 'dialog_cells', {})
+    names = {n for d in _STARTED.findall(text) for n in known.get(d, ((), ()))[0]
+             if C.CELL_VAR.fullmatch(n).group(1) is None}
+    a, out = ctx.areas[rid], ''
+    for name in sorted(names):
+        boxes = ['Player1[%d.%d.%d.%d]' % tuple(r) for r in C.cell_rects(areaproj.of(a, ctx.scale), C.cell_var_bounds(name))]
+        inside = ([f'OR({len(boxes)})'] if len(boxes) > 1 else []) + [f'Exists({b})' for b in boxes]
+        for v, cond in ((1, inside), (0, [f'!Exists({b})' for b in boxes])):
+            if v and not boxes:                            # no such cell in this area
+                continue
+            out += 'IF\n' + ''.join(f'  {t}\n' for t in (*cond, f'TriggerSetGlobal("GLOBAL{name}",{v})', 'False()')) + \
+                'THEN\n  RESPONSE #100\n    NoAction()\nEND\n'
+    return out and f'// the cells its dialogs test, as of this turn (bafbuild.box_cell_blocks)\n{out}\n'
 
 
 def use_toggle(ctx, area, oid):
@@ -6473,6 +6497,10 @@ def translate_inits(ctx, regions, src_dir):
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]) + area_last.get(rid, ''))
+    for rid in area_text:                       # every dialog is built: what each one tests is known
+        for name in sorted({r['script'] for r in ctx.areas[rid].regions if r.get('script') in region_text}):
+            if lead := box_cell_blocks(ctx, rid, region_text[name]):
+                _write(bdir, name, lead + region_text[name])
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats
