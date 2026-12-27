@@ -1193,24 +1193,42 @@ def Eval(lines):
 
 # ---------------------------------------------------------------- variables
 
-# Object rectangles in expects (task rect-checks-in-area-scripts): GemRB's text parser (EvaluateString) never
+# Object rectangles in expects and untils (tasks rect-checks-in-area-scripts, windowed-until-rect): GemRB's text parser (EvaluateString) never
 # reads an object's [l.t.r.b] (only the BCS parser does), so Exists(Player1[rect]) there is true anywhere.
-# An expect holding one probes each object's Pos with SaveObjectLocation on the area (as the click aim does)
+# A step holding one probes each object's Pos (an until again on every poll, UntilHolds) with SaveObjectLocation on the area (as the click aim does)
 # and puts True()/False() in its place: the box test of IsInObjectRect, Region::PointInside (left/top in,
 # right/bottom out). Only named objects (PlayerN, "DS<oid>", ...) have one Pos: an IDS object ([ANYONE],
-# [PC]) fails the expect, never passes silently.
+# [PC]) fails the step, never passes silently; so does a box in another trigger or an empty one (RectProblem).
 _RECT_EXISTS = re.compile(r'Exists\(\s*([A-Za-z_]\w*|"[^"]+"|\[[^\]]*\])\s*\[(-?\d+)\.(-?\d+)\.(-?\d+)\.(-?\d+)\]\s*\)', re.I)
+_RECT_ANY = re.compile(r'["\w\])]\s*\[-?\d+\.-?\d+\.-?\d+\.-?\d+\]')   # any object's box, as lib_ticks.RECT
+RECT_AGAIN = 0.7       # seconds before an unanswered probe is asked again
 RECT_VAR = "DSHRECT"   # + index: the probed object's Pos, (y << 16) | x
 
 
 def RectObjects(lines):
-	"""The objects whose rectangle an expect tests, in first-use order."""
+	"""The objects whose rectangle an expect or until tests, in first-use order."""
 	objs = []
 	for ln in lines:
 		for m in _RECT_EXISTS.finditer(ln):
 			if m.group(1) not in objs:
 				objs.append(m.group(1))
 	return objs
+
+
+def RectProblem(lines):
+	"""Why an object rectangle in these lines cannot be checked here, or None."""
+	ids = [ob for ob in RectObjects(lines) if ob.startswith("[")]
+	if ids:
+		return "an object rectangle on an IDS object (%s) cannot be checked here (no single Pos); name the actor" % (
+			", ".join(ids))
+	for ln in lines:
+		if _RECT_ANY.search(_RECT_EXISTS.sub("", ln)):
+			return "an object rectangle outside Exists(<named object>[l.t.r.b]) cannot be checked here: %s" % ln
+		for m in _RECT_EXISTS.finditer(ln):
+			l, t, r, b = (int(m.group(i)) for i in range(2, 6))
+			if l >= r or t >= b:
+				return "empty object rectangle: %s" % ln
+	return None
 
 
 def RectAsk(probe):
@@ -1248,6 +1266,25 @@ def RectLines(lines, probe):
 		l, t, r, b = (int(m.group(i)) for i in range(2, 6))
 		return "True()" if l <= x < r and t <= y < b else "False()"
 	return [_RECT_EXISTS.sub(sub, ln) for ln in lines]
+
+
+def UntilHolds(lines, now):
+	"""One poll of an until. With object rectangles it holds only on answered probes, and a false answer starts
+	the next probe, so the box is tested against where the object stands now."""
+	objs = RectObjects(lines)
+	if not objs:
+		return Eval(lines)
+	rp = S.get("until_probe")
+	if rp and not RectUnanswered(rp["vars"]):
+		if Eval(RectLines(lines, rp["vars"])):
+			return True
+		rp = None
+	if rp is None:
+		S["until_probe"] = {"vars": RectProbe(objs), "at": now, "again": now + RECT_AGAIN}
+	elif now > rp["again"]:   # a block that ran on the area cleared its queue, the probe too: ask again
+		RectAsk((ob, v) for ob, v in rp["vars"].items() if not GemRB.GetGameVar(v))
+		rp["again"] = now + RECT_AGAIN
+	return False
 
 
 def Snapshot():
@@ -1854,11 +1891,16 @@ def _Tick():
 		return
 	if cur and "until" in cur and S.get("until_wait"):
 		u = cur["until"]
-		if Eval(u if isinstance(u, list) else [u]):  # a list = trigger lines, like "expect" (OR(n) groups)
+		if UntilHolds(u if isinstance(u, list) else [u], now):  # a list = trigger lines, like "expect" (OR(n) groups)
 			S["until_wait"] = False
 			Emit("until", step=S["step"], ok=True)
 		elif now > S["deadline"]:
 			S["until_wait"] = False
+			rp = S.get("until_probe")   # the last probe may just have been asked: 2 s without an answer is lost
+			lost = RectUnanswered(rp["vars"]) if rp and now - rp["at"] > 2 else []
+			if lost:
+				Emit("note", step=S["step"], msg="until: no position for %s at the end (a dialog open? the area runs"
+				     " the SaveObjectLocation probe only outside dialogs)" % ", ".join(lost))
 			Emit("until", step=S["step"], ok=False, cond=cur["until"])
 		else:
 			return
@@ -2053,25 +2095,23 @@ def _Tick():
 	if k == "expect":
 		lines = [st["expect"]] if isinstance(st["expect"], str) else st["expect"]
 		objs = RectObjects(lines)
+		why = RectProblem(lines)
+		if why:
+			Emit("fail", step=S["step"], msg="expect: " + why)
+			return
 		if objs:
-			ids = [ob for ob in objs if ob.startswith("[")]
-			if ids:
-				S.pop("rect_probe", None)
-				Emit("fail", step=S["step"], msg="expect: an object rectangle on an IDS object (%s) cannot be checked"
-				     " here (no single Pos); name the actor" % ", ".join(ids))
-				return
 			rp = S.get("rect_probe")
 			if rp is None:
 				# the area runs the probes on its next script round (a dialog freezes it: no answer)
 				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 8000) / 1000.0,
-				                   "again": now + 0.7}
+				                   "again": now + RECT_AGAIN}
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return
 			if not all(GemRB.GetGameVar(v) for v in rp["vars"].values()) and now < rp["deadline"]:
 				if now > rp["again"]:   # a block that ran on the area cleared its queue, the probe too: ask again
 					RectAsk((ob, v) for ob, v in rp["vars"].items() if not GemRB.GetGameVar(v))
-					rp["again"] = now + 0.7
+					rp["again"] = now + RECT_AGAIN
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return
@@ -2165,6 +2205,11 @@ def _Tick():
 		S["wait_until"] = now + 0.8
 		return
 	if k == "until":
+		why = RectProblem([st["until"]] if isinstance(st["until"], str) else st["until"])
+		if why:
+			Emit("fail", step=S["step"], msg="until: " + why)
+			return
+		S.pop("until_probe", None)
 		S["until_wait"] = True
 		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
 		return
