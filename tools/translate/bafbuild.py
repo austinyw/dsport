@@ -5168,14 +5168,12 @@ def copy_talks(ctx, regions, placed_in):
     """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
     have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
     handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
-    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions.
-    The second kind is DS1 only: DS2's 19 are not checked yet (task ds2-copy-talk-same-region)."""
+    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions."""
     from translate import driver
     cre = getattr(ctx, 'talk_cre', {})
-    copied = ctx.templates if ctx.game == 'ds1' else ()
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if (oid in copied if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
+            if (oid in ctx.templates if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
 
 
 def region_area_names(ctx, rid):
