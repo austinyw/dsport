@@ -148,7 +148,7 @@ def hit_ways(hit, env, chunk):
     none, only Nnamdi in the snake pit can still be hit ("Nnamdi right in the chest!"): the script says
     SET_OTHER(gname[12]) there, which changes nothing, and is read as meant."""
     it, n, flag, found, _end = hit
-    out = []
+    out, none = [], []
     for p in (2, 3, 4, None):
         e, acts = dict(env), []
         for v, x in ((it, 9999), (flag, 0), *([(found[0], found[1][1])] if p else ())):
@@ -160,10 +160,11 @@ def hit_ways(hit, env, chunk):
             C.set_register(e, C.REG_OTHER1, f'Player{p}')
             acts.append(f'SetTokenObject("{C.PARTY_NAME_TOKEN}{p}",Player{p})')
             e['prefix'] = env.get('prefix', ()) + (f'<{C.PARTY_NAME_TOKEN}{p}>',)
-            f = ('and', [('lit', f'Exists(Player{p})'), ('lit', f'HPGT(Player{p},{n})')])
+            f = ('and', [*none, ('lit', f'HPGT(Player{p},{n})')])        # the engine takes the last true way
         else:
             C.set_register(e, C.REG_OTHER1, f'"{C.obj_script_name(NNAMDI)}"', NNAMDI)
-            f = ('const', True)
+            f = ('and', none)
+        none = [*none, ('not', ('lit', f'HPGT(Player{p},{n})'))]
         out.append((f, e, acts))
     return out
 

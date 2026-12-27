@@ -2751,6 +2751,8 @@ def _map_action(ins, env, chunk, ctx):
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, 'StopMoving()')), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):
+        if (C.GAME, chunk, ins.addr) == ('ds2', 16, 0x0AE1) and not _obj_ref(ins.args[0], env, chunk, ctx):
+            return [], 'DAMAGE; no effect: the hook missed, so no throw named gname[12] and lflag[2] is not set'
         return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
         who = _obj_ref(ins.args[0], env, chunk, ctx)
