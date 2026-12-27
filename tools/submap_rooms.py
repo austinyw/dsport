@@ -736,8 +736,8 @@ class World:
     def apart(self, cls, ctx):
         """`X is not near Y` (NextTriggerObject(X), !Range(Y)) also holds where X stands in another room of the region.
         GemRB takes a trigger whose NextTriggerObject finds nobody for false, `!` or not: without a term of its own
-        neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5)."""
-        houses = any(self.way(r, i) for r, i in self.opened if r in {q for q, _ in ctx})    # Teaquetzl's alarm: DS283, DS285
+        neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5; DS1:
+        Teaquetzl's alarm, DS283, DS285, and Tynan's heart on the centre circle of D1RG2D, DS225)."""
         out, k = [], 0
         while k < len(cls):
             cl = list(cls[k])
@@ -746,20 +746,21 @@ class World:
                 k += 1
                 cl = [cl[0] + '\n' + cls[k][0]]
             k += 1
-            for t in list(cl) if self.game == 'ds2' or houses else ():
+            for t in list(cl):
                 m = re.match(r'NextTriggerObject\("(\w+)"\)\n!', t)
                 if m and any(self.homes[r].get(base(m[1]), set()) - {p} for r, p in ctx if r in {q for q, _ in self.opened}):
                     cl.append(f'!InMyArea("{m[1]}") ')
             out.append(cl)
         return out
 
-    def triggers(self, lines, ctx, who):
-        """One condition for the places ctx."""
+    def triggers(self, lines, ctx, who, idle=False):
+        """One condition for the places ctx. idle: its block has nothing to do and no Continue(), so it only holds back
+        the blocks after it. It gets no apart(): the party may stay in the other room (1D's terrace, the guard DS281)."""
         rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
         if not rs:
             return lines
         todo = []
-        for cl in self.apart(clauses(lines), ctx):
+        for cl in clauses(lines) if idle else self.apart(clauses(lines), ctx):
             ways = [[]]                                    # AND of these ORs
             for t in cl:
                 if t.startswith('!InMyArea(') and t.endswith(' '):         # apart()'s own: this area, not the region
@@ -875,9 +876,11 @@ class World:
 
             own = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
 
+            idle = not re.sub(r'(?m)^  RESPONSE #\d+$', '', m[2]).strip()
+
             def work(ps):
                 self.beside = self.near(own)
-                trig = self.triggers(own, ps, who)
+                trig = self.triggers(own, ps, who, idle)
                 acts = []
                 for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
                     if part.startswith('  RESPONSE') or not part.strip():
@@ -1141,6 +1144,22 @@ class World:
 STAND = 2                                                 # cells kept walkable on each side of where a party lands
 
 
+def landings(world, r, mine, entrances=()):
+    """The ground (rects of cells) region r's area keeps in its open rooms, mine(x, y), because the party lands in the
+    region area before go_on takes it to its room: round every known arrival, every entrance and each room's Entry."""
+    x0, y0, x1, y1 = (v // 16 for v in world.areas[r]['crop'])
+    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
+    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
+        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
+        at.add((x + ox, y + oy))
+    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
+    stand = []
+    for x, y in cells:
+        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
+        stand.append((a, b, c - a, d - b))
+    return stand
+
+
 def room_cut(world, r, entrances=()):
     """What region r's area loses to its open DS2 rooms (ds2-main-rooms-own-crop) -> rgn2area.cut_parts' (rects, walls,
     ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them) and those in no
@@ -1179,15 +1198,7 @@ def room_cut(world, r, entrances=()):
                 a, b, c, d = max(a, x), max(b, y), min(a + c, x + w), min(b + d, y + h)
                 if a < c and b < d:
                     walls.append((a, b, c - a, d - b))
-    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
-    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
-        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
-        at.add((x + ox, y + oy))
-    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
-    stand = []
-    for x, y in cells:
-        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
-        stand.append((a, b, c - a, d - b))
+    stand = landings(world, r, mine, entrances)
     return [tuple(q) for q in rects], walls, [], stand
 
 
@@ -1264,7 +1275,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             rgn2area.cut_parts(a, *room_cut(world, r, a.entrances))
         else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
-            rgn2area.cut_parts(a, *([q for p in parts.values() if not p.rooms for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')))
+            cut = [[q for p in parts.values() if not p.rooms for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')]
+            rgn2area.cut_parts(a, *cut, landings(world, r, lambda x, y: any(submaps._inside(q, (x, y)) for q in cut[0]), a.entrances))
             for k, p in parts.items():
                 new = write_links(world, k, p.links, a, rooms[k])
                 if p.rooms:                                   # a house on a street map; other parts have no doorways
@@ -1778,6 +1790,20 @@ def selftest():
     w.arrivals = {}
     rects, walls, _, stand = room_cut(w, 0x39)             # the corridor 0,31+128,20 keeps its lower wall, rows 49 and 50
     assert walls and all(y >= 49 and y + h <= 51 for _, y, _, h in walls) and not stand, walls
+    # a DS1 part keeps the ground where the party lands too (the well of Teaquetzl leads to cell 120,7 of D1RG2D)
+    w = World({0x2D: {'crop': (16, 32, 2000, 1568), 'script': 'D1RG2D', 'doors': [], 'containers': [], 'regions': [], 'actors': []}},
+              {'D1RG2D': '', 'D1RG0B01': 'IF\n  True()\nTHEN\n  RESPONSE #100\n    ActionOverride(Player1,LeaveAreaLUA("D1RG2D","",[5736.264],0))\nEND\n'},
+              {}, {(0x2D, 0)}, {(0x2D, 0): (552, 354)}, 'ds1')
+    w.run()
+    stand = landings(w, 0x2D, lambda x, y: any(submaps._inside(q, (x, y)) for q in submaps.PARTS[0x2D][0].rects))
+    assert held((120, 7), stand) and not held((67, 49), stand), stand
+    # the heart on the centre circle: Tynan (DS225), in the room, is not near
+    w.homes[0x2D]['DS225'] = {0}
+    got = w.apart([['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)']], {(0x2D, MAIN)})
+    assert got == [['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)', '!InMyArea("DS225") ']], got
+    far = 'IF\n  NextTriggerObject("DS225")\n  !Range(Player1,18)\nTHEN\n  RESPONSE #100\n%sEND\n'
+    got = [w.script(far % act, {(0x2D, MAIN)}, 'D1RG2D') for act in ('    PlaySong(1)\n', '')]
+    assert '!InMyArea("DS225")' in got[0] and '!InMyArea' not in got[1], got      # a block that does nothing holds nothing back
     print('submap_rooms selftest ok')
 
 
