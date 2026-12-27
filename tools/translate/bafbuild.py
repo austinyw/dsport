@@ -54,7 +54,12 @@ DEAD_OWNER = '_dying'        # in a resume point's locals: the area script runs 
 GETXY_STATE = C.GETXY_KEYS   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
+SAME_UNIT = object()     # cut's answer when the page would only resume at itself: the walk goes on
 CELLS = '_cells'         # a resume point's entry with what an instruction ahead works on (cut, teleport_locals)
+# Code whose cuts carry the creature of teleport_locals and not the numbers, which the script reads when it runs: GPL 197
+# draws one of nine cells for the townsman it made (CLONE @0x0530) and sends him there (GOXY @0x0682). The evening's four filled
+# MAX_LOCAL_VARIANTS, and by day the creature was lost with the numbers: he stood at the edge of the map
+CELL_WHEN_IT_RUNS = {('ds2', 197): (0x0541, 0x06BA)}
 CARRIED_REGS = (C.REG_OTHER, C.REG_OTHER1)
 FIXED_REF = re.compile(r'(?:"[^"]+"|Player\d)$')     # an object that a later tick's script still means the same by
 MAX_CELLS = 8           # InitBuilder.cell_choices: cells of one TELEPORT, a block each
@@ -444,6 +449,7 @@ class InitBuilder:
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
+        self.still, self.split_at = False, None     # _run: is a join cut at an instruction that only split the path?
         self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         self.cands = {}          # chunk key -> addresses where control flow can meet (join_points)
@@ -1808,7 +1814,8 @@ class InitBuilder:
         self.flush(env, actions)
         actions.extend(R.save_cells(env, self.ctx))
         for dying, path, actions in self.dying_cut(path, actions):
-            self.cut_to(key, addr, stack, env, path, actions, why, dying)
+            if self.cut_to(key, addr, stack, env, path, actions, why, dying) is SAME_UNIT:
+                return SAME_UNIT
 
     def dying_cut(self, path, actions):
         """The cuts one cut makes -> [(dying, path, actions)]. A creature that dies gets one script pass, so in its
@@ -1887,19 +1894,18 @@ class InitBuilder:
             fixed = self.code_after(key, addr)[1]
             cells = {k: v for k, v in cells.items() if isinstance(k, tuple) and k not in fixed}
         cells = tuple(sorted(((k, v) for k, v in cells.items() if k not in carried), key=repr))
+        first, last = CELL_WHEN_IT_RUNS.get((self.ctx.game, key[1]), (0, 0)) if key[0] == 'GPL ' else (0, 0)
+        if first <= addr < last:
+            cells = tuple(x for x in cells if isinstance(x[0], str))
         if cells:
             seen = {x[1] for r in here for x in r[3] if x[0] == CELLS}
-            whose = tuple(x for x in cells if isinstance(x[0], str))
             if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
                 locs += ((CELLS, cells),)
-            elif self.ctx.game == 'ds2' and whose and (whose in seen or sum(
-                    all(isinstance(k, str) for k, _ in c) for c in seen) < MAX_LOCAL_VARIANTS):
-                # no room for the numbers, which the script can read when it runs; the creature it can't: the four cells of
-                # the evening filled the bound, and by day GPL 197's townsman stood at the edge of the map (GOXY @0x0682)
-                locs += ((CELLS, whose),)
         if dying:
             locs += ((DEAD_OWNER, True),)
         rk = (key, addr, stack, locs)
+        if why == 'join' and self.still and self.resume_ids.get(rk) == self.unit:
+            return SAME_UNIT                               # it would resume at itself for ever (GPL 197@0x0500)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
@@ -2320,7 +2326,7 @@ class InitBuilder:
 
     def _run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
-        steps = 0
+        steps, last = 0, None
         while True:
             steps += 1
             if steps > MAX_STEPS:
@@ -2334,8 +2340,13 @@ class InitBuilder:
             if self.side_ret is None and addr in self.join_points(key):
                 p = (key, addr, stack)
                 if (p in self.joins or p[:2] in self.joins) and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
-                    return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
+                    # `still`: idvars.pick split the path at this instruction, which has not run yet
+                    self.still = p in (last, self.split_at if steps == 1 else None) and not C.actor_unknown(env)
+                    got = self.cut(key, addr, stack, env, path, actions, 'join')    # build_units
+                    if got is not SAME_UNIT:
+                        return got
                 self.trail.append(p); self.visits[p] += 1
+            last, self.split_at = (key, addr, stack), None
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
             if n not in ('IF', 'WHILE'):
                 C.HERE[:] = cid, addr
@@ -2388,6 +2399,7 @@ class InitBuilder:
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, addr, stack, env, path, actions, 'branch budget')
                 actions = self.prefix(path, actions)
+                self.split_at = (key, addr, stack)
                 self.run(key, addr, stack, idvars.split(env, way[1]), C.simplify(('and', [path, f])), actions, depth + 1)
                 env = idvars.split(env, way[2])
                 path = C.simplify(('and', [path, C.negate(f)])); continue
