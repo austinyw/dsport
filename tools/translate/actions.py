@@ -2363,12 +2363,6 @@ def _map_action(ins, env, chunk, ctx):
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
-        slot = C.party_slot_ref(('special', 0x20 + C.REG_OTHER), env) if C.GAME == 'ds2' and \
-            _unwrap(ins.args[0])[:3] == ('var', 'gname', C.REG_OTHER) else None
-        if slot:                            # the party member a name loop is at (GPL 16@0x09e4)
-            C.set_register(env, C.REG_OTHER1, slot)
-            env[f'_reg{C.REG_OTHER1}_slot'] = True
-            return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",0)'], None
         if who is None and oid is None and isinstance(oid := C.obj_id(ins.args[0], env, chunk), int) and oid > 0:
             who = f'"{C.obj_script_name(oid)}"'    # the chest whose handler this is (GPL 325@0x0716), as name(-oid)
         if not who:

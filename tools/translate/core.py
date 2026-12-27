@@ -4671,12 +4671,6 @@ def field_formula(l, op, r, env, chunk):
         return f
     o, path = field_obj(l[1], env), fpath(l)
     slot = party_slot_ref(l[1], env)
-    if slot and GAME == 'ds2':                  # the hook that hits another member (GPL 16@0x09d5, 0x09e7)
-        if path == F_ID and op in ('==', '!=') and r[0] == 'field' and r[1] == ('special', 0x25) and fpath(r) == F_ID:
-            f = ('lit', f'IsGabber({slot})')
-            return ('not', f) if op == '!=' else f
-        if path == (13,) and op == '>' and r[0] == 'num':               # hit points
-            return ('lit', f'HPGT({slot},{r[1]})')
     if slot:
         # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
         # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
@@ -4692,7 +4686,7 @@ def field_formula(l, op, r, env, chunk):
                 raise Untranslatable(f'name comparison {text}')
             f = ('not', f) if op == '!=' else f
         else:
-            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{l[1][1] - 0x20}_slot'}, chunk)
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
             if f is None:
                 return None
         return simplify(('and', [('lit', f'Exists({slot})'), f]))
