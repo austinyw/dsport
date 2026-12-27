@@ -275,7 +275,11 @@ def subst_yes_no(e, v):
 # DS1 GPL 143@0x15dc "is Mirlon more than a cell away from (lnum[0], lnum[1])": each case of COMPARE(gnum[13]) sets the two,
 # and then a cell test does it. Only the last case and the path past all cases leave them 0, the map's corner, where he
 # never is (task ds1-untranslated-sites-rest)
-ALWAYS_TRUE = {('ds1', 143, 0x15dc)}
+# DS2 GPL 245@0x06af, `gname[7].22 != 1`: the horn 30054 that was used (GPL 27) is an item, whose record has no status
+ALWAYS_TRUE = {('ds1', 143, 0x15dc), ('ds2', 245, 0x06b8)}
+# A flag that a search over ranges of item ids set, run by a script after the talk: the page asks for the items itself,
+# which the party still has while it is open. DS2 GPL 12: did Kovar find equipment he can take (four calls of 0x065f)?
+TOOK_ITEMS = {('ds2', 12, 0x0615): (*range(603, 611), *range(810, 825))}
 
 
 class Alt:
@@ -655,8 +659,8 @@ class DialogBuilder:
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
                 out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
-            if C.GAME == 'ds1':                                    # unknown, but its own global has it (do_set)
-                out.update({f'_sum{k}': env[f'_sum{k}'] for k in list(out) if out[k] is C.OPAQUE and f'_sum{k}' in env})
+            # unknown, but its own global has it (do_set)
+            out.update({f'_sum{k}': env[f'_sum{k}'] for k in list(out) if out[k] is C.OPAQUE and f'_sum{k}' in env})
             out.update({k: env[k] for k in flags})
             out.update({f'_was{k}': env[f'_was{k}'] for k in list(out) if f'_was{k}' in env})
             return out
@@ -1156,6 +1160,7 @@ class DialogBuilder:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
+        seed.update(self.cell_seed(env, chunk, entry, stop=stop))
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
@@ -1319,6 +1324,26 @@ class DialogBuilder:
         chunks = tuple(sorted({v[2] for v in reads if f'_srch{v}' in env}))
         return {'_marks': chunks} if chunks else {}
 
+    def cell_seed(self, env, chunk, addr, stack=(), stop=None):
+        """Seed entries of a called script (GPL `(chunk, addr)` to `stop`, or returning through `stack`) that reads
+        gname[1]/[2] before a GETXY of its own: whose cell the dialog's last GETXY left there (dialog-call-cell-object).
+        {} for the party's: every unit starts with Player1's cell (bafbuild.build_units), and a LastTrigger is not
+        carried for the reason in bafbuild.cell_object. An object that only the dialog can name (the nearest of its
+        kind; Myself, the narrator's helper in a dialog a script starts) is unknown to the script, which then leaves a
+        TODO instead of testing Player1."""
+        who = env.get('getxy') or env.get('_reg_getxy')
+        if who in C.PARTY_CELL or who == 'LastTrigger' or not ('getxy' in env or '_reg_getxy' in env):
+            return {}
+        if not C.reads_cell_from(self.ctx, chunk, addr, stack, stop):
+            return {}
+        if who is None or not (re.fullmatch(r'"DS\d+"|Player[1-6]', who)
+                               or who == 'Myself' and self.name not in self.ctx.dialog_hosts):
+            return {'getxy': None, '_reg_getxy': None, C.CELL_OF: -1}
+        near = env.get('getxy_near') or env.get('_reg_getxy_near')
+        oid = env.get('getxy_oid') or env.get('_reg_getxy_oid')
+        out = {'getxy': who, 'getxy_oid': oid, 'getxy_near': near}
+        return {**out, **{f'_reg_{k}': v for k, v in out.items()}}
+
     def loop_tests(self, chunk, addr, stack):
         """The variables that the tests of the WHILE loops around `addr`, and around the calls it runs in, read. An
         IF that writes one (a menu's exit flag: `lflag[5] = 1` once no reply is left, GPL 170@0x029f; in a routine
@@ -1480,6 +1505,9 @@ class DialogBuilder:
     def cond_of(self, e, env, chunk, ins, guard=False, quiet=False, actions=()):
         """`actions`: what the transition the condition goes on does before it (before_steps). An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
         out of range or the target is dead): assuming that true would drop the whole handler."""
+        took = TOOK_ITEMS.get((C.GAME, chunk, ins.addr))
+        if took:
+            return C.simplify(('or', [('lit', f'PartyHasItem("{C.item_res(o)}")') for o in took if C.item_res(o)]))
         try:
             f = C.simplify(C.formula(e, env, chunk))
             steps = f[0] != 'const' and pending_steps(actions)
@@ -1516,6 +1544,7 @@ class DialogBuilder:
             try:
                 f = got[1]
                 t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
+                C.learn_region(cond_e, t_env, True); C.learn_region(cond_e, e_env, False)
                 alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target, a.label)
                         for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
                         for a in self.run(chunk, at, stack, en, [])]
@@ -2676,6 +2705,7 @@ class DialogBuilder:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True
+        seed.update(self.cell_seed(env, chunk, at, stack))
         var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
         return [Alt(('const', True), list(post) + [f'SetGlobal("{var}","{scope}",1)'], END)]
 
