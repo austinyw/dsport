@@ -23,7 +23,7 @@ an empty queue runs by itself, before the queue does (scrinst.ids), so the call 
 """
 import re
 
-import areaproj, gplir, objid
+import areaproj, gplir, objid, spells
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
@@ -38,6 +38,8 @@ REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
+NUMBERED = '_number'            # env[NUMBERED + '8']: the text of the id that gname[8] holds (onecall._Sum)
+IN_PACK = '_in_pack'            # env has it inside a walk over someone's things (gname[11]; onecall._Sum.things)
 SPOKE_AT = 'DSSPKAT'            # where the creature stood that started the dialog (bafbuild.start_dialog)
 
 
@@ -53,13 +55,17 @@ def speaker_query(ins):
 
 
 def clicked_place(ins):
-    """Does `ins` read the place of gname[7]: a query on it, or GETXY?"""
+    """Does `ins` read the place of gname[7]: a query on it, GETXY, or a GIVE of a new item, which the port lays there?"""
     g7 = ('var', 'gname', 7)
+    if ins.name == 'GIVE' and C.unwrap(ins.args[2])[:3] == g7 and ins.args[3] == ('num', 9999):
+        return True
     return any(g7 in s and any(x[0] == 'name' for x in s) for s in _sides(ins)) or \
         ins.name == 'GETXY' and C.unwrap(ins.args[0])[:3] == g7
 
 
-PEEL = 8                        # copies that may share one name (objects a script makes) a query looks at
+# condition 26, which no IE state stands for, and the spell that gives it (spells.ds2_find_traps: effects of its own for 3 turns)
+DETECT_TRAPS, FIND_TRAPS = 26, 134
+PEEL = 8                       # copies that may share one name (objects a script makes) a query looks at
 
 
 # object texts that never name a party member (ident)
@@ -123,6 +129,8 @@ class _Encoder:
         first match counts, so the oldest copy goes first."""
         e = C.unwrap(e)
         ref = C.obj_ref(e, self.env, self.chunk)
+        if ref == loops.ME:
+            return 'of(n(member()))'
         if ref is None:
             if e[:3] == ('var', 'gname', 7) and self.env.get('_click_host') is not None:
                 return self.clicked()
@@ -172,7 +180,7 @@ class _Encoder:
         """... whose id only the game knows: gname[12] that an earlier script set, NUMTONAME of a variable. DSExpr finds
         its place by the id (_by_id)."""
         from translate import fields
-        if e[:2] == ('var', 'gname') and e[2] != C.REG_OTHER1 or e[0] not in ('var', 'call', 'field'):
+        if e[:2] == ('var', 'gname') and e[2] not in (C.REG_OTHER, C.REG_OTHER1) and not self.env.get(NUMBERED + str(e[2])) or e[0] not in ('var', 'call', 'field'):
             raise _No('object')
         if e[0] == 'call' and e[1].name != 'NUMTONAME':
             raise _No('object')
@@ -205,6 +213,10 @@ class _Encoder:
 
     def scenery(self, oid, one):
         """An object no actor stands for: where the region has it (tools/cellmap.py)."""
+        at = self.env.get('_click_at')
+        if one and at and oid == self.env.get('_click_host'):      # the copy whose click started this dialog
+            return 'of(' + str(self.slot(('clicked',), lambda n: [
+                f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{at}")'])) + ')'
         if one and self.ctx.times_placed(self.ctx.region, oid) != 1:
             raise _No('which of the scenery')
         if oid in getattr(self.ctx, 'transformed', ()) or f'"{C.obj_script_name(oid)}"' in C.STORED_NAMES:
@@ -236,12 +248,13 @@ class _Encoder:
         refs = [C.obj_ref(x, self.env, self.chunk) for x in (a, b)]
         owner = self.env.get('_owner')
         me = f'"DS{owner[0]}"' if owner and owner[1] else None
-        same = refs[0] == refs[1] or 'Myself' in refs and me in refs
+        # an id only the game knows can be anybody's, the source's too: _pairs then leaves out the match at its place
+        same = refs[0] == refs[1] or 'Myself' in refs and me in refs or None in refs
         if refs[0] == refs[1] == 'Player1' and {C._reg_side(a), C._reg_side(b)} == {5, 6}:
             # a USE handler: gname[6], who used the object, is the active member, and a query leaves its source out
             # (GPL 87@0x0f3e, shared with the mind flayers' sight handler, where gname[6] is one of them)
             return '0' if ins.name in ('GET_LOS', 'NEXTTO') else '999'
-        if same and b[0] != 'name':
+        if same and b[0] != 'name' and (None not in refs or a == b):
             raise _No('an object and itself')                 # two registers
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
@@ -328,6 +341,8 @@ class _Encoder:
         # OPAQUE: the global was never written with the value, so reading it would be wrong
         if (v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases'))) \
                 and not self.held(key, v):
+            if self.env.get(f'_callv{key}'):              # a query whose objects are the same still: asked again
+                return self(self.env[f'_callv{key}'])
             raise _No('unknown variable')
         if isinstance(v, tuple) and not (C.is_bits(v) or C.is_flag(v)):       # these two are in the global as well
             raise _No('object in a variable')
@@ -416,6 +431,24 @@ class _Encoder:
             return 'level()'
         if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 20):
             return self.population(ins)
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 45):      # is it drawn in the view now?
+            self.reads.add('@')
+            return f'seen({self.objects(ins.args[1])},{self.geometry()})'
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and [C.unwrap(a) for a in ins.args[:3]] == \
+                [('num', 24), ('var', 'gname', 5), ('num', DETECT_TRAPS)]:     # GPL 9@0x0fdc, 137@0x02fb
+            self.reads.add('@')
+            return f'under({spells.resref(FIND_TRAPS)})'
+        if ins.name == 'REQUEST' and ins.args[0] == ('num', 3) and C.unwrap(ins.args[1]) in C.PARTY_CHECK_WHO \
+                and (stat := C.DS_SKILL_STAT.get(C.static(ins.args[2], self.env, self.chunk))) is not None:
+            self.reads.add('@')               # as core.skill_check_formula, with a situation that a variable holds
+            return f'skill({stat},{C.SKILL_PASS},{self(ins.args[3])})'
+        if ins.name == 'STRING_COMPARE':                 # two string variables: is this member the speaker (GPL 278@0x029b)?
+            names = [C.token_name(a[1], a[2], self.chunk) for a in map(C.unwrap, ins.args[:2])
+                     if a[0] == 'var' and a[1] in ('gstr', 'lstr')]
+            if len(names) != 2:
+                raise _No('string')
+            self.reads |= set(names)
+            return f'same({",".join(names)})'
         from translate import fields
         if ins.name in ('NAMETONUM', 'NUMTONAME'):
             return fields.object_number(self, ('call', ins))
@@ -463,6 +496,9 @@ class _Encoder:
             return f'not({self(e[1])})'
         if t == 'track':                    # core.track_roll
             return 'track()'
+        if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'num' \
+                and C.unwrap(e[1][2])[1] >= 0 and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
+            return str(int(e[1][1] in ('<', '<=')))              # ids are negative in the records (GPL 54@0x1ed1)
         if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'name' \
                 and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
             # `other.0 >= name(-231) && other.0 <= name(-233)` (DS2 GPL 253@0x0036): ids are negative in the records, so
@@ -510,7 +546,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone)\(')
+_ACTING = re.compile(r'\b(?:put|turn|dup|snap|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone|lay|stand)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -616,6 +652,21 @@ def copies(cre, count, x, y, env, chunk, ctx):
     return _call(enc, text, ctx)
 
 
+def copies_of(var, count, x, y, env, chunk, ctx):
+    """... of the creature whose id is in the variable `var`."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'make({enc(count)},{_coord(enc, var)},{_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
+
+
+def stand(cre, var, ctx):
+    """Creature `cre` at the point in the variable `var` (actions.clicked_at_var) -> actions."""
+    return _call([], f'stand({cre},g({var}))', ctx)
+
+
 def _object(enc, e):
     """The DS id of the object expression `e`, as expression text (fields.object_number)."""
     from translate import fields
@@ -697,6 +748,37 @@ def walk_near(objects, reach, env, chunk, ctx):
     return _walk_self('Myself', enc, text, ctx)
 
 
+# (game, chunk, address) of a routine -> (scenery ids, what is added to the id of the one taken, the counter it steps)
+PICKERS = {('ds2', 45, 0x0554): ((3519, 3520, 3521), 6, ('var', 'gnum', 43))}
+
+
+def pick_routine(addr, env, chunk, ctx):
+    """CALL_LOCAL of a routine of PICKERS -> actions, None: another call. GPL 45@0x0554, Soothsurg and the berries: its
+    WHILE looks for the first bush less than 2 cells from him (it becomes a picked one, REQUEST 9, and gnum[43] goes on) and
+    else for the nearest, to which he GOes. One script pass can't hold the loop's ranges, so Python runs it (DSExpr._graze)."""
+    row = PICKERS.get((C.GAME, chunk, addr))
+    area = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if row is None or area is None or not hasattr(area, 'region'):
+        return None
+    oids, off, count = row
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'graze(of({enc.point("Myself")}),{enc.geometry()},{",".join(map(str, oids))})'
+    except _No:
+        return None
+    x0, y0, scale = (int(v) for v in enc.geometry().split(','))
+    for oid in oids:
+        at = [(x, y) for x, y, _z, _fl, o in area.region.etab if abs(o) == oid]
+        for k, (x, y) in enumerate(at):              # the new object stands where the bush was, as when the party picks it
+            text += (f'|#{oid + 32768 * k}|TriggerActivation("Obj{oid}_{k}",0)|CreateCreatureImpassableAllowOverlap('
+                     f'"{ctx.creature(oid + off)}",[{(x - x0) * scale}.{(y - y0) * scale}],0)|'
+                     f'IncrementGlobal("{C.var_name(count[1], count[2], chunk)}","GLOBAL",1)')
+    key = C.var_key(count, chunk)
+    C._written(env, key)
+    env[key] = C.STALE
+    return _walk_self('Myself', enc, text, ctx)
+
+
 def _walk_self(who, enc, text, ctx):
     acts = _call(enc, text, ctx)
     return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
@@ -754,7 +836,7 @@ def by_case(which, cases, env, chunk, ctx):
             k = enc.slot(('stat', which, objid.STAT), lambda n: [f'GetStat("GLOBAL{n}",{which},{objid.STAT})'])
             text = f'g(DSX{k})'
         else:
-            text = enc.ident(which) if which == 'Myself' else enc(which) if isinstance(which, tuple) else which
+            text = enc.ident(which) if which == 'Myself' else _coord(enc, which) if isinstance(which, tuple) else which
     except _No:
         return None
     return _call(enc, '|'.join([text, *cases]), ctx)

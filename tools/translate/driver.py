@@ -62,10 +62,10 @@ class Ctx:
             if game == 'ds1' and os.path.exists(mons) else set()
         C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
                            if os.path.exists(mons) else {})
-        self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
+                                                         if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
-        self.real_times = C.scan_times(gpldata, self.ft, strict=True)
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
         C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
@@ -744,7 +744,7 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'real_times', 'templates',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates',
     'copied', 'hostile_records', 'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
@@ -795,7 +795,8 @@ class _RecordCtx:
         self.call_names = set(snap['call_names'])
         self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
-        self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
+        # set once by stores.scan, before any dialog; a partial build knows fewer merchants
+        self.shop_talkers = dialogcache.Tracked(snap['shop_talkers'], 'shop_talkers', reads)
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
         self.clicks = dialogcache.Tracked(snap['clicks'], 'clicks', reads)
         self.creatures = set(snap['creatures'])

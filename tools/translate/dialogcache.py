@@ -387,6 +387,11 @@ def selftest():
         ctx.creatures = {5}; assert driver._holds(ctx, res)
         ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
         ctx.creatures = {5}
+    ctx.speakers, ctx.shop_talkers = {}, {'G0010002': {7}}         # stores.merchant: a dialog without speakers
+    rc = driver._RecordCtx(ctx, snap | {'shop_talkers': ctx.shop_talkers}, 1)
+    assert rc.shop_talkers.get('G0010002', ()) == {7} and reads_hold(ctx, rc._reads.seen)
+    ctx.shop_talkers = {}
+    assert not reads_hold(ctx, rc._reads.seen), 'a changed merchant was accepted'
     ctx.areas = {50: types.SimpleNamespace(name='D2RG32')}
     ctx.has_region = lambda r: r in ctx.areas
     ctx.point = lambda r, x, y: (ctx.areas[r].name, x, y)

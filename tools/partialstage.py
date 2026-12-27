@@ -11,11 +11,32 @@ The stamp of a partial Stage A names its regions (buildstamp.write_a `partial`):
 (harness.py --gate, session.py gate) refuses it and builds the full Stage A (`--full`) first.
 Imported only under the build scripts' __main__ guard, so this module is no Stage A input (buildstamp.stage_a_modules).
 """
-import json, os, re, subprocess
+import json, os, re, subprocess, sys
 
 import paths
 
 AREA = re.compile(r'^D([12])(?:RG(?=..$)|(?=..\d\d$))([0-9A-Fa-f]{2})(?:\d\d)?$')   # D1RG2B, or a sub-area of it: D12B00
+
+
+def arguments(argv, doc, stages):
+    """(stage, the arguments after it) of a build script's command line; no arguments: `ab`. -h / --help prints the
+    usage (the script's docstring `doc` from its Usage line on) and exits 0; an unknown stage or a wrong argument
+    after it prints the reason and the usage to stderr and exits 2 (build-ds2-help-starts-build)."""
+    usage = doc[doc.index('Usage:'):].rstrip()
+    if '-h' in argv or '--help' in argv:
+        print(usage)
+        raise SystemExit(0)
+    stage, rest = (argv[0], argv[1:]) if argv else ('ab', [])
+    ids = [a for a in rest if a != '--full']
+    bad = [a for a in ids if not re.fullmatch('[0-9A-Fa-f]{1,2}', a)]
+    why = (f'unknown stage {stage!r}' if stage not in stages else
+           'region ids and --full are for Stage A only' if rest and 'a' not in stage else
+           f'not a region id (hex) or --full: {" ".join(bad)}' if bad else
+           'give region ids or --full, not both' if ids and '--full' in rest else None)
+    if why:
+        print(f'{why}\n{usage}', file=sys.stderr)
+        raise SystemExit(2)
+    return stage, rest
 
 
 def _git(*args):
@@ -288,6 +309,19 @@ def selftest():
     case('no region script', AREA.match('D1RG2B00'), None)
     case('areas in a scenario', _areas({'about': 'D1RG01 text', 'start': {'area': 'D1RG27'}, 'steps': [{'to': 'D2RG32'}]}),
          ['D1RG27', 'D2RG32'])
+    def args(*argv):
+        import contextlib, io
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return arguments(list(argv), 'x\nUsage: y\n', ('a', 'b', 'ab'))
+        except SystemExit as e:
+            return e.code
+    case('arguments none', args(), ('ab', []))
+    case('arguments regions', args('a', '2a', '3'), ('a', ['2a', '3']))
+    case('arguments --full', args('ab', '--full'), ('ab', ['--full']))
+    case('arguments help', [args('--help'), args('-h'), args('a', '--help')], [0, 0, 0])
+    case('arguments refused', [args('nosuchstage'), args('ba'), args(''), args('--full'), args('b', '2a'), args('a', 'zz'),
+                               args('a', '2a', '--full')], [2] * 7)
     case('plan ids', plan(['2a', '42'], 'ds1', 0x2A, keep=False), [0x2A, 0x42])
     case('plan adds the start region', plan(['27'], 'ds1', 0x2A, keep=False), [0x2A, 0x27])
     case('plan --full', plan(['--full'], 'ds1', 0x2A, keep=False), None)
@@ -315,7 +349,6 @@ def selftest():
 
 
 if __name__ == '__main__':
-    import sys
     if sys.argv[1:] == ['--selftest']:
         sys.exit(0 if selftest() else 1)
     for game, start in (('ds1', 0x2A), ('ds2', 0x32)):
