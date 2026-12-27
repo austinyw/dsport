@@ -45,6 +45,11 @@ def written(actions):
     return frozenset(m for a in actions for m in _sets(a))
 
 
+def rolled(actions):
+    """The globals `actions` roll a random value into (core.rand_global_set); written() leaves them out."""
+    return frozenset(a.split('"')[1] for a in actions if a.startswith('SetGlobalRandom("'))
+
+
 @functools.lru_cache(maxsize=1 << 16)
 def arithmetic_target(action):
     match = _ARITH.match(action)
@@ -623,6 +628,7 @@ class DialogBuilder:
                    and f'_mark{k}' not in env} if carry else ()
         if C.GAME == 'ds2':
             env = C.settled(env, stale | written if carry else stale, chunk)
+        env = C.settled_rolls(env, rolled(pending) if carry or not immediate(pending) else (), chunk)
         if carry:
             stale = written.difference(unknown)
         key = (kind, chunk, addr, stack, self.fz(env))
@@ -1033,7 +1039,7 @@ class DialogBuilder:
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
-                test = ('bin', (cexpr, '==', ins.args[0]))
+                test = C.case_test(cexpr, ins.args[0], env, chunk)
                 env2 = dict(env); env2[key] = (cexpr, True)
                 if self.collapse and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
@@ -1824,7 +1830,8 @@ class DialogBuilder:
                 cexpr, matched = env.get(('cmp', level), (('num', 0), False))
                 if matched:
                     addr = gplir.addr_of(ins.args[1]); continue
-                test, t_addr, f_addr = ('bin', (cexpr, '==', ins.args[0])), nxt, gplir.addr_of(ins.args[1])
+                test = C.case_test(cexpr, ins.args[0], env, chunk)
+                t_addr, f_addr = nxt, gplir.addr_of(ins.args[1])
                 t_env, f_env = dict(env), dict(env); t_env[('cmp', level)] = (cexpr, True)
             f = self.cond_of(test, env, chunk, ins, quiet=True)
             if f[0] == 'const':
