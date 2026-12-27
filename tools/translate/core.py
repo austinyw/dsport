@@ -1815,6 +1815,17 @@ def settled(env, stale, chunk):
     return {k: v for k, v in env.items() if k not in gone}
 
 
+def settled_rolls(env, stale, chunk):
+    """env at a new dialog state: a variable a RAND was rolled into (rand_global_set) whose global is not among the
+    `stale` ones holds its roll there from now on. Testing the roll again would be a new roll on each page (Dagolar's
+    prisoner, DS1 GPL 55@0x0238). Not while a saving throw waits for the roll (save_cmp_formula)."""
+    if any(isinstance(k, str) and k.startswith('_save') for k in env):
+        return env
+    gone = {x for k, v in env.items() if v is OPAQUE and f'_randx{k}' in env
+            and var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) not in stale for x in (k, f'_randx{k}')}
+    return {k: v for k, v in env.items() if k not in gone} if gone else env
+
+
 def mask_formula(n, x, k, op, rv):
     """`(v & k) op rv` with v the runtime value of global `n`, or the env value `x` = ('bits', ...) -> formula of
     BitChecks, or None when it would need too many of them."""
@@ -6200,12 +6211,7 @@ def formula(e, env, chunk):
             rf = rand_cmp_formula(l, op, r, env, chunk)
             if rf is not None:
                 return rf
-            rnd = _rand(l)
-            if rnd and isinstance(rv, int) and op == '==':
-                if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed
-                    return ('const', True)
-                return ('lit', f'RandomNum({rnd},{rv + 1})')
-            rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
+            rl = rand_linear(l, env, chunk) if isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
             raise Untranslatable(f'comparison {gpl_text(e)}')
@@ -7049,6 +7055,16 @@ def _rand(e):
     return None
 
 
+def case_test(value, case, env, chunk):
+    """The test of one case of a switch, `value == case`. The last value of a RAND is always true: a switch reaches it
+    only if all others failed. A lone IF does not (DS1 GPL 55@0x02f4), so formula() knows nothing of this."""
+    e, c = unwrap(value), static(case, env, chunk)
+    if RAND_CMP and e[0] == 'var' and e[1] != 'gname' and env.get(var_key(e, chunk)) is OPAQUE:
+        e = unwrap(env.get(f'_randx{var_key(e, chunk)}', e))
+    n = _rand(e)
+    return ('num', 1) if n and isinstance(c, int) and c >= n - 1 else ('bin', (value, '==', case))
+
+
 def rand_test(n, op, c):
     """`r op c` for r uniform on 0..n-1 (one RAND roll) -> RandomNum / RandomNumGT / RandomNumLT, or a
     constant where every outcome agrees. RandomNumGT(n,k) is `roll % n > k - 1`, RandomNumLT(n,k) `< k - 1`
@@ -7068,7 +7084,7 @@ def rand_test(n, op, c):
 def rand_cmp_formula(l, op, r, env, chunk):
     """`RAND(m) [+/- k] op x` (either side) with x a static number, or a variable whose every value is known
     (VAR_VALUES: DS1 GPL 98@0x000b `RAND(99) < gnum[77]`, the encounter chance each MAS sets) -> formula,
-    else None. `==` stays with the switch logic in formula()."""
+    else None. `==` is formula()'s."""
     if not RAND_CMP:
         return None
     rl = rand_linear(l, env, chunk)
