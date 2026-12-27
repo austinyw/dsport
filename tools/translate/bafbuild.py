@@ -74,6 +74,9 @@ JOIN_BIG_MAX = 60
 # up to eight of them behind its loops (task ds2-rg33-init-slow)
 FEW_PASSES = {'PD2RG33'}
 FEW_DEPTH, FEW_PATHS = 9, 128
+# inits whose IFs all run beside the path (InitBuilder.side_branch), so one pass does the work of the six that the
+# branch budget cut them into: the screen is black until the last (task ds2-d2rg01-arrival-black-longer)
+ONE_PASS = {'PD2RG01'}
 # (game, chunk, address of the loop's test) -> loops over object ids whose passes all run at once (InitBuilder.sweep)
 SWEEPS = {('ds2', 162, 0x0065)}
 
@@ -1017,7 +1020,7 @@ class InitBuilder:
         size = lambda us: sum(bcs_estimate(ps) for _, ps in us)
         job = (key, addr, first, self.rid, self.host, self.owner, self.pc, self.gname, getattr(self, 'stop', None),
                getattr(self, 'seed', None))
-        if self.pc in FEW_PASSES:
+        if self.pc in FEW_PASSES | ONE_PASS:
             return self.walk_units(key, addr, first)
         hint = tryhints.find_joins(self.ctx.game, job)
         if hint:
@@ -1249,7 +1252,7 @@ class InitBuilder:
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
                 self.dying_units[uid] = None
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
-            self.max_paths = MAX_SWITCH_PATHS if self.wide else FEW_PATHS if self.pc in FEW_PASSES else MAX_PATHS
+            self.max_paths = MAX_SWITCH_PATHS if self.wide else FEW_PATHS if self.pc in FEW_PASSES | ONE_PASS else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             env.update(env.pop(CELLS, ()))                 # the cells a TELEPORT ahead reads (teleport_locals)
@@ -1922,7 +1925,7 @@ class InitBuilder:
         instead of being copied into every block below the split (D2RG3E's init: 46 of a unit's 27 + side
         blocks repeated the same ActionOverride/Activate lines). `resolve_prefixes` decides after the walk.
         DestroySelf lines stay with the path: order_actions puts them last in its block either way."""
-        if not self.side_ifs or self.side_ret is not None:
+        if not self.side_ifs or self.side_ret is not None or self.pc in ONE_PASS:   # side_walk parts what a path has done
             return actions
         # instances.py expands multi-instance Attack/DestroySelf overrides, ChangeEnemyAlly/Specifics and doors
         # and shares them across blocks, but not in Continue() blocks (DS562 1.3 -> 3.0 MB when they went into
@@ -2136,11 +2139,34 @@ class InitBuilder:
         else:
             tkey = key
         ret = stack + ((key, nxt),)
+        start = gplir.addr_of(ins.args[0])
+        return self.side_walk(ret, tkey, C.call_entry(t, start) if ins.name == 'CALL_GLOBAL' else start, ret,
+                              key, nxt, stack, env, path, actions)
+
+    def side_branch(self, key, ins, at, stack, env, path, actions):
+        """side_call for a whole IF .. ENDIF, its ELSE and what is nested in it (ONE_PASS): the walk goes on behind it
+        once. side_body takes only runs of straight-line bodies that leave the static values alone."""
+        ch = self.chunk(key); end = gplir.addr_of(ins.args[0]); k = ch.index(end)
+        if k is not None and ch.ins[k].name == 'ELSE':
+            end = gplir.addr_of(ch.ins[k].args[0])
+        if end <= at:
+            return None
+        return self.side_walk(('branch', key, end, stack), key, at, stack, key, end, stack, env, path, actions)
+
+    def holds_instants(self, path, actions):
+        """A FadeToColor is queued by a block of this pass that runs whenever `path` does, or by `actions`, the next
+        block: GemRB lets the instant actions behind a queued one wait for the pass to end, so none of them changes
+        what a block below tests."""
+        blocks = [actions] + [acts for f, acts in self.paths
+                              if f in (('const', True), C.simplify(path)) and acts[-1:] == [CONTINUE]]
+        return self.pc in ONE_PASS and any(a.startswith('FadeToColor(') for acts in blocks for a in acts)
+
+    def side_walk(self, ret, at_key, at, at_stack, key, nxt, stack, env, path, actions):
+        """side_call / side_branch: walk from (at_key, at, at_stack) until `ret`, then go on at (key, nxt, stack)."""
         saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
         self.paths, self.side_ret = [], ret
         try:
-            start = gplir.addr_of(ins.args[0])
-            self.run(tkey, C.call_entry(t, start) if ins.name == 'CALL_GLOBAL' else start, ret, dict(env), path, [])
+            self.run(at_key, at, at_stack, dict(env), path, [])
             rets = self.paths
         except _SideAbort:
             rets = None
@@ -2148,7 +2174,9 @@ class InitBuilder:
             self.paths, self.side_ret = saved_paths, None
         ok = rets is not None and len(rets) >= 2 and len(self.paths) + len(rets) + 2 < self.max_paths
         if ok:
-            ok = not any('DestroySelf' in a or a.startswith(DIALOG_START[:40]) for _, acts, _ in rets for a in acts)
+            # ONE_PASS: an area script sends others away, never itself
+            ok = not any('DestroySelf' in a and not (self.pc in ONE_PASS and a.startswith('ActionOverride("DS'))
+                         or a.startswith(DIALOG_START[:40]) for _, acts, _ in rets for a in acts)
         merged, differ, none = dict(rets[0][2]) if ok else {}, set(), object()
         if ok:
             for _, _, e in rets[1:]:
@@ -2157,13 +2185,22 @@ class InitBuilder:
                     if x is not y and (type(x) is not type(y) or x != y):
                         differ.add(k)
             scratch = self.SIDE_SCRATCH | {k for k in differ if isinstance(k, str) and k.startswith('_mask')}
+            if self.pc in ONE_PASS:                     # what a cut there would lose too
+                scratch |= {k for k in differ if isinstance(k, str) and k.startswith(('_reg8', '_regid8', 'cell_ops'))}
+                # a value a path only learned from a test (refine), not wrote: forgotten, so a later test reads the variable
+                text = '\n'.join(a for _, acts, _ in rets for a in acts)
+                learned = {k for k in differ if isinstance(k, tuple) and k[0] in ('gflag', 'gnum') and k not in env
+                           and f'"{C._VAR_FORMATS[k[0]].format(k[1])}"' not in text}
+                differ -= learned
+                for k in learned:
+                    merged.pop(k, None)
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
             ok = differ - vars_ <= scratch and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
         # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
         # write there to what the path or a callee condition tests would change which of them match (instant_hits)
-        ok = ok and not instant_hits([path] + [p for p, _, _ in rets],
-                                     list(actions) + [a for _, acts, _ in rets for a in acts])
+        ok = ok and (self.holds_instants(path, actions) or not instant_hits(
+            [path] + [p for p, _, _ in rets], list(actions) + [a for _, acts, _ in rets for a in acts]))
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
@@ -2173,9 +2210,12 @@ class InitBuilder:
             else:
                 merged[k] = C.STALE
         self.flush(env, actions)
+        gone = [a for a in actions if 'DestroySelf' in a]      # ONE_PASS: they stay with the path (instances.py's atoms)
+        actions = [a for a in actions if a not in gone]
         if any(not a.startswith('//') for a in actions):
             self.finish(path, actions, reset=False, cont=True)
             actions = []
+        actions += gone
         acted = False
         for p, acts, _ in rets:
             if any(not a.startswith('//') for a in acts):
@@ -2313,6 +2353,11 @@ class InitBuilder:
                 return self.cut(key, addr, stack, env, path, actions, 'step limit')
             if self.stop is not None and not stack and (key, addr) == self.stop:
                 break                                     # end of the code a dialog called
+            if self.side_ret == ('branch', key, addr, stack):     # side_branch: this path has left the IF
+                if env.get('text'):
+                    raise _SideAbort
+                self.paths.append((path, actions, env))
+                return
             ch = self.chunk(key); k = ch.index(addr)
             if k is None:
                 self.note(key, None, f'jump into the middle of an instruction at {addr:#x}', actions)
@@ -2533,6 +2578,13 @@ class InitBuilder:
                         actions.extend(body)              # only TODOs: nothing to run either way
                     env['_side_next'] = (key, self.side_next(key, tgt))   # the run goes on at that IF
                     addr = tgt; continue
+                if n == 'IF' and self.pc in ONE_PASS and self.side_ret is None:
+                    got = self.side_branch(key, ins, addr, stack, env, path, actions)
+                    if got is not None:
+                        env, actions = got; addr = gplir.addr_of(ins.args[0])
+                        if (j := ch.index(addr)) is not None and ch.ins[j].name == 'ELSE':
+                            addr = gplir.addr_of(ch.ins[j].args[0])
+                        continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
@@ -2579,7 +2631,7 @@ class InitBuilder:
                     any(k == ('GPL ', inner[0]) and at == inner[1] for k, at in stack):
                 addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
-                    and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
+                    and len(stack) < MAX_CALLS and (self.pc in ONE_PASS or not any('DestroySelf' in a for a in actions)):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
                 if got is not None:
                     env, actions = got; addr = nxt; continue
@@ -5829,21 +5881,26 @@ def translate_inits(ctx, regions, src_dir):
     both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
 
     # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
-    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration)
+    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration).
+    # A handler of DS2's game events, which no region places, runs in the area script of each of them (GPL 218@0x0001
+    # in 3D and 3E; task ds2-death-handler-second-region)
     second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
 
     def second_clicks():
-        """[((letter, oid), i, region)] of the click handlers' other regions that have no info point yet."""
+        """[((letter, oid), i, region)] of the click and game event handlers' other regions that have none yet."""
         out = []
         for (letter, oid), hs in list(ctx.handlers.items()):
             if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
                 continue
+            event = C.GAME == 'ds2' and letter == 'U' and oid in (DS2_FIGHT_OVER, DS2_DEATH)
             for i, h in enumerate(hs):
+                if event and (not h[0] or empty_handler(ctx, *h[:2])):    # GPL 24@0x0001 switches the event off
+                    continue
                 for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
                     a = ctx.areas.get(r)
                     if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
-                            and oid not in placed_in.get(r, ()) and hasattr(a, 'region') \
-                            and object_boxes(a, ctx.scale, oid):
+                            and hasattr(a, 'region') and (event or oid not in placed_in.get(r, ())
+                                                          and object_boxes(a, ctx.scale, oid)):
                         out.append(((letter, oid), i, r))
         return out
 
@@ -6001,7 +6058,8 @@ def translate_inits(ctx, regions, src_dir):
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
                     corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
+                                    host='area', owner=owner,
+                                    pc=f'P{letter}{oid}_{i + 1}{sfx}' + (f'_{rid:02X}' if rid != first else ''),
                                     gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
                     h.dead = corpse is not None
                     h.actor = 'owner' if corpse else None
