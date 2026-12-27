@@ -294,11 +294,15 @@ class World:
         # made beside someone: anywhere. One the areas place that is only made where another stood (D2RG36's Halla,
         # who turns into a picture and back) stands where that one stands
         fixed, turns = set().union(*self.placed.values()), set()
+        beside = collections.defaultdict(set)             # DS1: creature made beside someone -> the scripts that make it
         for n, t in made:
             got = {(base(x), f'DS{int(y)}') for x, y in TRANSFORM.findall(t)}
             turns |= got
             self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(TRANSFORM.sub('', t))} - self.still
-        self.mobile |= {y for _, y in turns if y not in fixed}
+            for c in NEAR.findall(TRANSFORM.sub('', t)):
+                beside[f'DS{int(c)}'].add(n)
+        turned = {y for _, y in turns if y not in fixed}
+        self.mobile |= turned
         for r in self.areas:
             for x, y in sorted(turns):
                 if y not in self.mobile and self.homes[r].get(x):
@@ -344,12 +348,24 @@ class World:
                                 self.homes[r1][n].add(q)
             if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
                 break
+        self.roam = {}
+        for c in self.mobile - turned if self.game == 'ds1' else ():
+            at = [{area_script.get(n, reg_script.get(n))} - {None} or {q[0] for q in ctx.get(n, ())} for n in beside[c]]
+            if all(at):                                    # a maker nobody knows the region of may run anywhere
+                self.roam[c] = set().union(*at)
         for n in list(ctx):                                # a dialog that moves the party goes on in the new place
             if n in self.dlgs:
                 for a, _, x, y in LEAVE.findall(self.dlgs[n]):
                     r = int(a[4:], 16) if a.startswith(self.tag + 'RG') else None
                     if r in {c[0] for c in ctx[n]}:
                         ctx[n] = ctx[n] | {(r, self.place(r, x, y))}
+
+    def roams(self, r, name):
+        """Whether creature name may stand anywhere in region r, made beside someone. In a region of two levels only where
+        that is done in r itself: D1RG0F makes the beetles 150 beside the party, and they still stand in D1RG1E's lower
+        caves. Other DS1 regions keep the coarser answer (ds1-parts-roam-per-region: 1D's wyverns 160)."""
+        levels = self.game == 'ds1' and any(p.levels for p in submaps.PARTS.get(r, ()))
+        return name in self.mobile and (not levels or r in self.roam.get(name, {r}))
 
     def of_init(self, r, block):
         """Whether block belongs to region r's init (bafbuild: it tests the region area and DS_AREA). A block with the
@@ -434,7 +450,7 @@ class World:
                                 self.bad(r, self.place(r, x, y), 'region', who, ln)
                         m = OVER.match(ln) or VERB.match(ln)
                         o = base(m[1] if ln.startswith('ActionOverride') else m[2]) if m else None
-                        for p in self.homes[r].get(o, ()) if o not in self.mobile else ():
+                        for p in self.homes[r].get(o, ()) if not self.roams(r, o) else ():
                             if p is not MAIN:
                                 self.bad(r, p, 'region', who, ln)
                 return lines
@@ -496,7 +512,7 @@ class World:
                 out.append(ln)
                 continue
             m = PULL.match(ln)
-            if m and who.startswith(self.tag + 'RG') and m[2] not in self.mobile and homes.get(m[2], here) != here:
+            if m and who.startswith(self.tag + 'RG') and not self.roams(r, m[2]) and homes.get(m[2], here) != here:
                 out.append(ln)                            # does nothing when the creature is elsewhere
                 if m[1] == '1':
                     self.pull[r].add(m[2])
@@ -533,13 +549,13 @@ class World:
                 named[m[2]] = fresh[m[1]].pop()
             if self.game == 'ds1':                        # the cull of copies elsewhere: all of it there, in one mail
                 m1 = CULLED.match(ln)
-                if m1 and o in homes and o not in made and o not in self.mobile:
+                if m1 and o in homes and o not in made and not self.roams(r, o):
                     culls[m1[2]] = homes[o]
                 if m1 and m1[2] in culls or obj in culls:
                     for p in sorted(culls[m1[2] if m1 else obj], key=str):
                         out.append(ln) if p == only else send(p, ln)
                     continue
-                if COUNT_OFF.match(ln) and obj in ends and o in homes and o not in made and o not in self.mobile:
+                if COUNT_OFF.match(ln) and obj in ends and o in homes and o not in made and not self.roams(r, o):
                     for p in sorted(homes[o], key=str):
                         out.append(ln) if p == only else less[p].append(ln)
                     continue
@@ -563,14 +579,14 @@ class World:
             if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only} and obj not in woken:
                 if only == 'many' and homes[o] & here:
                     self.bad(r, MAIN, 'meets', who, ln)   # the new one is seen on the talk's next page: place by place
-                if only in homes[o] or o in self.mobile:
+                if only in homes[o] or self.roams(r, o):
                     out.append(ln)
                 for p in sorted(homes[o] - {only}, key=str):
                     # mail of its own, read before the recall that destroys the old one
                     out.append(f'SetGlobal("DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{self.number(r, p, [ln])}","GLOBAL",1)')
                     self.refs[r] += 1
                 continue
-            if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
+            if o in homes and (o in made or not self.roams(r, o) or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
                 hs = homes[o]
                 if over and over[2] == 'DestroySelf()':
@@ -587,12 +603,12 @@ class World:
                             # party is not in. Before the recall: a new copy's mail, posted after it, notes 1 again
                             out += [f'SetGlobal("{self.flag(r, p, o, "AL")}","GLOBAL",2)' for p in sorted(hs - {only}, key=str)]
                         out.append(f'IncrementGlobal("DSK{r:02X}_{obj}","GLOBAL",1)')
-                        if o in self.mobile:              # one made beside someone stands where the script runs
+                        if self.roams(r, o):              # one made beside someone stands where the script runs
                             out.append(ln)
                         # a move box's list ends with the party's leave: this area has no turn left to note it (D2RG44's
                         # doors take the Lord Warrior out). The rooms are not read yet, so who asks is not known
                         if who == f'{self.tag}RG{r:02X}' and (obj, 'AT') in self.watch[r] or \
-                                len(who) == 8 and who.startswith(f'{self.tag}RG{r:02X}') and o not in self.mobile:
+                                len(who) == 8 and who.startswith(f'{self.tag}RG{r:02X}') and not self.roams(r, o):
                             out += [f'SetGlobal("{self.flag(r, p, obj, "AT")}","GLOBAL",2)' for p in sorted(hs, key=str)]
                     continue
                 stands = {p for p in hs if o in self.placed[r, p]} or hs
@@ -600,7 +616,7 @@ class World:
                 walk = WALK_TO.match(over[2]) if over and away else None
                 if walk:                                  # on foot: only where both can be
                     to = base(walk[1]) if walk[1] else None
-                    both = hs & here if to is None else hs & homes[to] if homes.get(to) and to not in self.mobile else hs
+                    both = hs & here if to is None else hs & homes[to] if homes.get(to) and not self.roams(r, to) else hs
                     if to and only == 'many':
                         self.bad(r, MAIN, 'meets', who, ln)                  # place by place, then
                     if both & here:
@@ -660,7 +676,7 @@ class World:
                 p = pts[0]
                 if set(pts) == here:
                     ln = self.local(r, only, ln)
-                elif len(here) == 1 and obj and o not in self.mobile:   # someone from another region: if they are there
+                elif len(here) == 1 and obj and not self.roams(r, o):   # someone from another region: if they are there
                     send(p, ln)
                     continue
                 elif len(here) == 1 and who in self.bafs and who in homes and SELF_WALK.fullmatch(ln) and (self.way(r, only) or self.way(r, p)):
@@ -821,7 +837,7 @@ class World:
                     pass                                   # no state of the area: the global SPRITE_IS_DEAD<name>
                 elif n and n[2] not in AWAY_FALSE and 'Global' not in n[2]:   # a variable may be named like a pile
                     o = base(n[3])
-                    for r in rs if o not in self.mobile else ():
+                    for r in (q for q in rs if not self.roams(q, o)):
                         hs, here = self.homes[r].get(o, set()), {c[1] for c in ctx if c[0] == r}
                         if hs == here or not (hs - {MAIN} or hs and here - {MAIN}):
                             continue
