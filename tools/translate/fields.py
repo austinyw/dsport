@@ -591,10 +591,17 @@ def _set_stat(tgt, stat, val, env, chunk, ctx):
     return _run(ctx, env, chunk, lambda enc: f'stat({doer(enc, ref)},{stat},{enc(val)})')
 
 
+# The drain in Romila's room (DS2 GPL 180@0x0608, field 8 &~ 8). In the port it can be looked at from the start, and what
+# its LOOK handler finds hangs on gflag[408], which the same page sets (GPL 185@0x0097)
+DRAIN = 1926
+
+
 def _door_state(tgt, val, env, chunk, ctx):
     """`obj.8 &~ 4` of a door (GPL 91@0x16a4: its key fits): no longer stuck, the player can work it."""
     e, oid = C.unwrap(val), C._field_oid(tgt[1], env)
     door = ctx.door(abs(oid)) if oid is not None else None
+    if C.GAME == 'ds2' and oid is not None and abs(oid) == DRAIN and door is None and val == ('bin', (tgt, '&~', ('num', 8))):
+        return []
     if door is None or e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '&~' or C.unwrap(e[1][0]) != tgt \
             or C.static(e[1][2], env, chunk) != doors.STUCK:
         return None
