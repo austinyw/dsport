@@ -753,13 +753,14 @@ class World:
             out.append(cl)
         return out
 
-    def triggers(self, lines, ctx, who):
-        """One condition for the places ctx."""
+    def triggers(self, lines, ctx, who, idle=False):
+        """One condition for the places ctx. idle: its block has nothing to do and no Continue(), so it only holds back
+        the blocks after it. It gets no apart(): the party may stay in the other room (1D's terrace, the guard DS281)."""
         rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
         if not rs:
             return lines
         todo = []
-        for cl in self.apart(clauses(lines), ctx):
+        for cl in clauses(lines) if idle else self.apart(clauses(lines), ctx):
             ways = [[]]                                    # AND of these ORs
             for t in cl:
                 if t.startswith('!InMyArea(') and t.endswith(' '):         # apart()'s own: this area, not the region
@@ -875,9 +876,11 @@ class World:
 
             own = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
 
+            idle = not re.sub(r'(?m)^  RESPONSE #\d+$', '', m[2]).strip()
+
             def work(ps):
                 self.beside = self.near(own)
-                trig = self.triggers(own, ps, who)
+                trig = self.triggers(own, ps, who, idle)
                 acts = []
                 for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
                     if part.startswith('  RESPONSE') or not part.strip():
@@ -1798,6 +1801,9 @@ def selftest():
     w.homes[0x2D]['DS225'] = {0}
     got = w.apart([['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)']], {(0x2D, MAIN)})
     assert got == [['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)', '!InMyArea("DS225") ']], got
+    far = 'IF\n  NextTriggerObject("DS225")\n  !Range(Player1,18)\nTHEN\n  RESPONSE #100\n%sEND\n'
+    got = [w.script(far % act, {(0x2D, MAIN)}, 'D1RG2D') for act in ('    PlaySong(1)\n', '')]
+    assert '!InMyArea("DS225")' in got[0] and '!InMyArea' not in got[1], got      # a block that does nothing holds nothing back
     print('submap_rooms selftest ok')
 
 
