@@ -340,11 +340,11 @@ def called_chunks(get, chunk):
 
 def _said(parts):
     """The pieces of a random case -> [(None or a condition, text)]: two when one of them is a routine's word
-    (one_of_two), the second without a condition."""
+    (one_of_two): the one without a condition first, since the last reply that holds wins (continue_trans)."""
     pick = next((p for p in parts if isinstance(p, tuple)), None)
     if pick is None:
         return [(None, ''.join(parts))]
-    return [(f, ''.join(p if isinstance(p, str) else p[k] for p in parts)) for f, k in ((pick[0], 1), (None, 2))]
+    return [(f, ''.join(p if isinstance(p, str) else p[k] for p in parts)) for f, k in ((None, 2), (pick[0], 1))]
 
 
 class DialogBuilder:
@@ -2435,13 +2435,13 @@ class DialogBuilder:
                     on = self.new_state(('rolled',) + key, HELPER)
                     self.states[on]['trans'] = self.capped(self.continue_trans(alts))
                     alts = [Alt(('const', True), [], on)]
-                out = []
+                out, last = [], max(i for i, c in enumerate(cases) if c[1] is None)     # what is left when no case holds
                 for i, (v, also, text, sets) in enumerate(cases):
                     f = self.cond_of(('bin', (ins.args[0], '==', v)), env, chunk, ins, quiet=True)
                     f = C.simplify(('and', [f, also])) if also else f
                     acts = [f'SetGlobal("{C.var_name(t[1], t[2], chunk)}","GLOBAL",{sets.get(t, was)})'
                             for t, was in flags.items() if isinstance(sets.get(t, was), int)]
-                    out.append(Alt(('const', True) if i == len(cases) - 1 else f,
+                    out.append(Alt(('const', True) if i == last else f,
                                    acts + [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
                 self.states[idx]['trans'] = self.capped(self.continue_trans(out))
             finally:
