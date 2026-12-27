@@ -94,9 +94,8 @@ ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (act
 # the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
 # real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
 # gap-unplaced-object-triggers).
-# Not 270: GPL 104@0x0838 renames the psurlon 237 that warned the party and, in a loop that is not translated
-# (RANGE from it to the other copies), every 237 near it; its orders then go to all of them. Those keep the ALIAS
-# marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
+# Not 270: GPL 104@0x0838 gives it to the psurlon 237 that warned the party and to every 237 near it. They keep their
+# names and carry 270 in the stat of the id only; translate/renameloop.py gives the group its orders.
 RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
 # object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
 RENAMED_FROM = {51: (144, 254), 64: (142,), 135: (144,), 150: (276,)}
@@ -259,6 +258,21 @@ def merge_shakes(acts):
     return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
 
 
+def script_shakes(acts):
+    """merge_shakes for a script's response: a wait ends a run of shakes, as no script goes on while the screen shakes
+    (GlobalTimer::Update). No SmallWait between the shakes instead: the response would end its pass there, before the
+    actions behind it that keep its own block from firing again (GPL 87@0x1d94 in D2RG3A: TP5095 goes last)."""
+    if sum(1 for a in acts if _SHAKE.match(a)) < 2:
+        return acts
+    out, run = [], []
+    for a in acts:
+        run.append(a)
+        if 'Wait(' in a:
+            out += merge_shakes(run)
+            run = []
+    return out + merge_shakes(run)
+
+
 _COPY_EA = re.compile(r'^SetGlobal\("((?:AL|FS)\d+)","GLOBAL",(\d+)\)$')
 
 
@@ -365,6 +379,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
     env.pop(f'_reg{k}_slot', None)
+    env.pop(f'_reg{k}_var', None)         # the variable that holds the id of the creature just made (actions CLONE)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -698,7 +713,7 @@ def dead_registers(ctx, chunk, addr, stack, env):
         if any([reads_reg_from(ctx, chunk, addr, r, stack) for r in regs]):
             continue
         if any([uses_register(v, r) for key, v in env.items()
-                if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
+                if key == 'accum' or (type(key) is tuple and key[0] in ('cmp', 'cmpo')) for r in regs]):
             continue
         out += have
     if (REGION_KEY in env or REGION_NOT in env) and not reads_reg_from(ctx, chunk, addr, REG_REGION, stack):
@@ -841,10 +856,10 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 21 (the difficulty) and 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions) and 45 (on screen; GPL 8@0x03fd) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
-            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40)))
+            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40), ('num', 45)))
 
 
 def _sleeper_field(i, env):
@@ -860,7 +875,9 @@ def _sleeper_field(i, env):
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
-REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
+HERE = [None, None]               # (chunk, address) of the statement being translated, an IF's or WHILE's being its
+                                  # ACCUM's: the encoder asks byid.held what gname[8] is there (fields.register_id)
+REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
@@ -1037,8 +1054,12 @@ def speakers_at(code, entry, addr, speakers):
 
 def usewith_pair(a, b):
     """CREATE_USEWITH_TRIGGER(a, b, ..) means 'use a with b' either way round (Key <- Door, Door <- Slavepen
-    key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item."""
-    return (b, a) if a in ITEMS and b not in ITEMS else (a, b)
+    key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item. Of two
+    items, the one that stands in the region is the target (STANDING)."""
+    return (b, a) if a in ITEMS and b not in ITEMS or (a, b) in STANDING else (a, b)
+
+
+STANDING = set()         # {(a, b)}: USEWITHs of two items where only b is placed in the region whose master registers them
 
 
 USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
@@ -1070,12 +1091,13 @@ def scan_use_hosts(gpldata, field_types):
                             USE_REGIONS.setdefault((abs(o[1]), c[1], a[1]), set()).add(num)
 
 
-def scan_usewith(gpldata, field_types):
+def scan_usewith(gpldata, field_types, placed=None):
     """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
-    Needs ITEMS."""
+    Needs ITEMS. placed: {region: object ids placed there}, for STANDING (DS2's test tube 5059 and its rack 5089)."""
     import gplir
-    out = {}
+    out, pairs = {}, []
     GLOBAL_PAIRS.clear()
+    STANDING.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1084,11 +1106,17 @@ def scan_usewith(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
-                    t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
-                    out.setdefault(t, set()).add(item)
-                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
-                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
-                        GLOBAL_PAIRS.append((t, item, ch, off))
+                    a, b = abs(ins.args[0][1]), abs(ins.args[1][1])
+                    here = (placed or {}).get(num, ()) if tag == 'MAS ' else ()
+                    if a in ITEMS and b in ITEMS and b in here and a not in here:
+                        STANDING.add((a, b))
+                    pairs.append((tag, num, ins, a, b))
+    for tag, num, ins, a, b in pairs:
+        t, item = usewith_pair(a, b)
+        out.setdefault(t, set()).add(item)
+        if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+            off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+            GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
@@ -1359,7 +1387,7 @@ def static(e, env, chunk):
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     if t == 'call' and e[1].name == 'REQUEST' and env.get(gamelevel.KEY) is not None and gamelevel.is_level(e[1]):
         return env[gamelevel.KEY]
-    if t == 'call' and e[1].name == 'REQUEST' and GAME == 'ds2' and e[1].args[:1] == (('num', 50),):
+    if t == 'call' and e[1].name == 'REQUEST' and GAME == 'ds2' and e[1].args and e[1].args[0] == ('num', 50):
         return DS2_CD_SPEECH                      # `lnum[0] = REQUEST(50, ..)` before each of GPL 211's lines
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
@@ -3212,6 +3240,12 @@ def _cell_test(name, neg):
     return ('not', lit) if neg else lit
 
 
+def _cells_in(dnf):
+    """The party's cell in one of the bounds `dnf` (WalkBoxes.answer), as tests of the dialog cell globals."""
+    return simplify(('or', [('and', [_cell_test(*cell_var(k // 2, '<=' if k % 2 else '>=', v))
+                                     for k, v in enumerate(bnd) if v is not None]) for bnd in dnf]))
+
+
 def _in_bounds(cell, bnd):
     return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
         all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
@@ -3253,6 +3287,27 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+def open_switch(env, level, at=None):
+    """A COMPARE at call depth `level`: the switch it stands in, if any, waits in env['cmpo', level] with `at`, the
+    address of its COMPARE. One state per depth lost it: the inner CMPEND left the outer switch as if no case had
+    matched, and its ORELSE ran too (DS2 GPL 175@0x0028; task nested-switch-orelse)."""
+    if ('cmp', level) in env:
+        env['cmpo', level] = env.get(('cmpo', level), ()) + ((env['cmp', level], at),)
+
+
+def close_switch(env, level):
+    """The CMPEND at call depth `level` -> the address of the COMPARE that goes on, or None."""
+    env.pop(('cmp', level), None)
+    around = env.pop(('cmpo', level), ())
+    if not around:
+        return None
+    if around[:-1]:
+        env['cmpo', level] = around[:-1]
+    env['cmp', level], at = around[-1]
+    return at
+
+
+BOX_CELLS = '_box_cells'     # a script dialog's env: (axis, op, constant, answer) of the box that started it
 OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
 
 
@@ -3280,6 +3335,10 @@ def _pos_cmp(l, op, r, env, chunk):
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and env.get(BOX_CELLS) and (env.get('getxy') or env.get('_reg_getxy')) in WalkBoxes.WALKER:
+                for *test, hit in env[BOX_CELLS]:          # a dialog a move box started (bafbuild.box_cells)
+                    if test == [AXIS[a[2]], o, c]:
+                        return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
@@ -4961,6 +5020,25 @@ def clock_add(tgt, amt, sign, env, chunk, offsets):
     return None
 
 
+SEARCH_DAY = 69, 0x1232
+
+
+def search_day(ins_list):
+    """DS2 GPL 69@0x1232: the Sultan does not believe the party's report on Magnolia before it has 'been gone for a day',
+    `gname[9] < gbignum[2] + 10 * 60`. DSUN.EXE works it out from left to right, (t + 10) * 60, so in the original he never
+    does and the reply that goes on is never offered. Read as meant: ten minutes after he sent them. In place."""
+    for i in ins_list:
+        if i.addr == SEARCH_DAY[1] and i.name == 'ACCUM':
+            i.args = _meant_sum(i.args)
+
+
+def _meant_sum(x):
+    if isinstance(x, tuple) and x[:1] == ('bin',) and len(x[1]) == 5 \
+            and x[1][1:] == ('+', ('num', 10), '*', ('num', 60)):
+        return ('bin', (x[1][0], '+', ('num', 600)))
+    return type(x)(_meant_sum(y) for y in x) if isinstance(x, (list, tuple)) else x
+
+
 def scan_clock(gpldata, field_types):
     """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK). Fills CLOCK_ZERO."""
     import gplir
@@ -4989,20 +5067,18 @@ def scan_clock(gpldata, field_types):
             cid = num if tag == 'GPL ' else 1000 + num
             if GAME == 'ds1':
                 clock_ages(ins_list)
+            elif (tag, num) == ('GPL ', SEARCH_DAY[0]):
+                search_day(ins_list)
             for ins in ins_list:
                 walk(ins.args, cid)
     return out
 
 
-def scan_times(gpldata, field_types, strict=False):
+def scan_times(gpldata, field_types):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
-    from or to one. Times live in timers, so copy_set must not copy the global.
-    In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
-    variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
-    whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
-    COPY_AUDITED, task ds2-copy-guard-clock-scan. `strict` leaves that nameless link out: the real times, for code
-    that writes values of its own (condstore) and copies no global."""
+    from or to one. Times live in timers, so copy_set must not copy the global. An engine register other than the
+    clock has no name (None) and links nothing: it once made 181 names of DS2 times (task ds2-copy-guard-clock-scan)."""
     import gplir
     times, copies = set(), []
 
@@ -5035,8 +5111,7 @@ def scan_times(gpldata, field_types, strict=False):
                     if CLOCK in names(val, cid):
                         times |= tgt
                     elif val[0] == 'var':
-                        c = tgt | names(val, cid)
-                        copies.append(c - {None} if strict else c)
+                        copies.append((tgt | names(val, cid)) - {None})
     while any(c & times and not c <= times for c in copies):
         for c in copies:
             if c & times:
@@ -5047,13 +5122,30 @@ def scan_times(gpldata, field_types, strict=False):
 # Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
 # address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
 # (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
-# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255.
+# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255. DS2 GPL 27@0x0162, the
+# same for its healers, is not one: other scripts read its gflag[74], so it runs in the game (onecall's member()).
 def _party_hurt():
     return ('or', [('lit', f'HPPercentLT(Player{p},100)') for p in PARTY_SLOTS]
             + [('lit', f'StateCheck(Player{p},{STATE_STUNNED})') for p in PARTY_SLOTS])
 
 
-KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
+# "Which fruit do you toss to the man?" (GPL 304@0x1396) and "Which gem do you trade for the mushroom?" (GPL 286@0x0d02)
+# search the party for one id after the other: lflag[20..] = has that one, lflag[19] = has any of `every`.
+def _carried(chunk, ids, every):
+    has = {o: ('lit', f'PartyHasItem("{item_res(o)}")') for o in every if item_res(o)}
+    flags = {19: ('or', list(has.values())), **{20 + n: has.get(o, ('const', False)) for n, o in enumerate(ids)}}
+    return {('lflag', n, chunk): ((1, f), (0, ('not', f))) for n, f in flags.items()}
+
+
+FRUIT = (31940, 31941, 31942, 31950, 31951, 31952, 31960, 31961, 31962, 31970, 31971, 31972, 31973, 31980, 31981, 31990)
+
+KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))},
+                  ('ds2', 304, 0x1396): lambda: _carried(304, FRUIT, range(31940, 31991)),
+                  ('ds2', 286, 0x0d02): lambda: _carried(286, range(951, 959), range(951, 959))}
+# ... whose flags say what the party carries. The scripts clear one as its thing is given away: nothing to do then
+CARRIED = {('ds2', 304, 0x1396), ('ds2', 286, 0x0d02)}
+# ... those that no call runs, but a menu's answer: where the walk goes on
+KNOWN_STRETCHES = {('ds2', 286, 0x0d02): 0x0db3}
 
 # Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
 # None now: DS1 GPL 74@0x016a, the cull loop, was one (task gap-cull-count-gnum62) until task
@@ -5400,6 +5492,16 @@ def flag_sums(ch):
             shot_contest(ch)
         if ch.num == TRACK_CHUNK:
             track_roll(ch)
+    else:
+        from translate import loops
+        loops.pack_ifs(ch)
+        loops.same_object(ch)
+        loops.all_money(ch)
+        loops.known_cells(ch)
+        loops.alcove(ch)
+        loops.gift_limit(ch)
+        if ch.num == SEARCH_DAY[0]:
+            search_day(ch.ins)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
@@ -5734,11 +5836,6 @@ def offset_expr(u, k, n):
     return ('bin', (e, '+', _roll(n - 1))) if n > 1 else e
 
 
-# (chunk, source) scan_times takes for a time only through that None: GPL 94, the rounds of the arena in region 3A
-# played so far, which also picks the announcer's line.
-COPY_AUDITED = {(94, 'GN020')}
-
-
 def copy_set(tgt, val, env, chunk, unknown, clocks):
     """SET v = u [+ k] [+ RAND(m)] (offset_sum), u a variable not known here -> `SetGlobal(v,k)`, `AddGlobals(v,u)`
     [and a roll added], or None. (IE scripts have no variable-to-variable copy; in dialogs all of them are instant.)
@@ -5756,8 +5853,7 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
                          or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
-    if not name or not src or name == src or name in (clocks or ()) \
-            or src in (clocks or ()) and not (GAME == 'ds2' and (chunk, src) in COPY_AUDITED):
+    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
         return None
     key, uk = var_key(tgt, chunk), var_key(u, chunk)
     if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
@@ -6565,7 +6661,8 @@ def widen_counts(ctx, chunk, addr, stack, env):
 
         def kills(cid, ins):
             return cid in (v[2:] or (cid,)) and ins.name == 'SET' and ins.args[0] == var
-        if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
+        if not any(var in _vars_in(env[a]) for a in env
+                   if a == 'accum' or isinstance(a, tuple) and a[0] in ('cmp', 'cmpo')) \
                 and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
             gone |= {k, f'_counted{v}', v}
     return {k: x for k, x in env.items() if k not in gone} if gone else env

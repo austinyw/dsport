@@ -166,6 +166,14 @@ def creatures(ctx):
     return None if got is None else set(got)
 
 
+def in_variable(var, chunk, ctx):
+    """The objects whose id the variable can hold: the ids the scripts put into it (idvars.scan), else, as when a loop
+    counts it, any creature of the region (None: not known). (_cases drops a statement that has too many.)"""
+    from translate import idvars
+    known = idvars.VALUES.get(C.var_key(var, chunk))
+    return creatures(ctx) if known is None or C.var_key(var, chunk) in idvars.LOOSE else {o for o in known if o > 0}
+
+
 def on_actor(ins):
     """Is `ins` an order, a trigger or a mind for gname[6]?"""
     k = 0 if ins.name in ('SET', 'SETRECORD') else OBJECT.get(ins.name)
@@ -206,15 +214,16 @@ def actions(ins, env, chunk, ctx, plain):
             if (game, ch) == (C.GAME, chunk) and first <= ins.addr <= last:
                 return _cases(ins, k, ids, C.ATTACKER, env, chunk, ctx, plain)
     u = C.unwrap(ins.args[k])
-    if u[0] == 'call' and u[1].name == 'NUMTONAME' and ins.name not in HANDLERS:
+    if u[0] == 'call' and u[1].name == 'NUMTONAME':
         v = _named(u)
-        return _cases(ins, k, creatures(ctx), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
+        return _cases(ins, k, in_variable(v, chunk, ctx), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
     reg = register(ins.args[k])
     if reg is None or env.get(f'_reg{reg}') or env.get(f'_reg{reg}_party'):
         return None
-    ids = held(chunk, ins.addr, reg, ctx)
-    if len(ids) == 1 and isinstance(next(iter(ids)), tuple):
-        return None if ins.name in HANDLERS else _cases(ins, k, creatures(ctx), next(iter(ids)), env, chunk, ctx, plain)
+    made = env.get(f'_reg{reg}_var')                  # the creature this path has just made
+    ids = frozenset([made]) if made else held(chunk, ins.addr, reg, ctx)
+    if len(ids) == 1 and isinstance(var := next(iter(ids)), tuple):
+        return _cases(ins, k, in_variable(var, chunk, ctx), var, env, chunk, ctx, plain)
     if len(ids) == 1 and ANY not in ids:
         acts, why = plain(_with(ins, k, *ids), env, chunk, ctx)
         return None if why else acts

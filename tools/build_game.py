@@ -14,6 +14,8 @@ Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patche
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-sources-pipeline.md.
+  a, ab: then region ids (hex), or --full for every region. With neither, a worktree builds its task's regions
+  (partialstage.py) and the main checkout every region.
   r: Stage A's rule tables only (refresh_rules), after a change to tools/rules.py's table output alone.
   Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
   `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
@@ -21,6 +23,9 @@ Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-
 import contextlib, json, multiprocessing, os, re, shutil, struct, sys, time, types
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
+if __name__ == '__main__':   # before the slow imports: --help or a wrong argument ends here, nothing written
+    import partialstage
+    stage, rest = partialstage.arguments(sys.argv[1:], __doc__, ('a', 'b', 'ab', 'r', 'rb'))
 import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
@@ -565,6 +570,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            twice = bafbuild.replace_usewith(ctx, src)
+            if twice:
+                print(f'  USEWITH: pairs with several handlers, the last one registered counts: {twice}')
             ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
                   f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
@@ -1187,12 +1195,6 @@ def write_cfgs(lay):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
-    stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
-    if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
-        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb (a, ab: then hex region ids or --full)')
-    rest = sys.argv[2:]
-    if rest and 'a' not in stage:
-        sys.exit('region ids and --full are for Stage A only')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
             import stageseed

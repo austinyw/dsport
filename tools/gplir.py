@@ -300,6 +300,24 @@ class Chunk:
                 self.ins.insert(k + 1, Instr(at, i.op, i.name, i.args, i.extra))
                 self.ins[k + 1].size = after[0] + self.ins[k].size - at
                 self.ins[k].size = at - after[0]
+        for addr, name, args, new, *cmd in gpl.REWRITES.get((tag, num), ()):
+            for i in self.ins:
+                if (i.addr, i.name) == (addr, name) and args in (None, i.args):
+                    i.args = new(i.args, Instr) if callable(new) else list(new)
+                    if cmd:
+                        i.op, i.name = cmd[0]
+        for (addr, name, args), new in gpl.ADDED.get((tag, num), ()):
+            k = next((n for n, i in enumerate(self.ins) if (i.addr, i.name) == (addr, name) and args in (None, i.args)), None)
+            if k is None or self.ins[k].size <= len(new):
+                continue
+            first, end = addr + self.ins[k].size - len(new), addr + self.ins[k].size
+            self.ins[k].size -= len(new)
+            for n, (op, nm, ar) in enumerate(new):
+                ar = ar(Instr) if callable(ar) else ar
+                i = Instr(first + n, op, nm, [('num', first + a[1]) if a[0] == 'here' else a for a in ar])
+                i.size = 1
+                self.ins.insert(k + 1 + n, i)
+            assert self.ins[k + len(new)].addr + 1 == end
         self.at = {i.addr: k for k, i in enumerate(self.ins)}
         for at, name, old, new in gpl.OBJECTS.get((tag, num), ()):
             k = self.at.get(at)

@@ -548,9 +548,6 @@ PICTURE_SLIPS = {(0x3C, 6): (4,), (0x3E, 1): (0,), (0x3E, 2): (1,)}
 # Borders that are no room: one screen (20 x 13 cells) round the party. Nothing holds the view there yet.
 WINDOWS = {'GPL 189@0x0369': "a one-screen view round the party's landing after the eruption",
            'GPL 268@0x0b59': "a one-screen view computed from the party's cell"}
-# Do the region areas show and hold their main room alone? Not before ds2-main-rooms-own-crop is in: until then the
-# view and the party can leave the main room for the copy of another room's ground.
-MAIN_CUT = False
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
@@ -690,6 +687,14 @@ def main_room(region):
     return max(rooms(region), key=size, default=None)
 
 
+def main_alone(region):
+    """Does the region area show and hold its main room alone, so that the area's edge is the room's border?
+    submap_rooms.room_cut takes the open rooms, and the ground in no room, out of a region that has open rooms
+    (ds2-main-rooms-own-crop); a room that is not open stays there, for the party walks it there."""
+    here = [i for i in rooms(region) if (region, i) not in OPEN_ROOMS and table('ds2')[region][i].rect not in DROP.get(region, ())]
+    return here == [main_room(region)] and any(r == region for r, _ in OPEN_ROOMS)
+
+
 def claimed(region, x, y):
     """The room CLAIMS gives cell (x, y) to, or None."""
     return next((i for rect, i in CLAIMS.get(region, ()) if _inside(rect, (x, y))), None)
@@ -749,8 +754,9 @@ def closed_reason(region, code, a, b, site=None):
     if len(main) < len(shut):
         return (f'the party walks room {names(k for k in shut if k not in main)} in the region area: not in '
                 'submaps.OPEN_ROOMS (tools/submap_rooms.py says why; ds2-submap-cross-area-refs)')
-    if main and code == 33 and not MAIN_CUT:           # its picture is there: build_ds2.split_submaps
-        return f'room {names(main)} is the region area, which also shows the other rooms (ds2-main-rooms-own-crop)'
+    whole = [k for k in main if not main_alone(k[0])]
+    if whole and code == 33:                           # its picture is there: build_ds2.split_submaps
+        return f'room {names(whole)} is the region area, which also shows ground outside it (submaps.main_alone)'
     return None
 
 
