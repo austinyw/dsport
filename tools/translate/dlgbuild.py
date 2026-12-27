@@ -1120,6 +1120,7 @@ class DialogBuilder:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
+        seed.update(self.cell_seed(env, chunk, entry, stop=stop))
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
@@ -1282,6 +1283,26 @@ class DialogBuilder:
         seed: the globals hold them, and each combination would be a script of its own."""
         chunks = tuple(sorted({v[2] for v in reads if f'_srch{v}' in env}))
         return {'_marks': chunks} if chunks else {}
+
+    def cell_seed(self, env, chunk, addr, stack=(), stop=None):
+        """Seed entries of a called script (GPL `(chunk, addr)` to `stop`, or returning through `stack`) that reads
+        gname[1]/[2] before a GETXY of its own: whose cell the dialog's last GETXY left there (dialog-call-cell-object).
+        {} for the party's: every unit starts with Player1's cell (bafbuild.build_units), and a LastTrigger is not
+        carried for the reason in bafbuild.cell_object. An object that only the dialog can name (the nearest of its
+        kind; Myself, the narrator's helper in a dialog a script starts) is unknown to the script, which then leaves a
+        TODO instead of testing Player1."""
+        who = env.get('getxy') or env.get('_reg_getxy')
+        if who in C.PARTY_CELL or who == 'LastTrigger' or not ('getxy' in env or '_reg_getxy' in env):
+            return {}
+        if not C.reads_cell_from(self.ctx, chunk, addr, stack, stop):
+            return {}
+        if who is None or not (re.fullmatch(r'"DS\d+"|Player[1-6]', who)
+                               or who == 'Myself' and self.name not in self.ctx.dialog_hosts):
+            return {'getxy': None, '_reg_getxy': None, C.CELL_OF: -1}
+        near = env.get('getxy_near') or env.get('_reg_getxy_near')
+        oid = env.get('getxy_oid') or env.get('_reg_getxy_oid')
+        out = {'getxy': who, 'getxy_oid': oid, 'getxy_near': near}
+        return {**out, **{f'_reg_{k}': v for k, v in out.items()}}
 
     def loop_tests(self, chunk, addr, stack):
         """The variables that the tests of the WHILE loops around `addr`, and around the calls it runs in, read. An
@@ -2640,6 +2661,7 @@ class DialogBuilder:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True
+        seed.update(self.cell_seed(env, chunk, at, stack))
         var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
         return [Alt(('const', True), list(post) + [f'SetGlobal("{var}","{scope}",1)'], END)]
 
