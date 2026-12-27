@@ -486,6 +486,35 @@ STAND_INS = {212: ('Alhena', rules.pc_figure(1, True), 206)}
 DS2_CALM = {467}
 
 
+def door_host_spots(area):
+    """{oid: (x, y)}: where the actors of a door's leaves stand (door-object-attack-dropped). A closed door's cells block
+    sight, the cell under the actor too, so GemRB's Attack never got there (AttackCore tests IsVisibleLOS up to the
+    target's own spot). So the actors stand on the floor beside the door: the first leaf's south or east of it, the
+    second leaf's (same handlers) on the other side, so it can be attacked from both. A leaf keeps its own spot when that
+    side has no open floor within 3 cells of the door."""
+    placed = {oid: (x, y) for oid, x, y, _m in area.placements}
+    shut = {c for _w, grp, _t in area.door_groups for d in grp for c in d.cells}
+    gmap, x0, y0, x1, y1 = area.region.gmap, *area.crop
+    floor = lambda c: (c not in shut and x0 <= c[0] * 16 < x1 and y0 <= c[1] * 16 < y1
+                       and not gmap[c[1] * doors.W + c[0]] & 0xC0)     # neither wall nor sight blocker (search map 1)
+    out = {}
+    for _wed, grp, _tiles in area.door_groups:
+        cells = [c for d in grp for c in d.cells]
+        if not cells or grp[0].scenery:
+            continue
+        south = grp[0].size < 10                                 # a door along x: its sides are south and north
+        for d, side in zip(grp, (1, -1)):
+            if d.oid not in placed:
+                continue
+            mid = d.cells[len(d.cells) // 2] if d.cells else cells[0]
+            near = [(k, abs(cx - mid[0]) + abs(cy - mid[1]), spot) for cx, cy in cells for k in (1, 2, 3)
+                    for spot in [(cx, cy + side * k) if south else (cx + side * k, cy)] if floor(spot)]
+            if near:
+                cx, cy = min(near)[2]
+                out[d.oid] = area.proj.to_px(cx * 16 + 8, cy * 16 + 8)
+    return out
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
@@ -722,7 +751,9 @@ class ActorBuilder:
         object; see self.pal_clash)."""
         seen = {}
         cycles = getattr(area, 'cycles', None)
+        spots = door_host_spots(area)
         for oid, x, y, mirror in area.placements:
+            x, y = spots.get(oid, (x, y))
             if pal is not None and oid in self.done and self.done_pal.get(oid) != (pal, list(cycles or [])):
                 self.pal_clash.add(oid)
             cre = self.build(oid, pal, cycles)
