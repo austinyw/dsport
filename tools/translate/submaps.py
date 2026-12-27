@@ -636,6 +636,8 @@ PARTS = {
                        Link((71, 76, 1, 4), (73, 78), (67, 77, 2, 3), (69, 78)),
                        Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
+    # Tynan's room below Teaquetzl; his heart (item 30030) works the circles at 120,12 and 67,49 (GPL 163@0x06d2)
+    0x2D: (Part('circle room', ((108, 2, 18, 15),), False),),
 }
 
 
