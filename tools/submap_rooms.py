@@ -38,6 +38,9 @@ from walkers import IE_NPCBUMP
 
 CELL = 48                                                 # area pixels per DS cell
 BACK = 6                                                  # seconds until one made to be taken along is sent to his room (comes)
+# who a list recalls and makes anew in its own place, handled there (split_actions). Other regions have such lists too:
+# ds2-recall-takes-the-new-one looks at each before this becomes the rule for all
+REMADE = {('ds2', 0x01, 'DS140')}
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
 NO_POINT = re.compile(r'Fade|ScreenShake|ObjectOffset')   # colours, amplitudes, offsets
 POINT = re.compile(r'\[(\d+)\.(\d+)\]')
@@ -454,7 +457,7 @@ class World:
                 out.append(None)
             post[p].append(self.local(r, p, ln))
             self.refs[r] += 1
-        for ln in lines:
+        for pos, ln in enumerate(lines):
             if WORN.match(ln):
                 out.append(ln)
                 continue
@@ -579,7 +582,12 @@ class World:
                             # party is not in. Before the recall: a new copy's mail, posted after it, notes 1 again
                             out += [f'SetGlobal("{self.flag(r, p, o, "AL")}","GLOBAL",2)' for p in sorted(hs - {only}, key=str)]
                         out.append(f'IncrementGlobal("DSK{r:02X}_{obj}","GLOBAL",1)')
-                        if o in self.mobile:              # one made beside someone stands where the script runs
+                        if (self.game, r, obj) in REMADE and only in hs and any(
+                                f'DS{int(n)}' == obj and self.place(r, x, y) == only for n, x, y in CREATED.findall('\n'.join(lines[pos:]))):
+                            # the list makes a new one here (Ptar's friends): the old one goes at once, and this place's
+                            # script has had its turn, or it would recall the new one
+                            out += [ln, f'IncrementGlobal("DSK{r:02X}{"M" if only is MAIN else f"{only:02d}"}_{obj}","GLOBAL",1)']
+                        elif o in self.mobile:            # one made beside someone stands where the script runs
                             out.append(ln)
                         # a move box's list ends with the party's leave: this area has no turn left to note it (D2RG44's
                         # doors take the Lord Warrior out). The rooms are not read yet, so who asks is not known
@@ -1518,6 +1526,17 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
+    # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
+    REMADE.add(('ds2', 0x42, 'DS5'))
+    fell = 'ActionOverride("DS5",DestroySelf())'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', 'CreateCreature("D1C00005",[3864.2760],0)'),
+              'G0020001': talk % ('True()', fell + '\n      CreateCreature("D1C00005",[5736.2136],0)')}, {(0x42, 2)})
+    near = w.run()[0]['G0020001']
+    steps = [near.index(x) for x in ('IncrementGlobal("DSK42_DS5","GLOBAL",1)', fell, 'IncrementGlobal("DSK4202_DS5","GLOBAL",1)',
+                                     'CreateCreature("D1C00005",[936.216],0)')]
+    assert steps == sorted(steps), near
+    REMADE.discard(('ds2', 0x42, 'DS5'))
     # the names a copy wears for one call stay in the list that gives them back
     worn = [f'SetScriptName("{a}","{b}")' for a, b in (('DS9', 'DS9_P1'), ('DS9', 'DS9_P2'), ('DS9_P1', 'DS9'), ('DS9_P2', 'DS9'))]
     w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS8")', '\n      '.join(worn))}, {(0x42, 2)})
