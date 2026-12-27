@@ -635,6 +635,8 @@ PARTS = {
                        Link((69, 62, 1, 5), (71, 64), (67, 62, 2, 5), (67, 64)),
                        Link((71, 76, 1, 4), (73, 78), (67, 77, 2, 3), (69, 78)),
                        Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
+    # Over the sewer wall, which one climbs (GPL 120@0x0b00: a TELEPORT, so no links); both areas show its rows 13 and 14.
+    0x28: (Part("the Red Slaad's room", ((0, 0, 42, 14),), False, walls=((0, 13, 42, 2),)),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
     # Tynan's room below Teaquetzl; his heart (item 30030) works the circles at 120,12 and 67,49 (GPL 163@0x06d2)
     0x2D: (Part('circle room', ((108, 2, 18, 15),), False),),

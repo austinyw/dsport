@@ -2609,7 +2609,7 @@ class InitBuilder:
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
-                test = ('bin', (cexpr, '==', ins.args[0]))
+                test = C.case_test(cexpr, ins.args[0], env, cid)
                 try:
                     f = self.computed_result(env, key, ins) or C.simplify(self.know_dead(C.formula(test, env, self.cid(key))))
                 except C.NeedsCut:
