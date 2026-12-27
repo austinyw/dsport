@@ -2826,7 +2826,9 @@ class DialogBuilder:
                 if dst not in reads:
                     reads[dst] = self.reads_of(dst)
                 text, names, shown = reads[dst]
-                acts = counts_first(acts, names | shown, late_writes(acts, text, shown))
+                # a sum the page tests gets the page in between anyway: it waits for the rest too (Notaku's sold items)
+                late = () if arithmetic_writes(acts) & names else late_writes(acts, text, shown)
+                acts = counts_first(acts, names | shown, late)
                 if acts is not None:
                     t['actions'] = acts
 
