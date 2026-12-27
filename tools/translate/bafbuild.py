@@ -5905,21 +5905,26 @@ def translate_inits(ctx, regions, src_dir):
     both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
 
     # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
-    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration)
+    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration).
+    # A handler of DS2's game events, which no region places, runs in the area script of each of them (GPL 218@0x0001
+    # in 3D and 3E; task ds2-death-handler-second-region)
     second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
 
     def second_clicks():
-        """[((letter, oid), i, region)] of the click handlers' other regions that have no info point yet."""
+        """[((letter, oid), i, region)] of the click and game event handlers' other regions that have none yet."""
         out = []
         for (letter, oid), hs in list(ctx.handlers.items()):
             if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
                 continue
+            event = C.GAME == 'ds2' and letter == 'U' and oid in (DS2_FIGHT_OVER, DS2_DEATH)
             for i, h in enumerate(hs):
+                if event and (not h[0] or empty_handler(ctx, *h[:2])):    # GPL 24@0x0001 switches the event off
+                    continue
                 for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
                     a = ctx.areas.get(r)
                     if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
-                            and oid not in placed_in.get(r, ()) and hasattr(a, 'region') \
-                            and object_boxes(a, ctx.scale, oid):
+                            and hasattr(a, 'region') and (event or oid not in placed_in.get(r, ())
+                                                          and object_boxes(a, ctx.scale, oid)):
                         out.append(((letter, oid), i, r))
         return out
 
@@ -6077,7 +6082,8 @@ def translate_inits(ctx, regions, src_dir):
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
                     corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
+                                    host='area', owner=owner,
+                                    pc=f'P{letter}{oid}_{i + 1}{sfx}' + (f'_{rid:02X}' if rid != first else ''),
                                     gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
                     h.dead = corpse is not None
                     h.actor = 'owner' if corpse else None
