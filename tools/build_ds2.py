@@ -34,7 +34,7 @@ from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes, sprites
 import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
 import buildstamp
-from translate import dialogcache, ds2req, hunters, journal
+from translate import dialogcache, ds2req, hunters, journal, lostpass
 from build_game import AVATAR_ROWS, BUILD_WORKERS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -312,6 +312,7 @@ def extract(regions=None, reason=None):
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
+    print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     for a in list(areas.values()) + subs:
         a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
