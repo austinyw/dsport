@@ -758,6 +758,10 @@ class InitBuilder:
                 6 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'idle_host', [(c[1], a) for c, a in stack], hit=byid.on_actor):
             regs['_idle_host'] = env['_owner'][0]    # gname[6], the scenery whose idle or sight handler this is
+        if getattr(self, 'dead', False) and self.gname.get(6) and '_reg6' not in env and C.reads_reg_from(
+                self.ctx, key[1], addr, 'corpse_cell', [(c[1], a) for c, a in stack],
+                hit=lambda i: i.name == 'GETXY' and C.unwrap(i.args[0])[:3] == ('var', 'gname', 6)):
+            regs['_reg6'], regs['_regid6'] = self.gname[6], self.owner      # who died, by name: it lies there still
         # whose event this is, only when the dialog tests it (core.actor_formula); an attacker the path does not
         # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
         # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
@@ -5100,11 +5104,13 @@ def follow_blocks(ctx, oid):
     fw = C.follow_walk_var(oid)
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        alone, tgt = tgt.startswith(C.ONE_FOLLOWS), tgt.removeprefix(C.ONE_FOLLOWS)
         if not out:
             out = patrol.lane_blocks(oid) if mates else follow_solid(oid, fw)
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
-                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n')
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                + (f'  Global("{C.FOLLOWS_ALONE}","LOCALS",1)\n' if alone else ''))
         ghost = '' if mates else follow_ghost(1)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'

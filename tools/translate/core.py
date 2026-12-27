@@ -2853,7 +2853,9 @@ def others_chain(e, ch, k, tgt, env):
 # ("Items on the ground", item-conversion.md). A test for one near somebody is then false, as in DS while the party or its
 # owner carries it (GPL 149@0x03b1: an item in a pack is 999 away). GPL 8@0x10d6 was taken as true: the guard 89 said
 # "There it is!" with no pliers in sight (task ds1-untranslated-sites-rest)
-DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}}
+# (DS2: the kreen egg 3018, handed to the party. GPL 122@0x21ae taken as true: Traxiss never asked for it; the bust 3220
+# laid by hand on the pedestal's 3222, GPL 99@0x0079: using one with the other does the same, 101@0x053c)
+DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}, 'ds2': {3018, 3220}}
 
 
 def _dropped_item(ins):
@@ -6348,6 +6350,10 @@ def speaker_order(ins):
         if isinstance(oid, int) and oid > 0:
             return TRANSFORM_X, oid
     return None
+
+
+FOLLOWS_ALONE = 'DSALONE'       # LOCALS of the one copy that FOLLOW was given to (actions._follow_nearest)
+ONE_FOLLOWS = 'one:'            # ... in front of its target in Ctx.followers
 
 
 def follow_var(oid):
