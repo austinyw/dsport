@@ -6495,14 +6495,32 @@ def narrator_choice(pics, roots, have):
     return pid if pid in have else 0
 
 
-_RESPONSE = re.compile(r'^  RESPONSE #.*?^END', re.M | re.S)
+_RESPONSE = re.compile(r'^  RESPONSE #.*?^(?:END|(?=  RESPONSE #))', re.M | re.S)
+
+
+PAGE_HOLD = 4                   # ticks Player1 stays busy behind a script dialog; its last page's actions run in the first
+_TO_PLAYER1 = re.compile(r'^([ \t]*)ActionOverride\(Player1,.*\n', re.M)
+
+
+def hold_player(response):
+    """A response that opens a script dialog keeps Player1 busy for PAGE_HOLD ticks behind it. GemRB runs the last
+    page's actions one tick after the dialog closed; a script whose turn came first found its test still true and
+    Player1 idle, and opened the same dialog again (task ds-script-dialog-reopens). The wait starts as the dialog opens
+    and stands still with the game while it is open. An order to Player1 on a page ends it (ActionOverride drops the
+    action that runs), so a page that moves the party moves it at once. It goes behind the response's last order to
+    Player1: mark_dialog's mark must be set as the dialog opens."""
+    if 'ActionOverride(Player1,StartDialogOverride(' not in response:
+        return response
+    last = list(_TO_PLAYER1.finditer(response))[-1]
+    return f'{response[:last.end()]}{last[1]}ActionOverride(Player1,SmallWait({PAGE_HOLD}))\n{response[last.end():]}'
 
 
 def narrator_dialogs(ctx, src_dir, have):
     """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
     Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
     In <src>/baf: DIALOG_START -> CreateCreatureObjectOffset(helper CRE, Player1) + StartDialogOverride(dlg,
-    helper). Player1 still speaks (the replies); BeginDialog swaps nothing (Player1 is the protagonist).
+    helper) + a short wait (hold_player). Player1 still speaks (the replies); BeginDialog swaps nothing (he is the
+    protagonist).
     Returns {dialog: PORT id}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
     import re
     chosen = {d: narrator_choice(ctx.pics.get(d, {}), ctx.root_pics.get(d, {}), have) for d in ctx.dialog_hosts}
@@ -6521,8 +6539,8 @@ def narrator_dialogs(ctx, src_dir, have):
             t = open(p, encoding='utf-8', newline='').read()
             # a response that sends a creature to Player1 and opens a dialog: it waits until the helper has gone, the
             # ticks before the dialog opens included (dlgportraits.walk_after_helper)
-            t2 = _RESPONSE.sub(lambda m: walk_after_helper(m[0], 2 * HELPER_LEAVES) if 'DSNAR' in m[0] else m[0],
-                               start.sub(sub, t))
+            t2 = _RESPONSE.sub(lambda m: hold_player(walk_after_helper(m[0], 2 * HELPER_LEAVES) if 'DSNAR' in m[0]
+                                                     else m[0]), start.sub(sub, t))
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
     paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
