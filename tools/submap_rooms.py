@@ -201,9 +201,10 @@ class World:
         for r, a in self.areas.items():
             for x in a['actors']:
                 if x.get('oid') is not None:
-                    self.homes[r][f'DS{x["oid"]}'].add(self.place(r, x['x'], x['y']))
-                    self.placed[r, self.place(r, x['x'], x['y'])].add(f'DS{x["oid"]}')
-                    self.spot[r, f'DS{x["oid"]}'] = x['x'], x['y']
+                    n = f'DS{abs(x["oid"])}'              # below 0: the unseen host of a still object (bafbuild 'sensor')
+                    self.homes[r][n].add(self.place(r, x['x'], x['y']))
+                    self.placed[r, self.place(r, x['x'], x['y'])].add(n)
+                    self.spot[r, n] = x['x'], x['y']
                     if x.get('script_name'):
                         self.copies.add((r, x['script_name']))
             for k, poly in (('doors', lambda d: d['closed'] or d['open']), ('regions', lambda d: d['poly']),
@@ -252,6 +253,9 @@ class World:
             for x in a['actors']:
                 if x.get('dialog'):
                     talks[f'DS{x["oid"]}'].add(x['dialog'])
+                # the script of a host in an open room has its creature's name; what it starts runs in that room
+                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs and self.place(r, x['x'], x['y']) is not MAIN:
+                    add(x['cre'], {(r, self.place(r, x['x'], x['y']))})
             script = a.get('script')
             for b in self.blocks(self.bafs.get(script, '')):
                 here = {(r, MAIN)} if self.of_init(r, b) else \
@@ -535,6 +539,14 @@ class World:
                     out.append(f'SetGlobal("{self.flag(r, q, o, "AL")}","GLOBAL",1)')
                     self.refs[r] += 1
                 continue
+            new = TRANSFORM.match(ln)
+            if new and obj == o and o not in made and obj not in woken and self.comes(r, only, o, f'DS{int(new[2])}', who):
+                # he is made here, on the cell he has in the region (dark ground here): the script reads that cell before
+                # it moves him. Nobody of that name is left in the room, which notes it only when the party comes
+                out.append(f'CreateCreatureImpassableAllowOverlap("{ln.split(chr(34))[3]}",[%d.%d],0)' % self.spot[r, o])
+                out += [f'SetGlobal("{self.flag(r, p, o, "AT")}","GLOBAL",2)' for p in sorted(homes[o], key=str)]
+                self.refs[r] += 1
+                continue
             if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only} and obj not in woken:
                 if only == 'many' and homes[o] & here:
                     self.bad(r, MAIN, 'meets', who, ln)   # the new one is seen on the talk's next page: place by place
@@ -715,6 +727,14 @@ class World:
                 if box.get('script') == script and min(xs) <= x < max(xs) and min(ys) <= y < max(ys):
                     return True
         return False
+
+    def comes(self, r, only, x, y, who):
+        """X of a room becomes y (a TRANSFORM) and script `who`, run in the region area, then takes y to a point of that
+        area: Ptar, whose friend is attacked outside (GPL 29@0x02f2). A y made in the room by mail would not be there to
+        be taken along."""
+        homes = self.homes[r].get(x)                      # never homes[x]: that would give x a place in name only
+        return only is MAIN and y in self.mobile and homes and MAIN not in homes and (r, x) in self.spot \
+            and any(a == self.name(r, MAIN) and n == y for a, n, _, _ in MOVED.findall(self.bafs.get(who) or self.dlgs.get(who, '')))
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
@@ -1523,6 +1543,22 @@ def selftest():
         far, room = files['G0010001'], scripts[0x42, 2]['D2RG42']
         assert ('CreateCreature' in far) == bool(more) and far.index('DSQ4202_') < far.index('DSK42_DS9'), far
         assert 0 < room.index('ActionOverride("DS9",CreateCreatureObjectOffset("D1C00005"') < room.index('ActionOverride("DS9",DestroySelf())'), room
+    # who is turned into someone and then taken out to the region area is made there, on his cell; the unseen host of a
+    # still object (oid below 0) stands in the room under the object's name (D2RG01's Ptar)
+    out =turn.replace('ActionOverride("DS9",DestroySelf())', 'MoveGlobal("D2RG42","DS5",[3864.2760])\n      ActionOverride("DS9",DestroySelf())')
+    host = dict(actor(-9, 5736, 2088, ''), cre='D2RG4230')
+    w = World({0x42: dict(area, actors=[host, area['actors'][1]])},
+              {'D2RG42': init, 'D2RG4230': 'IF\n  Exists(Player1[4848.0.6144.4704])\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n'}, {'G0010001': out.replace('True()', 'InMyArea("DS9")')}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    far = files['G0010001']
+    assert '!Global("DSAT4202_DS9","GLOBAL",2)' in far and 'SetGlobal("DSAT4202_DS9","GLOBAL",2)' in far and 'DSQ4202_' not in far, far
+    assert far.index('ImpassableAllowOverlap("D1C00005",[5736.2088],0)') < far.index('MoveGlobal("D2RG42","DS5",[3864.2760])') < far.index('DSK42_DS9'), far
+    assert '[48.0.1344.960]' in files['D2RG4230'], files['D2RG4230']
+    # an object that stands nowhere in the region keeps its transform
+    w = World({0x42: area}, {'D2RG42': init + '\n' + back.replace('"DS8"', '"DS77"').replace('C00009', 'C00005')}, {}, {(0x42, 2)})
+    whole = w.run()[1][0x42, MAIN]['D2RG42']
+    assert 'ActionOverride("DS77",CreateCreatureObjectOffset("D1C00005"' in whole, whole
     for test, shut in (('True()', True), ('GlobalGT("DSRG9_147","MYAREA",0)', False), ('!Range("DS9",27)', True)):
         w = World({0x42: area}, {'D2RG42': init}, {'G0010001': sees(test)}, {(0x42, 2)})
         w.run()
