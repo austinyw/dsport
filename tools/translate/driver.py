@@ -116,6 +116,7 @@ class Ctx:
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
+        self.talk_regions = {}        # talk dialog name -> {region whose MAS gives it: {oid}} (translate_regions)
         self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
         self.dialog_given = set()     # (object id, or a dialog name for its speakers; the dialog it is given): note_cells
 
@@ -662,6 +663,7 @@ def translate_regions(ctx, regions, src_dir):
         for oid, ch, off in talk_triggers(ctx.g, rid):
             assign[rid][oid] = ctx.request_dialog(ch, off)
             ctx.speakers.setdefault(assign[rid][oid], set()).add(oid)
+            ctx.talk_regions.setdefault(assign[rid][oid], {}).setdefault(rid, set()).add(oid)
         todo_lines = drain(ctx, src_dir, stats, reasons)
         with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(todo_lines) + '\n')
