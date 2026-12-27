@@ -249,6 +249,10 @@ def ds2_request(code, ins, env, chunk, ctx):
             return runtime.view_other1(ctx), None       # who it is, the game knows (core.OTHER1_GLOBAL)
         from translate import runtime
         acts = runtime.orders(ins.args[2], ins.args[3], ['MoveViewPoint([@],0)'], env, chunk, ctx)
+        if acts is None and (C.GAME, chunk, ins.addr) == ('ds2', 74, 0x03A0):
+            # leaving the tent (74@0x0551): lnum[6|7] are 9,14 in place 1 only and else 0, that is the cell of the party
+            # (GETXY at 0x037f), which has just been sent to another area. The travel puts the view on it by itself
+            return [], None
         return (acts, None) if acts else ([], 'VIEW_CELL at a computed cell')
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)

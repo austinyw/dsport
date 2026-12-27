@@ -189,7 +189,7 @@ REPLY_TAIL_TRIAL = frozenset(
 # and lines of sight between two others (task ds2-untranslated-cells-and-distances), and 244@0x0106, the test behind one.
 # Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes.
 WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
-    21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079,), 164: (0x02AD,), 240: (0x0CB1,),
+    21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079,), 164: (0x02AD,),
     244: (0x00E4, 0x0106), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
 MAX_WAITS = 40              # such pages in one dialog
 
