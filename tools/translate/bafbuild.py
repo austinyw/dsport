@@ -2484,11 +2484,9 @@ class InitBuilder:
                 f = ('const', True) if walk else self.cond(e, env, key, ins, actions)      # its first test holds
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
-                menu = partymenu.step(ch, k, env, cid) if n == 'WHILE' and f == ('const', True) else None
+                menu = partymenu.step(ch, k, env, cid, self.ctx) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
                     actions.extend(menu[0]); addr = menu[1]
-                    if menu[2]:
-                        self.note(key, ins, menu[2], actions)
                     continue
                 if n == 'WHILE' and f == ('const', True) and env.get('_geom'):
                     scan = self.party_scan(key, addr, tgt, cid)
@@ -2768,7 +2766,7 @@ class InitBuilder:
                 break
             if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER'):
                 if self.handler:
-                    acts, why = movelatch.sets(self.ctx.g, self.ctx.game, key[1], ins.addr, ins) if key[0] == 'GPL ' \
+                    acts, why = movelatch.sets(self.ctx, key[1], ins.addr, ins) if key[0] == 'GPL ' \
                         else ([], 'move trigger registered by a handler')
                     actions.extend(acts)
                     if why:
@@ -5783,6 +5781,21 @@ def translate_inits(ctx, regions, src_dir):
                 item_use_done.add((rid, item))
                 blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(item)))
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
+
+    # the box a talk laid round the party: its next step runs the handler, in the region's own script
+    for rid in area_text:
+        for ch, off, latch in movelatch.party_boxes(ctx.game, rid):
+            ctx.region = rid
+            h = InitBuilder(ctx, rid, ctx.areas[rid].name, placed_in.get(rid, set()), handler=True, host='area',
+                            pc=f'PMP{rid:02X}', gname={5: 'Player1', 6: 'Player1', 7: 'Player1'})
+            h.dlg_gname, h.actor = dict(h.gname), 'pc'
+            hu = h.build_handler(ch, off)
+            blocks.setdefault(('area', rid), []).append((-2, movelatch.party_step(latch, ctx) + '\n' + units_baf(
+                hu, h.pc, [f'Global("{latch}","GLOBAL",1)', f'!GlobalsEqual("{movelatch.WAS_AT}","{movelatch.IS_AT}")'],
+                f'box round the party: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).',
+                start_tail=[f'SetGlobal("{latch}","GLOBAL",0)'], arm_sets=True,
+                arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())))
+            todo.setdefault(rid, []).extend(('box round the party', t) for t in h.todo)
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
         return {o for o in ctx.creatures if C.item_res(o) is None} | C.renamed_ids()

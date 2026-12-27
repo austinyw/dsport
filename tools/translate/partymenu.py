@@ -9,7 +9,8 @@ IE form (an object id of a party member is no number a script can hold), so each
   ('pc', n)    PlayerN: the n-th name (core.print_text: its token) or id (`!= 0`: PlayerN exists)
   ('pcs',)     the number of members (core.formula: tests on it become Exists(PlayerN))
 
-A third loop of GPL 165 (`return_loop`) searches the packs for the cup when it goes back into the font.
+A third loop of GPL 165 (`return_loop`) searches the packs for the cup when it goes back into the font
+and works out the day the font is full again (`full_day`).
 """
 from translate import core as C
 
@@ -100,21 +101,84 @@ def return_loop(ch, k):
              and C.fpath(i.args[1]) == C.F_DS2_FIELD7]
     if len(ids) != 1 or len(count) != 1 or abs(ids[0]) not in C.FIELD7_CHARGED:
         return None
-    return it, tail[0], abs(ids[0]), count[0], tail[1]
+    day = [i.args for i in body if i.name == 'SET' and i.args[0][:2] == ('var', 'gbignum')]
+    if not day:
+        return None
+    return it, tail[0], abs(ids[0]), count[0], tail[1], day[0][0]
 
 
-def step(ch, k, env, chunk):
-    """The walkers' step at the WHILE ch.ins[k]: (actions, the address after the loop, what is left out or None), env
+def full_day(day, count, env, chunk, ctx):
+    """GPL 165@0x05ce: the font is full four days from now, two days earlier for each drink the cup still has (`count`,
+    0 to 2) -> actions. The variable's timers (core.clock_set) with the day less a number only the game knows."""
+    from translate import runtime
+    env = {**env, C.var_key(count, chunk): C.OPAQUE, f'_sum{C.var_key(count, chunk)}': True}
+    name, unit = C.var_name(day[1], day[2], chunk), 2 * C.DAY * C.CLOCK_TICKS
+    acts = C.clock_mark(name)
+    for K in sorted(ctx.clock[name]):
+        timer, units = C.clock_timer(name, K), 2 + round(K) // (2 * C.DAY)         # of two days, with no drink left
+        left = ('bin', (('num', units), '-', count))
+        some = ('bin', (left, '*', ('bin', (left, '>', ('num', 0))), '*', ('num', unit)))
+        got = runtime.store(timer, some, env, chunk, ctx)
+        i = got[0].index(f'SetGlobal("{timer}","GLOBAL",0)')
+        acts += got[0][:i] + [f'SetGlobalTimer("{timer}","GLOBAL",0)'] + got[0][i + 1:]
+    return acts
+
+
+def hit_loop(ch, k):
+    """The WHILE at ch.ins[k] (GPL 16@0x09c2: the thrown hook flies back) finds the first member but the active one with
+    more than n hit points, prints the name, sets a flag and stops -> (it, n, loop flag, found flag, end address)."""
+    ins = ch.ins[k:k + 18]
+    it = _head(ins)
+    if C.GAME != 'ds2' or it is None or [i.name for i in ins[4:13]] != [
+            'ACCUM', 'IF', 'SET_OTHER', 'ACCUM', 'IF', 'PRINT_STRING', 'SET', 'SET', 'ENDIF']:
+        return None
+    tail, other, hp = _tail(ins[14:] if ins[13].name == 'ENDIF' else ()), C.unwrap(ins[4].args[0]), C.unwrap(ins[7].args[0])
+    if tail is None or other[0] != 'bin' or other[1][1] != '!=' or not _member(other[1][0], C.F_ID) \
+            or C.unwrap(other[1][2])[:2] != ('field', ('special', 0x25)) or hp[0] != 'bin' or hp[1][1] != '>' \
+            or tuple(hp[1][0][2]) != (13,) or hp[1][2][0] != 'num' or tuple(ins[10].args) != (tail[0], ('num', 0)):
+        return None
+    return it, hp[1][2][1], tail[0], ins[11].args, tail[1]
+
+
+NNAMDI = 11
+
+
+def hit_ways(hit, env, chunk):
+    """[(condition, env, actions)] of hit_loop's results: member 2, 3 or 4, then none. gname[12] is the member. With
+    none, only Nnamdi in the snake pit can still be hit ("Nnamdi right in the chest!"): the script says
+    SET_OTHER(gname[12]) there, which changes nothing, and is read as meant."""
+    it, n, flag, found, _end = hit
+    out = []
+    for p in (2, 3, 4, None):
+        e, acts = dict(env), []
+        for v, x in ((it, 9999), (flag, 0), *([(found[0], found[1][1])] if p else ())):
+            C.forget(e, C.var_key(v, chunk))
+            e[C.var_key(v, chunk)] = x
+            acts.append(f'SetGlobal("{C.var_name(v[1], v[2], chunk)}","GLOBAL",{x})')
+        if p:
+            C.set_register(e, C.REG_OTHER, f'Player{p}')
+            C.set_register(e, C.REG_OTHER1, f'Player{p}')
+            acts.append(f'SetTokenObject("{C.PARTY_NAME_TOKEN}{p}",Player{p})')
+            e['prefix'] = env.get('prefix', ()) + (f'<{C.PARTY_NAME_TOKEN}{p}>',)
+            f = ('and', [('lit', f'Exists(Player{p})'), ('lit', f'HPGT(Player{p},{n})')])
+        else:
+            C.set_register(e, C.REG_OTHER1, f'"{C.obj_script_name(NNAMDI)}"', NNAMDI)
+            f = ('const', True)
+        out.append((f, e, acts))
+    return out
+
+
+def step(ch, k, env, chunk, ctx):
+    """The walkers' step at the WHILE ch.ins[k]: (actions, the address after the loop), env
     updated; None: any other loop. The loops end with `it` = 9999 or the member, and `flag` = 0."""
     if C.GAME != 'ds2':
         return None
-    back, fill, acts, why = return_loop(ch, k), fill_loop(ch, k), [], None
+    back, fill, acts = return_loop(ch, k), fill_loop(ch, k), []
     if back:
-        it, flag, oid, count, end = back
+        it, flag, oid, count, end, day = back
         name = C.var_name(count[1], count[2], chunk)
         env[C.var_key(count, chunk)] = C.OPAQUE
-        acts = [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{C.field7_name(oid)}")']
-        why = 'the day the font is full again'
+        acts = [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{C.field7_name(oid)}")'] + full_day(day, count, env, chunk, ctx)
     elif fill:
         it, flag, count, slots, end = fill
         env[C.var_key(count, chunk)] = ('pcs',)
@@ -133,7 +197,7 @@ def step(ch, k, env, chunk):
     for v, x in ((it, 9999), (flag, 0)):
         env[C.var_key(v, chunk)] = x
         acts.append(f'SetGlobal("{C.var_name(v[1], v[2], chunk)}","GLOBAL",{x})')
-    return acts, end, why
+    return acts, end
 
 
 def is_member(v):

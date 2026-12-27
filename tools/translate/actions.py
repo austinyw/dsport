@@ -103,6 +103,14 @@ OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script o
 # counting: the ETAB of region 3A has the leaves 2411-2414 (cells 49-55, 24-27), no ETAB of the game has 2410, and no
 # chunk names it but this one, so nothing makes it.
 NO_SUCH_DOOR = {(94, 2410): 'object 2410 is placed in no region and nothing creates it'}
+# FETCH of such an object, by (chunk, address). DS2 GPL 231@0x0a59 tests RANGE(gname[6], name(-5150)) < 5 first, which is
+# 999 for an object that is nowhere: the alchemist only says that he looks for the potion, in the original too.
+NO_SUCH_ITEM = {(231, 0x0A69): 'object 5150 is placed in no region and nothing creates it, so the test before it is false'}
+# TAKE of the object the handler is about, where that is no item, by (chunk, address)
+NOT_CARRIED = {(1, 0x118A): 'the menu opens only when gname[7] is the pedestal 3301 (0x075b), which nobody carries'}
+# MISSILEs with no spell to show, by (chunk, address)
+NO_MISSILE = {(255, 0x0327): 'nothing ever sets gnum[129], the target, and the spell number is the row of a cell: '
+                             'the script gives its two cells where MISSILE wants a cell and a spell'}
 
 
 def cell_offset(ctx, dx, dy):
@@ -384,7 +392,8 @@ def ds2_missile(ins, env, chunk, ctx):
     tgt = getattr(ctx, 'missile_to', (None, None))
     tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
     if not isinstance(b, int):
-        return [], 'MISSILE of a computed spell'
+        why = NO_MISSILE.get((chunk, ins.addr))
+        return [], 'MISSILE of a computed spell' + (f'; no effect: {why}' if why else '')
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
     healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
@@ -708,6 +717,18 @@ def _transform_clicked(src, oid, env, ctx):
         ctx.click_host = {}
     ctx.click_host[oid] = src
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
+
+
+@functools.lru_cache(maxsize=None)
+def _clicked_by(g, chunk, off):
+    """The objects whose USE trigger runs the handler (chunk, off): their click opens its dialog."""
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in g.types.get(tag, {}):
+            for i in gplir.Chunk(g, tag, num).ins:
+                if i.name == 'CREATE_USE_TRIGGER' and i.args[:2] == [('num', off), ('num', chunk)] and i.args[2][0] == 'name':
+                    out.add(abs(i.args[2][1]))
+    return tuple(sorted(out))
 
 
 SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
@@ -1549,7 +1570,8 @@ def _take(ins, env, chunk, ctx):
         return [], 'TAKE of every item'
     oid, res = _item(item, env, chunk)
     if not isinstance(c, int) or oid is None:
-        return [], 'TAKE of a computed item/count'
+        why = NOT_CARRIED.get((chunk, ins.addr)) if C.GAME == 'ds2' else None
+        return [], 'TAKE of a computed item/count' + (f'; no effect: {why}' if why else '')
     if res is None:
         return [], f'TAKE of object {oid}, which is no converted item' + (
             f'; no effect: no item record has the id {oid}, so nobody ever carries one' if C._no_such_item(oid) else '')
@@ -2188,6 +2210,11 @@ def _map_action(ins, env, chunk, ctx):
                 # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
                 # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
+            speakers = w == 'Myself' and (C.DIALOG_SPEAKERS or C.DIALOG_ENTRY and _clicked_by(ctx.g, *C.DIALOG_ENTRY[:2])) or ()
+            if speakers and not any(o in ctx.returning for o in speakers):
+                # a talk of several objects: whichever it is, it leaves for good (the Ruby on DS2's rocks 5006-5009,
+                # GPL 188@0x10f4)
+                return left + ['DestroySelf()'], None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
@@ -2254,7 +2281,7 @@ def _map_action(ins, env, chunk, ctx):
             return _who_actions(w, f'SetDialog("{d}")'), None
         return [], 'dynamic talk trigger'
     if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER') and chunk < 1000:    # 1000+: MAS (bafbuild.cid)
-        return movelatch.sets(ctx.g, ctx.game, chunk, ins.addr, ins)
+        return movelatch.sets(ctx, chunk, ins.addr, ins)
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
@@ -2751,6 +2778,11 @@ def _map_action(ins, env, chunk, ctx):
                 not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
             return [], None
         return [], f'{n} picks the nearest of several'
+    if n == 'PASS_TIME' and isinstance(v := C.static(ins.args[0], env, chunk), int) and v > 0:
+        # n combat rounds of 60 DS seconds each (core.CLOCK): GPL 47@0x049a, a look into the sleeping giant's pockets
+        return [f'AdvanceTime({v * 60 * C.CLOCK_TICKS // C.TICKS_PER_SEC})'], None
+    if n == 'FETCH' and (chunk, ins.addr) in NO_SUCH_ITEM:
+        return [], f'FETCH; no effect: {NO_SUCH_ITEM[chunk, ins.addr]}'
     return [], f'no mapping for {n}'
 
 

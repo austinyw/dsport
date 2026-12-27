@@ -5039,6 +5039,22 @@ def _meant_sum(x):
     return type(x)(_meant_sum(y) for y in x) if isinstance(x, (list, tuple)) else x
 
 
+FONT_CHUNK, DAY = 165, 86400
+
+
+def font_days(ins_list):
+    """DS2 GPL 165, the font that heals: gbignum[9] is the day it is full again, compared with a copy of the clock's day
+    (lbignum[0]). The tests get the clock itself, which clock_formula knows. `gbignum[9] <= today - 2` (0x008f) can never
+    hold, as it stands in the ELSE of `gbignum[9] <= today`; it is read as meant: one drink is back two days before the
+    font is full. `gbignum[9] > 0` asks if a day is set at all (zero_tested). In place."""
+    var, today = ('var', 'gbignum', 9), ('bin', (CLOCK, '/', ('num', DAY)))
+    meant = {0x0060: ('bin', (var, '!=', ('num', 0))), 0x0079: ('bin', (var, '<=', today)),
+             0x008F: ('bin', (var, '<=', ('bin', (CLOCK, '/', ('num', DAY), '+', ('num', 2)))))}
+    for i in ins_list:
+        if i.name == 'ACCUM' and i.addr in meant:
+            i.args = [meant[i.addr]]
+
+
 def scan_clock(gpldata, field_types):
     """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK). Fills CLOCK_ZERO."""
     import gplir
@@ -5069,6 +5085,8 @@ def scan_clock(gpldata, field_types):
                 clock_ages(ins_list)
             elif (tag, num) == ('GPL ', SEARCH_DAY[0]):
                 search_day(ins_list)
+            elif (tag, num) == ('GPL ', FONT_CHUNK):
+                font_days(ins_list)
             for ins in ins_list:
                 walk(ins.args, cid)
     return out
@@ -5502,6 +5520,8 @@ def flag_sums(ch):
         loops.gift_limit(ch)
         if ch.num == SEARCH_DAY[0]:
             search_day(ch.ins)
+        if ch.num == FONT_CHUNK:
+            font_days(ch.ins)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
