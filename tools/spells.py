@@ -1152,6 +1152,32 @@ def item_spl(sid, game):
     return resref(sid) if sid in GAMES[game][0] else None
 
 
+def _castable_table(sid, game):
+    """the GAMES table that holds castable `sid` of `game` with an effect in the port, or None: the spells, DS1's
+    psionic powers, DS2's monster powers (27 Dispel Magic among them)."""
+    for t in (game, 'psi' if game == 'ds1' else 'mons'):
+        if sid in GAMES[t][0]:
+            return t if GAMES[t][0][sid][5] is not NONE else None
+    return None
+
+
+def castable_name(sid, game):
+    """the name of castable `sid`, or None (see _castable_table)."""
+    t = _castable_table(sid, game)
+    return GAMES[t][0][sid][0] if t else None
+
+
+def castable(sid, game):
+    """(SPL resref, IE target type, IE range) of castable `sid` at ITEM_LEVEL, for an item that casts it, or None (the
+    port has no such spell, or it does nothing). The target type is the SPL's own: 1 a creature, 3 a dead one, 4 a
+    point, 5 the caster."""
+    t = _castable_table(sid, game)
+    if t is None:
+        return None
+    res = {'psi': f'DSPS{sid}', 'mons': mons_resref(sid)}.get(t, resref(sid))
+    return res, spl(sid, -1, -1, t, game)[0x72 + 0x0C], ie_range(sid, ITEM_LEVEL, t)
+
+
 def item_subs(game):
     """{resref: [effect]} of the ITEM_SPELLS."""
     return {f'DSIT{sid:03d}': hit_effects(sid, game) + fx(ITEM_LEVEL) for sid, (_, fx) in ITEM_SPELLS[game].items()}

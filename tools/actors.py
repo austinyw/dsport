@@ -120,10 +120,7 @@ def carried_items(builder, oid):
             continue
         rec = builder.item_recs.get(rid, {})
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
-        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
-        if bt is not None and not items.quantity_counts(bt):
-            n = rec.get('charges', 0)                        # an effect id, not a count (Net, +1 Chatkcha)
-        entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
+        entries.append([items.itm_name(rid), items.carried_count(bt, rec), it.get('slot', 255), bt, rec])
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
     # proficiency stats of the weapons carried, the wielded one first (None if it has none), then in DS order
@@ -865,7 +862,7 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
             f.write(ITEM_DROP_BAF % end)
     for oid in ids:
         rec = ab.item_recs.get(oid, {})
-        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)     # as carried_items
+        n = items.carried_count(ab.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(ab.types) else None, rec)
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
                                  script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
