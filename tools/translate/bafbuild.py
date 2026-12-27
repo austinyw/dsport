@@ -5358,9 +5358,12 @@ def bout_blocks(ctx, rid):
 
 
 def cell_regions(ctx, placed_in):
-    """{rid: {(DSC* global, speaker's script name or None)}} the dialogs spoken in each region test
-    (driver.note_cells): the region the dialog was built for, the regions of the scripts that start it, and the
-    regions its speakers are placed in. A test of the speaker's own cell (DSCM*) has an entry per copy placed there."""
+    """{rid: {(DSC* global, speaker's script name or None, scope of the last value sent)}} the dialogs spoken in each
+    region test (driver.note_cells): the region the dialog was built for, the regions of the scripts that start it, the
+    regions whose MAS gives it to a creature, and the regions its speakers are placed in. A test of the speaker's own
+    cell (DSCM*) has an entry per copy placed there, and one for a creature that only comes there from another region
+    (DS2 64: placed in 3D, also talks in 3E). Its areas share the last value sent (GLOBAL): with one each (MYAREA), an
+    area it comes back to would take what the other one told it for its own."""
     given = {}                                 # dialog -> the creatures that get it later, by SetDialog or a click
     for oid, ds in getattr(ctx, 'click_dialogs', {}).items():
         for d in ds:
@@ -5376,31 +5379,38 @@ def cell_regions(ctx, placed_in):
         return who
     out = {}
     for name, (names, regions) in getattr(ctx, 'dialog_cells', {}).items():
-        rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())}
+        talks = getattr(ctx, 'talk_regions', {}).get(name, {})
+        guests = {rid: oids - placed_in.get(rid, set()) for rid, oids in talks.items() if rid in ctx.areas}
+        roams = {C.obj_script_name(oid) for oid in set().union(*guests.values())
+                 if sum(oid in placed for placed in placed_in.values()) <= 1}      # not copies of their own
+        rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())} | set(guests)
         speakers = speakers_of(name)
         rids |= {rid for rid, placed in placed_in.items() if speakers & placed}
         for rid in rids:
             mine = out.setdefault(rid, set())
-            mine.update((n, None) for n in names if C.CELL_VAR.fullmatch(n).group(1) != 'M')
+            mine.update((n, None, 'GLOBAL') for n in names if C.CELL_VAR.fullmatch(n).group(1) != 'M')
             who = {C.obj_script_name(oid) for oid in speakers - set().union(*placed_in.values())}   # created later
+            who |= {C.obj_script_name(oid) for oid in guests.get(rid, ())}
             if rid in ctx.areas:
                 who |= {act.get('script_name') or C.obj_script_name(act['oid']) for act in ctx.areas[rid].actors
                         if act.get('oid') in speakers}
-            mine.update((n, w) for n in names if C.CELL_VAR.fullmatch(n).group(1) == 'M' for w in who)
+            mine.update((n, w, 'GLOBAL' if w in roams else 'MYAREA')
+                        for n in names if C.CELL_VAR.fullmatch(n).group(1) == 'M' for w in who)
     return out
 
 
 def cell_blocks(ctx, rid, names):
     """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = its owner (Player1, or the
     creature named in it) stands in its cells of this area. A speaker's own cell (DSCM*) goes to the speaker's
-    LOCALS, with the last value sent in MYAREA. At the script's top, ending in Continue(): they must run every tick."""
+    LOCALS, with the last value sent kept in the scope cell_regions gives. At the script's top, ending in Continue():
+    they must run every tick."""
     a = ctx.areas[rid]
     out = ''
-    for name, speaker in sorted(names, key=lambda n: (n[0], n[1] or '')):
+    for name, speaker, scope in sorted(names, key=lambda n: (n[0], n[1] or '')):
         rs = C.cell_rects(areaproj.of(a, ctx.scale), C.cell_var_bounds(name))
         oid = C.CELL_VAR.fullmatch(name).group(1)
         who = f'"{speaker}"' if speaker else f'"{C.obj_script_name(int(oid))}"' if oid else 'Player1'
-        var, scope = (name.replace('DSCM', f'DSC{speaker[2:]}', 1), 'MYAREA') if speaker else (name, 'GLOBAL')
+        var = name.replace('DSCM', f'DSC{speaker[2:]}', 1) if speaker else name
 
         def keep(v):
             tell = f'    ActionOverride({who},SetGlobal("{name}","LOCALS",{v}))\n' if speaker else ''
