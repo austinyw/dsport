@@ -2012,7 +2012,10 @@ class DialogBuilder:
         if tgt[:2] == ('var', 'lflag') and env.get(f'_cases{C.var_key(tgt, chunk)}') in C.CARRIED and C.static(val, env, chunk) == 0:
             return                                         # the fruit is given away: the flag asks the party's packs
         key = C.var_key(tgt, chunk) if tgt[0] == 'var' and tgt[1] in condstore.NUMBERS else None
-        n, held = len(actions), key is not None and (env.get(key) is not C.OPAQUE or f'_sum{key}' in env)
+        # DS2: a copy still pending (core.copy_set) is in v's global too, as in core.settled: GPL 118@0x006a copies
+        # Gilad's memory, 0x044a sets a bit of it, and a store of it back was lost
+        n, held = len(actions), key is not None and (env.get(key) is not C.OPAQUE or f'_sum{key}' in env
+                                                     or C.GAME == 'ds2' and f'_copyu{key}' in env)
         self._do_set(ins, env, actions, chunk)
         if key is None or env.get(key) is not C.OPAQUE or not C.MORE_VALUES:
             return
