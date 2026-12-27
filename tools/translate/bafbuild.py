@@ -343,6 +343,25 @@ def clicked_copy_block(oid):
             f'    SetGlobal("{CLICKED_COPY}","LOCALS",0)\n    TriggerActivation(Myself,0)\nEND\n\n')
 
 
+# Scenery placed several times whose sight handlers follow each other: INLOS, then NOTINLOS of the same object, then INLOS
+# (DS2 GPL 311, the grave mouth 5860 of region 34). The copies share the trigger's variable, so only the copy the party came
+# to may find that they have left: for the others they are out of sight all the time
+SEEN_BY_COPY = {('ds2', 5860)}
+SEEN = 'DSSEEN'                 # LOCALS of its sensor: 1 the party came to this copy, 2 its NOTINLOS handler runs
+
+
+def seen_by_copy(kind, var, guard):
+    """-> (the guard of a sight handler of such scenery, the block before it, the block behind it or None)."""
+    def block(checks, value, more=''):
+        return ('IF\n' + ''.join(f'  {t}\n' for t in checks)
+                + f'THEN\n  RESPONSE #100\n    SetGlobal("{SEEN}","LOCALS",{value})\n{more}END\n\n')
+    go = '    Continue()\n'
+    if kind == 'CREATE_INLOS_TRIGGER':
+        return guard, block([var] + guard, 1, go), None
+    return (guard + [f'Global("{SEEN}","LOCALS",2)'], block([var] + guard + [f'Global("{SEEN}","LOCALS",1)'], 2, go),
+            block([f'Global("{SEEN}","LOCALS",2)', f'!{var}'], 0, go))
+
+
 def makes_creature(ctx, chunk, addr):
     """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into a creature (the body of a robbed
     grave, GPL 324@0x0269)?"""
@@ -6205,6 +6224,11 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
+            if sensor and letter == 'L' and (C.GAME, oid) in SEEN_BY_COPY:
+                guard, before, behind = seen_by_copy(kind, var, guard)
+                add(blocks, hkey, (order - 0.05, before))
+                if behind:
+                    add(blocks, hkey, (order - 0.04, behind))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],

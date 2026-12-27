@@ -604,6 +604,18 @@ def clicked_at_var(src):
     return f'TC_{src}'
 
 
+# The handler of scenery placed several times whose CLONE stands at the clicked copy: (game, chunk, GETXY of "other") ->
+# (the SET_OTHER(gname[7]) the handler starts with, the scenery). The four sarcophagi 1344 of region 43 are info points, so
+# nothing is named "DS1344"; the first statement, still in the clicked point's script, notes where that point stands
+CLICKED_CELLS = {('ds2', 16, 0x05ab): (0x0357, 1344)}
+
+
+def notes_clicked(ins, env, chunk):
+    """The scenery whose clicked copy `ins`, the first statement of its handler, notes (CLICKED_CELLS), or None."""
+    return next((src for (game, ch, _), (at, src) in CLICKED_CELLS.items()
+                 if (game, ch, at) == (C.GAME, chunk, ins.addr) and env.get('_click_owner') == src), None)
+
+
 # REQUEST(49, gname[7], 7, 1) of a pedestal placed twice: the clicked one's bust is taken, and its handler (0x03f9) and its
 # LOOK (0x07f3 reads the same note) have nothing more for the party. Notes are kept per object id, so its point goes off
 EMPTIED = {('ds2', 101, 0x044f)}
@@ -2079,6 +2091,12 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if (C.GAME, chunk, ins.addr) in CLICKED_CELLS:          # gname[1..3] = the cell of the clicked copy
+            src = CLICKED_CELLS[(C.GAME, chunk, ins.addr)][1]
+            for k in C.GETXY_KEYS:
+                env.pop(k, None)
+            env.update({C.CELL_OF: 7, '_click_host': src, '_click_at': clicked_at_var(src)})
+            return [], None
         if _static_object_id(ins.args[0], env, chunk) in getattr(ctx, 'no_ojff', ()):
             # an object with no OJFF never exists: the GETXY service (0x22ce6) finds nothing and leaves gname[1..3]
             # as they were (GPL 1@0x104e GETXY(3340) after TRANSFORM 560 -> 3340; ds2-clone-after-missing-getxy)
@@ -2337,6 +2355,11 @@ def _map_action(ins, env, chunk, ctx):
         # once); it only makes the first member "other"
         C.set_register(env, C.REG_OTHER, 'Player1')
         return [], None
+    if n == 'SET_OTHER' and (src := notes_clicked(ins, env, chunk)) is not None:
+        del env['_click_owner']
+        acts, why = _map_action(ins, env, chunk, ctx)
+        env['_click_owner'] = src
+        return [f'SaveObjectLocation("GLOBAL{clicked_at_var(src)}","",Myself)'] + acts, why
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)

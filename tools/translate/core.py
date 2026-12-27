@@ -4692,7 +4692,7 @@ def field_formula(l, op, r, env, chunk):
                 raise Untranslatable(f'name comparison {text}')
             f = ('not', f) if op == '!=' else f
         else:
-            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{l[1][1] - 0x20}_slot'}, chunk)
             if f is None:
                 return None
         return simplify(('and', [('lit', f'Exists({slot})'), f]))
