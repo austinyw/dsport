@@ -138,12 +138,15 @@ REWRITES = {('GPL ', 137): _GRATE,
 # GPL 93@0x145e: the NOORDERS handler that GPL 93@0x1374 gives the guard 59 it found; what he reads is his own trigger.
 # GPL 137@0x10b0: which face shouts "Sound the alarm!". Every other test of this routine asks gname[12], who it is about
 #   (0x0fe3 prints 'The templar' for 37); gname[8] is whoever the last distance found.
+# DS2 GPL 178@0x02a4: the talk of 173 alone (MAS 51); bit 64 of her field 25 says that she is on her way to look for the
+#   Lord Warrior (GPL 173@0x02f0 sets it on her): "Come talk to me when I return."
 OBJECTS = {
     ('MAS ', 14): [(0xdd, 'FOLLOW', ('var', 'gname', 8), ('name', 12))],
     ('GPL ', 52): [(0x201f, 'ACCUM', ('var', 'gname', 6), ('name', 28))],
     ('GPL ', 92): [(0x1115, 'ACCUM', ('var', 'gname', 7), ('name', 79))],
     ('GPL ', 93): [(0x145e, 'CREATE_INLOS_TRIGGER', ('var', 'gname', 8), ('name', 59))],
     ('GPL ', 137): [(0x10b0, 'ACCUM', ('special', 40), ('special', 44))],
+    ('GPL ', 178): [(0x2a4, 'ACCUM', ('special', 40), ('obj', 173))],
 }
 
 

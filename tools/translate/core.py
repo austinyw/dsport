@@ -856,10 +856,11 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions) and 45 (on screen; GPL 8@0x03fd) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions), 45 (on screen; GPL 8@0x03fd) and
+    50 (is there CD speech: a constant; GPL 146@0x025f, then GETXY of the creature found before) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
-            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40), ('num', 45)))
+            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40), ('num', 45), ('num', 50)))
 
 
 def _sleeper_field(i, env):
@@ -1786,13 +1787,14 @@ def _drop_copies(env, key, unknown, keep=None):
 def settled(env, stale, chunk):
     """env at a new dialog state: a variable read from a scratch field whose own global is not among the `stale`
     ones (written by the transition into the state, after its triggers) is read from that global from now on, so a
-    later write of the field does not lose it."""
+    later write of the field does not lose it. DS2: so is a copy `v = u` (copy_set), which a later write of u would
+    lose (GPL 117@0x099c: the question about the sorceress was offered before the answer that raises it)."""
     gone = [k for k, v in env.items() if (is_flag(v) or is_bits(v) and len(v) > 3 or
-                                          v is OPAQUE and f'_sum{k}' in env)
+                                          v is OPAQUE and (f'_sum{k}' in env or GAME == 'ds2' and f'_copyu{k}' in env))
             and var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) not in stale]
     if not gone:
         return env
-    gone += [f'_sum{k}' for k in gone]
+    gone += [f'{p}{k}' for k in gone for p in (('_sum', '_copyu', '_callv') if GAME == 'ds2' else ('_sum',))]
     return {k: v for k, v in env.items() if k not in gone}
 
 
@@ -3351,8 +3353,8 @@ def _pos_cmp(l, op, r, env, chunk):
 REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
 
 
-# Set by DialogBuilder.build: off for the dialogs of NO_REGION_TESTS, whose tests stay on the list. DS2 G2120001 takes
-# 40 s to build without them and had not finished after 240 s with them (its first branch is on the region).
+# Set by DialogBuilder.build: off for the dialogs of NO_REGION_TESTS, whose tests a page of its own asks
+# (DialogBuilder.computed). As triggers of its first page, DS2 G2120001 had not finished after 240 s with them.
 REGION_IN_DIALOGS = True
 NO_REGION_TESTS = frozenset({('ds2', 'G2120001')})
 REGION_NOT = '_not_region'         # env of a dialog: regions this path knows it is not in
@@ -3363,7 +3365,7 @@ def learn_region(e, env, truth):
     """On the branch of a dialog where condition `e` is `truth`: what it says about the region (gname[4]), which does
     not change while the dialog lasts."""
     e = unwrap(e)
-    if not REGION_IN_DIALOGS or e[0] != 'bin' or len(e[1]) < 3:
+    if DIALOG_CELLS is None or e[0] != 'bin' or len(e[1]) < 3:
         return
     if len(e[1]) == 3 and e[1][1] in ('==', '!='):
         for a, b in ((unwrap(e[1][0]), unwrap(e[1][2])), (unwrap(e[1][2]), unwrap(e[1][0]))):
@@ -3390,10 +3392,10 @@ def _region_cmp(l, op, r, env, chunk):
             if not isinstance(c, int):
                 return None
             if DIALOG_CELLS is not None:
-                if not REGION_IN_DIALOGS:
-                    return None
-                if c in env.get(REGION_NOT, ()) or c not in REGION_AREAS:
+                if c in env.get(REGION_NOT, ()) or REGION_IN_DIALOGS and c not in REGION_AREAS:
                     return ('const', o == '!=')
+                if not REGION_IN_DIALOGS:
+                    return None                       # a page of its own tests it (DialogBuilder.computed)
                 f = ('lit', f'Global("DS_AREA","GLOBAL",{1000 + c})')
                 return f if o == '==' else ('not', f)
             area = REGION_AREAS.get(c)
