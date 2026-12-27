@@ -155,6 +155,22 @@ USE_TEXT = {
     'Protection from Lightning': 'half damage from electricity for 6 turns',
     'Iron Skin': 'stops the next 21 physical blows',
 }
+# Charged items (task charged-magic-items): wands, rods, one-use scrolls, a necklace, three weapons. USE casts the spell
+# whose id is the instance's effect byte (DS1 +0x0F `flags`, DS2 word +0x10 `mirror`; mostly the quantity too) at caster
+# level 6 and takes a charge: DS1 91F7:03D0, DS2 file 0x99C0C-0x99DE7: target 0 or 7 lands on the user, any other is
+# aimed; the item goes at 0. The exe offers USE (DS1 91F7:0000, DS2 0x99760-0x99834) for RDFF 30000-30999 (DS1
+# 30029-30999) always, else for an id in the power table (DS1 <= 196, DS2 <= 328) and not on an item worn in the hands
+# or as ammo or missile weapon (placement 5, 11, 12), nor on a worn one whose power helps. A weapon stays as a plain
+# weapon at 0 charges (the port's choice: players report its loss as a bug, OpenDS known-bugs 2.3).
+# CHARGE_TABLE tells GUIINV.py's Use the header: rows ITM -> HEADER (its index), KEEP (the charges it cannot use):
+# 1 for a weapon, since GemRB refills a header found at 0 charges when a save loads (Interface::SanitizeItem), so a
+# weapon's header has one charge more than it can cast. DS2 317-320 are innate powers without a port (320, one past the
+# catalogue, is the last record); the records of 321-328 are text behind the table; 329 gets no USE.
+CHARGE_TABLE = 'dscharge'
+CHARGE_ALWAYS = {False: range(30029, 31000), True: range(30000, 31000)}   # by "is DS2"
+CHARGE_LAST = {False: 196, True: 328}
+CHARGE_NOT_PLACED = (5, 11, 12)
+FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit points become the maximum
 # Weapon effect ids (task missile-item-effect-ids). After each hit DSUN.EXE's hit routine casts the attack item's
 # effect id - 1 (a castable: spell, psionic or innate power) at the creature hit, caster level 6, through the
 # castable router: DS1 file 0x58B63 reads instance byte +0x0F (0x598:0x89, ids < 0xC4), DS2 file 0x5D20D the word
@@ -329,7 +345,7 @@ def item_type(bt, name):
         if bt.dmg_bits & DS_BLUNT:
             return MACE
         return BGSWORD if bt.dice * bt.sides >= LONG_SWORD_DAMAGE else SMSWORD
-    if 'wand' in n:
+    if 'wand' in n or n == 'rod':
         return WAND
     if 'scroll' in n:
         return SCROLL
@@ -377,7 +393,7 @@ def weapon_effect(bt, rec, ds2):
     (task weapon-effect-ids-bows). The features target the creature hit (preset target)."""
     if bt.placement == 11 or uses_ammo(bt) or not (bt.is_weapon or bt.placement == 12):
         return None
-    hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(rec.get('mirror' if ds2 else 'flags') or 0)
+    hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(effect_id(rec, ds2))
     if hit is None:
         return None
     name, effects, level = hit
@@ -490,6 +506,69 @@ def fruit_text(sid, ds2):
         return heal_text(sid, ds2)
     name = (spells.ITEM_SPELLS[game].get(sid) or spells.GAMES[game][0][sid])[0]
     return f'Use: {USE_TEXT[name]} ({name}); used up'
+
+
+def effect_id(rec, ds2):
+    """The spell or power id of an item instance (what USE and a weapon's hit cast), 0 for none."""
+    return rec.get('mirror' if ds2 else 'flags') or 0
+
+
+def charged_id(bt, rec):
+    """The spell id that USE on a charged item casts in the exe, or None (no charges, no USE, or a kind with its own
+    rule: DS1's learnt scrolls and power items, fruit and potions)."""
+    ds2 = isinstance(bt, DS2BaseType)
+    if bt is None or bt.scenery or rec['charges'] <= 0 or rec['item_index'] == FRUIT_ROW[ds2]:
+        return None
+    if not ds2 and rec['item_index'] in (WIZARD_SCROLL, POWER_ITEM):
+        return None
+    sid = effect_id(rec, ds2)
+    if rec['rdff'] not in CHARGE_ALWAYS[ds2] and (sid > CHARGE_LAST[ds2] or bt.placement in CHARGE_NOT_PLACED):
+        return None
+    return sid or None
+
+
+def carried_count(bt, rec):
+    """The first charge word of a carried item: the count of a stack, else its charges (the quantity of a charged item
+    or of a missile weapon that does not stack is an effect id: a wand of 143 has 75 charges)."""
+    n = rec.get('quantity', 1)
+    if n <= 1 or bt is not None and (not quantity_counts(bt) or charged_id(bt, rec) is not None):
+        return rec.get('charges', 0)
+    return n
+
+
+def stays_empty(bt):
+    """A charged weapon stays, as a plain weapon, when its charges are gone."""
+    return bt.is_weapon or bt.placement == 12
+
+
+def charged_header(bt, rec, icon):
+    """(extended header, [effects]) of a charged item's Use, or None: not one, or the port has no such spell."""
+    sid, ds2 = charged_id(bt, rec), isinstance(bt, DS2BaseType)
+    if sid is None:
+        return None
+    keep = stays_empty(bt)
+    charges, depletion = rec['charges'] + keep, 0 if keep else 1      # 1: the item vanishes with its last charge
+    if sid == FULL_HEAL[ds2]:
+        head, fx = fruit_header(sid, ds2, icon)
+        return head[:0x22] + struct.pack('<HH', charges, depletion) + head[0x26:], fx
+    spell = spells.castable(sid, 'ds2' if ds2 else 'ds1')
+    if spell is None:
+        return None
+    res, target, rng = spell
+    if target == 5 and bt.placement:                                  # worn, and its spell helps: no USE
+        return None
+    head = bytearray(ext_header(3, 3, rng, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1, charges=charges,
+                                depletion=depletion))
+    head[0x0C] = target
+    # opcode 146 (148 at a point), mode 2: at once, at caster level param1 (mode 1 would take GemRB's item level, 10)
+    return bytes(head), [effect(148 if target == 4 else 146, spells.ITEM_LEVEL, 2, timing=1, target=2, res=res)]
+
+
+def charged_text(sid, ds2):
+    """The description line of a charged item."""
+    if sid == FULL_HEAL[ds2]:
+        return 'Use: heals all hit points'
+    return f'Use: casts {spells.castable_name(sid, "ds2" if ds2 else "ds1")} (caster level {spells.ITEM_LEVEL})'
 
 
 def heal_text(sid, ds2):
@@ -822,6 +901,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     ranged = {}                                              # thrown or launcher resref -> base name
     weights = {}                                             # item resref -> ITM weight (lb)
     powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
+    charged, unported = {}, []                               # resref -> (header, KEEP); no such spell in the port
     shot = launcher_dice(types, records)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
@@ -924,6 +1004,12 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             powers[itm_name(rdff)] = f'DSPS{pid}'
         if fruit is not None:
             exts.append(fruit_header(fruit, ds2, F.resref(icon)))
+        cast_id, use = charged_id(bt, rec), charged_header(bt, rec, F.resref(icon))
+        if use is not None:
+            charged[itm_name(rdff)] = len(exts), int(stays_empty(bt))
+            exts.append(use)
+        elif cast_id is not None:
+            unported.append({'itm': itm_name(rdff), 'name': name, 'spell': cast_id, 'charges': rec['charges']})
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
@@ -932,6 +1018,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                     + text)
         if fruit is not None:
             text = fruit_text(fruit, ds2) + '\n' + text
+        if use is not None:
+            text = charged_text(cast_id, ds2) + '\n' + text
         stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
         stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
@@ -963,10 +1051,14 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
         open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'HEADER     KEEP']
+    lines += [f'{res:<10}{head:<11}{keep}' for res, (head, keep) in sorted(charged.items())]
+    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept}, f, indent=1)
+            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
+                       'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
 
 
