@@ -2336,15 +2336,21 @@ class DialogBuilder:
 
     def one_call(self, chunk, addr, stack, env, actions):
         """A stretch with loops that the game runs in one Python call (translate/onecall.py): the call goes into the
-        transition's actions, and a page of its own (dsrc.HELPER) goes on behind it. None: the walk takes it."""
+        transition's actions, and a page of its own (dsrc.HELPER) goes on behind it. When the pending actions move or
+        change things, no page can follow the call: one whose results nobody reads (onecall.UNREAD) runs in its turn
+        behind them, as the loot of the ghost that has just risen and turned on the party. None: the walk takes it."""
         env = dict(env)
         got = onecall.translate(('GPL ', chunk), addr, env, self.ctx)
-        acts = None if got is None else R.before_page(actions, got[0], {'@'} | R.read_names(got[0]))
-        if acts is None:
+        if got is None:
+            return None
+        acts = R.before_page(actions, got[0], {'@'} | R.read_names(got[0]))
+        if acts is None and (C.GAME, chunk, addr) not in onecall.UNREAD:
             return None
         for where, i, why in got[1]:
             self.note(where, i, why)
         self.exact.add(self.depth)                         # the call may stand among the pending actions
+        if acts is None:
+            return self.run(chunk, got[2], stack, env, actions + got[0])
         key = ('one call', chunk, addr, stack, self.fz(env))
         idx = self.memo.get(key)
         if idx is None:

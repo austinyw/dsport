@@ -191,24 +191,42 @@ def _locate(name):
 
 def _by_id(oid, *geometry):
 	"""... of the object whose id was computed: the party member, every placed copy (actors.instance_name: DS<oid>,
-	DS<oid>_2, ...) or the scenery. Copies that scripts made share DS<oid>: the newest of them."""
+	DS<oid>_2, ...) or the scenery. Copies that scripts made share DS<oid>: the newest of them. DS has a region on one map,
+	so those in another room of it count too, at their place, until they die or a script calls them away."""
 	if oid <= 0:
 		return []
+	away = []
 	if oid > PC:
 		names = ["Player%d" % (oid - PC)]
 	else:
 		cells = _cells("O%d" % oid)
 		if cells:
 			return [(c, None) for c in cells]
+		away = _away(oid)
 		if not _where()[1]:
+			if away:
+				return [(c, None) for _name, c in away]
 			raise ExprError("object %d while the party arrives" % oid)
 		names = ["DS%d" % oid] + ["DS%d_%d" % (oid, k) for k in range(2, COPIES + 1)]
-	out = []
+	out, here = [], set()
 	for name in names:
 		if oid > PC or _there(name):
 			p = _locate(name if oid > PC else '"%s"' % name)
 			if p is not None:
 				out.append((_in_cells(p, *geometry), p))
+				here.add(name)
+	return out + [(c, None) for name, c in away if name not in here]
+
+
+def _away(oid):
+	"""[(name, cell)] of the creatures `oid` that stand in another room of the region (the table's A rows): not the dead,
+	nor those a script elsewhere removed or moved (DSK<region>_<name>, tools/submap_rooms.py)."""
+	region, out = _where()[0], []
+	region = (region[4:6] if region[2:4] == "rg" else region[2:4]).upper()
+	for c in _row("A%d" % oid).split(","):
+		name, x, y = c.split(".") if c else ("", 0, 0)
+		if name and Global("SPRITE_IS_DEAD" + name) <= 0 and Global("DSK%s_%s" % (region, name)) <= 0:
+			out.append((name, (int(x), int(y))))
 	return out
 
 
