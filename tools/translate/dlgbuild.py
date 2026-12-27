@@ -242,7 +242,7 @@ def subst_yes_no(e, v):
 # DS2 GPL 245@0x06af, `gname[7].22 != 1`: the horn 30054 that was used (GPL 27) is an item, whose record has no status
 ALWAYS_TRUE = {('ds1', 143, 0x15dc), ('ds2', 245, 0x06b8)}
 # A flag that a search over ranges of item ids set, run by a script after the talk: the page asks for the items itself,
-# which the party still has while it is open. DS2 GPL 12: did Nnamdi find equipment he can take (four calls of 0x065f)?
+# which the party still has while it is open. DS2 GPL 12: did Kovar find equipment he can take (four calls of 0x065f)?
 TOOK_ITEMS = {('ds2', 12, 0x0615): (*range(603, 611), *range(810, 825))}
 
 

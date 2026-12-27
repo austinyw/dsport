@@ -956,7 +956,6 @@ _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Globa
 _DOOR = re.compile(r'(?:OpenDoor|CloseDoor|Lock)\("DR\d+"\)|ApplySpell\("DSPIC\d+",\w+\)')
 
 
-_FADE = re.compile(r'Fade(?:To|From)Color\(')               # DS2's, before a computed test (GPL 218@0x07ba)
 _GOLD = re.compile(r'(?:Give|Take)(?:Party|Object)Gold(?:Global)?\(')     # ... which only a call that counts money sees
 
 
@@ -966,14 +965,20 @@ _COUNTS = re.compile(r'(?:IncrementGlobal|AddXP2DA|AddJournalEntry)\(')
 
 def writes_first(actions):
     """`actions` with the instant ones in front of the counters and awards among them (IncrementGlobal, AddXP2DA) when
-    these share no variable with the rest, or None: `lflag[4] = 0; lnum[1] += 1`, then a test of lflag[4] (DS2 GPL
+    no instant one behind them has their variables, or None: `lflag[4] = 0; lnum[1] += 1`, then a test of lflag[4] (DS2 GPL
     11@0x039a: the last question is asked, so the talk ends)."""
-    late = [a for a in actions if _COUNTS.match(a)]
-    first = [a for a in actions if not _COUNTS.match(a)]
+    first, late, counters = [], [], set()
+    for a in actions:
+        names = set(re.findall(r'"(\w+)"', a)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
+        if _COUNTS.match(a):
+            late.append(a); counters |= names
+        elif (names | read_names([a])) & counters:
+            return None
+        else:
+            first.append(a)
     if not late or BREAK in actions or any(a in _ACTS for a in actions) or not immediate(first):
         return None
-    names = lambda acts: set(re.findall(r'"(\w+)"', ' '.join(acts))) - {'GLOBAL', 'LOCALS', 'MYAREA'}
-    return None if names(late) & (names(first) | read_names(first)) else first + [BREAK] + late
+    return first + [BREAK] + late
 
 
 def before_page(actions, call, reads):
@@ -997,6 +1002,6 @@ def before_page(actions, call, reads):
             continue
         if C.GAME == 'ds1' and _DOOR.fullmatch(a) and '%sight' not in reads:
             continue
-        if '@' in reads and not (_HARMLESS.match(a) or C.GAME == 'ds2' and _FADE.match(a) or '$' not in reads and _GOLD.match(a)) or reads & set(re.findall(r'"(\w+)"', a)):
+        if '@' in reads and not (_HARMLESS.match(a) or '$' not in reads and _GOLD.match(a)) or reads & set(re.findall(r'"(\w+)"', a)):
             return None
     return head + call + [BREAK] + rest if immediate(head + call) else None
