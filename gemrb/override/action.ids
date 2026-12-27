@@ -406,4 +406,5 @@
 450 TakeCreatureItems(O:Object*,I:Type*)
 451 ChangeStatGlobal(O:Object*,S:Name*,I:Stat*Stats,I:Add*Boolean)
 452 ReturnToSavedLocation(O:Object*)
-453 AdvanceTime(I:Seconds*)
+453 ForceAttack(O:Attacker*,O:Target*)
+454 AdvanceTime(I:Seconds*)

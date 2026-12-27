@@ -40,6 +40,9 @@ RISEN = 418
 # (game, chunk, first address) -> variables that are written, but not in what the code behind the stretch tests in the same
 # pass: gnum[85] counts the raids in its bits 1, 2 and 4, from below 6, and MAS 51 goes on to test bits from 64 up
 KEPT = {('ds2', 183, 0x02dd): {('gnum', 85)}}
+# Stretches that write nothing the code behind any of their calls reads (GPL 16@0x062e, 185@0x0272, 324@0x0287 and 0x0355):
+# a dialog can order them behind other orders and go on, without a page of its own (dlgbuild.one_call)
+UNREAD = {('ds2', 324, 0x0359)}
 GROUP = 100000                          # DSExpr.PC: ids are below it
 SWITCH = 'DSCASE'                       # the value of the COMPARE that is open
 SKIP = {'ENDIF', 'SOURCE_TRACE', 'NOP'}
