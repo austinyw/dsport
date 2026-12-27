@@ -701,6 +701,25 @@ CELL_OF = '_getxy_of'           # the register whose object GETXY read, when onl
 GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near')) + (CELL_OF,)   # ... on gname[1..2]
 
 
+def reads_cell_from(ctx, chunk, addr, stack=(), stop=None):
+    """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[1]/[2] before a GETXY puts
+    another cell there (one of an object that never exists leaves them alone)? `stop`: an address in `chunk` where the
+    code ends. For code that goes on in a unit of its own: a script's cut (bafbuild.cell_object), a dialog's call
+    (dlgbuild.cell_seed). In _kills_register the rule also merged dialog states (dead_registers)."""
+    at = None
+    if stop is not None and (k := ctx.chunk(chunk).index(stop)) is not None:
+        at = ctx.chunk(chunk).ins[k]
+
+    def kill(cid, ins):
+        if ins.name != 'GETXY':
+            return ins is at
+        who = unwrap(ins.args[0])
+        return ins is at or not (who[0] == 'name' and who[1] in getattr(ctx, 'no_ojff', ()))
+    return reads_reg_from(ctx, chunk, addr, 'getxy_cell' if at is None else ('getxy_cell', chunk, stop), stack,
+                          hit=lambda ins: ins is not at and any(uses_register(ins, r) for r in AXIS),
+                          kill=kill)
+
+
 def dead_registers(ctx, chunk, addr, stack, env):
     """The entries of `env` about OTHER (gname[8]) and about GETXY's object (read only through gname[1|2]) that
     nothing reachable from `(chunk, addr, stack)` can read before overwriting them. RANGE/NEXTTO/GET_LOS and GETXY
