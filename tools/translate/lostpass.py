@@ -3,8 +3,7 @@
 A creature that dies runs its script once more, and the blocks with Die() in that pass are its kill reward, its last words
 and what follows from its death (bafbuild.death_paths, dying_first; instances.alive_blocks). GemRB uses the pass up without
 running the script when an ActionOverride reached the creature after the blow (Scriptable::ExecuteScript returns while the
-order waits), and the attack handlers order every copy to attack as one is hit. A creature that dies held, asleep or in
-panic gets no pass either.
+order waits), and the attack handlers order every copy to attack as one is hit.
 
 - A creature has a mark from birth (LOCALS DSLP = <oid>, an effect of its CRE; its script sets it too, for one from an
   older save or with another creature's CRE) and its script takes it off in the dying pass. So a corpse that still has the
