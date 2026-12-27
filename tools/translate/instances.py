@@ -175,6 +175,32 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     return False
 
 
+# area scripts whose init is one pass (bafbuild.ONE_PASS)
+ONE_PASS_AREAS = {'D2RG01'}
+REMOVAL = re.compile(r'\s*ActionOverride\("DS\d+",DestroySelf\(\)\)$')
+FADE_IN = re.compile(r'\s*(?:MoveViewObject|FadeFromColor)\(')
+
+
+def _removals_apart(part, counts, stem):
+    """A block of a one-pass init -> the same block with its removals of creatures in blocks of their own, each under
+    Exists(target) as an atom's (_guarded_runs): the init's last block fades in, so no atom takes them, and an atom would
+    run a pass after the fade. All blocks have the same triggers and run in the same pass, where the FadeToColor at the
+    init's start holds every write until its end. Order: what the block did before, the removals, the fade and the end."""
+    if part[0] != 'block' or f'  Global("P{stem}","GLOBAL",0)' not in part[1] or not any(map(REMOVAL.match, part[3])):
+        return [part]
+    _, trig, resp, acts, end = part
+    go_on = '    Continue()'
+    gone = [a for a in acts if REMOVAL.match(a)]
+    rest = [a for a in acts if a not in gone and a != go_on]
+    at = next((i for i, a in enumerate(rest) if FADE_IN.match(a)), len(rest))
+    out = [('block', trig, resp, rest[:at] + [go_on], end)] if at else []
+    for guard, body in _guarded_runs([x for a in gone for x in expand_line(a, counts)]):
+        out += [('raw', ['']), ('block', trig[:-1] + guard + trig[-1:], resp, body + [go_on], end)]
+    if rest[at:] or go_on not in acts:
+        out += [('raw', ['']), ('block', trig, resp, rest[at:], end)]
+    return out
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -212,6 +238,8 @@ def _factor_baf(text, counts, stem):
     if state != 'raw':
         # Unclosed block (should not happen); fall back to simple expansion.
         return None
+    if stem in ONE_PASS_AREAS:
+        parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
 
     # Deduplicate each block's action list and collect deferrable actions across safe blocks.
     block_info = {}     # part_idx -> (safe, deduped_lines, multi_vars)
