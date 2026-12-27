@@ -2461,7 +2461,9 @@ def _map_action(ins, env, chunk, ctx):
             src = env.get('_click_owner')
             if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
                     not ctx.placed_actor(env['_owner'][0]):
-                src = env['_owner'][0]      # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e)
+                # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e), and the handler goes with it
+                src = env['_owner'][0]
+                return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
                                                                                    ('var', 'gname', 7)):
                 return _transform_clicked(src, oid, env, ctx), None

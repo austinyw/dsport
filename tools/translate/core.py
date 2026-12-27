@@ -3899,6 +3899,8 @@ NO_EFFECT = {
 
 # ... and DS2's
 NO_EFFECT_DS2 = {
+    (23, 0x0028): 'the talk GPL 318@0x03b3 is started by the sight handler of 496, whose block has already taken that '
+                  'trigger away (TL496 = 0)',
     (35, 0x1682): 'the two statements after it name their object, and nothing there reads gname[12]',
     (148, 0x0ebc): 'only the talk of the 158 in the north (148@0x028f) comes here without a number in lnum[0]: no merchant '
                    'has been made, so there is no stock to show',
@@ -4206,9 +4208,6 @@ def skill_check_formula(ins, env, chunk):
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
 
 
-ON_SCREEN_CELLS = 14
-
-
 def on_screen_formula(ins, env, chunk):
     """DS2 REQUEST(45, who, 0, 0): is the object drawn in the view now? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1 when the
     object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte, which the
@@ -4216,12 +4215,10 @@ def on_screen_formula(ins, env, chunk):
     player's eyes: GPL 81@0x04f9 lets the hidden Winchester leave only when it is 0, GPL 265@0x0180 places an ambush
     then. IE's OnScreen asks it of the creature that runs the script only (Triggers.cpp ignores its object)."""
     owner = env.get('_owner')
-    if DIALOG_CELLS is None and owner and not owner[1] and unwrap(ins.args[1])[:3] == ('var', 'gname', 6) and \
-            env.get('_reg6') is None:
-        # the idle handler of placed scenery (the pedestal 3202, GPL 101@0x0519), which no trigger of GemRB can look for:
-        # half a DS screen (320 px) and its own width from the active member, who the view follows
-        far = gplir.Instr(ins.addr, ins.op, 'RANGE', [('var', 'gname', 5), ('name', owner[0])], None)
-        return formula(('bin', [('call', far), '<', ('num', ON_SCREEN_CELLS)]), env, chunk)
+    if GAME == 'ds2' and chunk == 101 and DIALOG_CELLS is None and owner and not owner[1]:
+        # the idle handler of the pedestal 3202 (GPL 101@0x0519): its TRANSFORM into 3220 changes what the pedestal
+        # takes, not the picture baked into the map, so there is nothing the party must not see
+        return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
         raise Untranslatable('REQUEST 45 (on screen) of another object')

@@ -138,6 +138,8 @@ FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 31
                 # 145@0x0001 made the speaker, 326, "other" before it called 0x00b8
                 ('ds2', 145, 0x00b8, 0x0299): frozenset({326}),
                 ('ds2', 47, 0x0242, 0x0242): frozenset({445}),
+                # only GPL 321@0x017d and MAS 52@0x01e6 register the sight handler, both on 5860
+                ('ds2', 311, 0x0032, 0x006d): frozenset({5860}),
                 # the throne room's two door guards: 59@0x0151 and 0x015d (talk) make themselves "other", the sight
                 # handler 59@0x0260 (MAS 59@0x011f) and the end of the talk (0x0328) send that one back to his place
                 ('ds2', 59, 0x0260, 0x030d): frozenset({476, 477}), ('ds2', 59, 0x05e0, 0x0665): frozenset({476, 477})}
