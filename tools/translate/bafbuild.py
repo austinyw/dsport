@@ -365,7 +365,7 @@ def point_turn_blocks(oid, made, ctx):
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
-            and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
+            and (A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)) or A.opens_clicked(i)))
 
 
 def _owner_read(x):
@@ -722,9 +722,13 @@ class InitBuilder:
         # identical dialog copy per clicked object (DS1: S137A2F8 became S137A2F9 and usewith_infopoint
         # failed; GPL 8@0x0b22 / 0x0b48 / 0x01e1 got a copy per wardrobe and chest info point).
         if '_click_owner' in env:
-            if any(i.name == 'NEXTTO' for i in ins) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
-                    self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
-                    hit=_transform_clicked_ins)):
+            empties = any(A.empties_clicked(i, key[1]) for i in ins) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'empties_clicked', [(k[1], a) for k, a in stack],
+                hit=lambda i: A.empties_clicked(i, key[1]))
+            if empties or any(i.name == 'NEXTTO' for i in ins) or (
+                    any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
+                        self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
+                        hit=_transform_clicked_ins)):
                 regs['_click_owner'] = src = env['_click_owner']
                 if C.GAME == 'ds2':                      # which copy, for a creature made of it
                     actions += [f'SaveObjectLocation("GLOBAL{A.clicked_at_var(src)}","",Myself)',

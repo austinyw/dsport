@@ -1006,7 +1006,9 @@ def renamed_speakers(talkers, chunk, off):
 # (game, chunk, address) of a talk handler no region's CREATE_TALKTO_TRIGGER sets -> the objects that get it: from another
 # script (GPL 133@0x016b, 133@0x0300, 147@0x0144), or as creatures one clicks to USE (GPL 138@0x0167-0x01af)
 GIVEN_TALKS = {('ds1', 132, 0x0042): (200,), ('ds1', 135, 0x0001): (202,), ('ds1', 147, 0x0435): (89,),
-               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156)}
+               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156),
+               # made by a script, which registers the talk at once: GPL 100@0x0509, 145@0x061e, 256@0x04a3
+               ('ds2', 105, 0x0001): (226,), ('ds2', 145, 0x0001): (326,), ('ds2', 256, 0x0001): (438,)}
 
 
 def speakers_at(code, entry, addr, speakers):
@@ -3895,9 +3897,19 @@ NO_EFFECT = {
 }
 
 
+# ... and DS2's
+NO_EFFECT_DS2 = {
+    (35, 0x1682): 'the two statements after it name their object, and nothing there reads gname[12]',
+    (163, 0x0380): 'this case is for the fan used on the tapestry, which has a handler of its own (USEWITH); this is the '
+                   'talk a click on the tapestry starts',
+    (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
+                   'gone',
+}
+
+
 def why_noted(chunk, addr, why):
     """The note of an untranslated instruction, with NO_EFFECT's reason."""
-    none = NO_EFFECT.get((chunk, addr)) if GAME == 'ds1' and '; no effect' not in why else None
+    none = (NO_EFFECT if GAME == 'ds1' else NO_EFFECT_DS2).get((chunk, addr)) if '; no effect' not in why else None
     return f'{why}; no effect: {none}' if none else why
 
 
@@ -4650,6 +4662,12 @@ def field_formula(l, op, r, env, chunk):
         return f
     o, path = field_obj(l[1], env), fpath(l)
     slot = party_slot_ref(l[1], env)
+    if slot and GAME == 'ds2':                  # the hook that hits another member (GPL 16@0x09d5, 0x09e7)
+        if path == F_ID and op in ('==', '!=') and r[0] == 'field' and r[1] == ('special', 0x25) and fpath(r) == F_ID:
+            f = ('lit', f'IsGabber({slot})')
+            return ('not', f) if op == '!=' else f
+        if path == (13,) and op == '>' and r[0] == 'num':               # hit points
+            return ('lit', f'HPGT({slot},{r[1]})')
     if slot:
         # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
         # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
@@ -6392,6 +6410,9 @@ def orders_formula(ins, op, c, env, chunk):
         who = lambda s: ('lit', f'Name("{obj_script_name(s)}",Myself)')
         return exclusive_cases(('and', [('or', [('not', who(s)), test(s)]) for s in DIALOG_SPEAKERS]),
                                ('and', [('or', [('not', who(s)), ('not', test(s))]) for s in DIALOG_SPEAKERS]))
+    if oid is None and GAME == 'ds2' and (obj_ref(ins.args[0], env, chunk) or '').startswith(('Player', 'LastTrigger')):
+        # the active member who stepped on a box (GPL 142@0x013a calls 134@0x0156, 121's talk): he has no order, 0
+        return ('const', {'==': c == 0, '!=': c != 0, '>': 0 > c, '<': 0 < c, '>=': 0 >= c, '<=': 0 <= c}[op])
     if oid is None:
         raise Untranslatable(f'READORDERS of a computed object: {instr_text(ins)}')
     return test(oid)

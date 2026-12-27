@@ -255,6 +255,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         if isinstance(n, int) and 0 < n < 1000:
             return [f'PlaySoundNotRanged("SPCH{n}")'], None
         return [], 'SPEECH with a computed line'
+    if code == 49 and empties_clicked(ins, chunk) and env.get('_click_owner') is not None:
+        return [f'SetGlobal("{clicked_gone_var(env["_click_owner"])}","GLOBAL",1)'], None
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         to = env.pop('_voucher_to', None)
         form = C.amount_form(ins.args[3], env, chunk) if to and C.static(ins.args[2], env, chunk) == 1 else None
@@ -602,6 +604,22 @@ def clicked_at_var(src):
     return f'TC_{src}'
 
 
+# REQUEST(49, gname[7], 7, 1) of a pedestal placed twice: the clicked one's bust is taken, and its handler (0x03f9) and its
+# LOOK (0x07f3 reads the same note) have nothing more for the party. Notes are kept per object id, so its point goes off
+EMPTIED = {('ds2', 101, 0x044f)}
+
+
+def empties_clicked(i, chunk):
+    """Does instruction `i` of `chunk` note on the clicked copy that it is empty now (EMPTIED)?"""
+    return (C.GAME, chunk, i.addr) in EMPTIED and i.name == 'REQUEST'
+
+
+def opens_clicked(i):
+    """DS2 GPL 325@0x088c: the clicked chest 5508, "other" since 325@0x0716, becomes the open one 2210."""
+    return C.GAME == 'ds2' and i.name == 'REQUEST' and len(i.args) > 2 and i.args[0] == ('num', 9) and \
+        _unwrap(i.args[1])[:3] == ('var', 'gname', C.REG_OTHER1) and _object_id(i.args[2]) == 2210
+
+
 def clicked_gone_var(src):
     """1: a dialog made something else of that copy."""
     return f'TG_{src}'
@@ -720,7 +738,8 @@ def _party_register(ins, env, chunk, ctx, off, ch):
     in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
     74@0x0059), as FIGHT is no action here."""
     who = _unwrap(ins.args[ENTITY[ins.name][1]])
-    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) not in (
+            ('Player1',) if C.GAME == 'ds1' else ('Player1', 'LastTrigger')):       # DS2: a move box (GPL 211@0x02d3)
         return False
     if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
         return True
@@ -2316,6 +2335,12 @@ def _map_action(ins, env, chunk, ctx):
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
+        slot = C.party_slot_ref(('special', 0x20 + C.REG_OTHER), env) if C.GAME == 'ds2' and \
+            _unwrap(ins.args[0])[:3] == ('var', 'gname', C.REG_OTHER) else None
+        if slot:                            # the party member a name loop is at (GPL 16@0x09e4)
+            C.set_register(env, C.REG_OTHER1, slot)
+            env[f'_reg{C.REG_OTHER1}_slot'] = True
+            return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",0)'], None
         if who is None and oid is None and isinstance(oid := C.obj_id(ins.args[0], env, chunk), int) and oid > 0:
             who = f'"{C.obj_script_name(oid)}"'    # the chest whose handler this is (GPL 325@0x0716), as name(-oid)
         if not who:
@@ -2359,6 +2384,8 @@ def _map_action(ins, env, chunk, ctx):
                 if ref is not None:
                     return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if opens_clicked(ins) and env.get('_click_owner') is not None:
+                return _transform_clicked(env['_click_owner'], oid, env, ctx), None
             if ins.args[1][0] == 'name' and oid is not None and item_swap(ins.args[1][1], ctx) == oid:
                 return [f'SetGlobal("{swap_var(ins.args[1][1])}","GLOBAL",1)'], None
             src = C.obj_id(ins.args[1], env, chunk)
@@ -2425,6 +2452,9 @@ def _map_action(ins, env, chunk, ctx):
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
+            if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
+                    not ctx.placed_actor(env['_owner'][0]):
+                src = env['_owner'][0]      # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e)
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
                                                                                    ('var', 'gname', 7)):
                 return _transform_clicked(src, oid, env, ctx), None

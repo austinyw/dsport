@@ -50,6 +50,12 @@ def _named(e):
     return ANY
 
 
+def _field_read(c):
+    """DS2 REQUEST 48 (GET_FIELD) only reads its object: "other" stays (GPL 244@0x07ea, between a RANGE and the TRANSFORM of
+    what it found). gplir makes most of them fields; hit points (field 13) stay a call."""
+    return C.GAME == 'ds2' and c.name == 'REQUEST' and bool(c.args) and C.unwrap(c.args[0]) == ('num', 48)
+
+
 class Flow:
     """What gname[8] and gname[12] can hold at each address of a chunk: {address: (ids, ids)}. A RANGE without a match
     leaves gname[8] alone; scripts test for that before they use it (as core.clobber_registers takes it)."""
@@ -75,8 +81,8 @@ class Flow:
                 continue
             i, state = ch.ins[k], self.at[a]
             new = self.step(i, state)
-            if i.name in JUMPS:
-                self.join(gplir.addr_of(i.args[JUMPS[i.name]]), new)
+            if i.name in JUMPS:                          # a false IF enters its ELSE's body (GPL 47@0x0321)
+                self.join(ch.false_target(i) if i.name == 'IF' else gplir.addr_of(i.args[JUMPS[i.name]]), new)
             if i.name == 'CALL_LOCAL':
                 self.join(gplir.addr_of(i.args[0]), new)
                 continue                                 # goes on where the routine returns
@@ -116,7 +122,7 @@ class Flow:
                 r8 = frozenset([ANY])
                 if n == 'CALL_GLOBAL':
                     r12 = r12 | {ANY}
-            elif c is not ins and n not in C.REG_KEEPING_CALLS and not C._condition_request(c):
+            elif c is not ins and n not in C.REG_KEEPING_CALLS and not C._condition_request(c) and not _field_read(c):
                 r8 = frozenset([ANY])
         return r8, r12
 
@@ -127,7 +133,14 @@ _FLOWS = {}
 # 137@0x0fa5, the arena guards' alarm: its callers are the sight handlers of 90, 293 and 317 (137@0x0f1e), the attack
 # handlers of 29, 90, 293, 317 and 326, and the talks of 29 (GPL 141) and 37 (GPL 145); each does SET_OTHER of its own
 # creature or of 29, 37 or 88 first.
-FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 317, 326})}
+FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 317, 326}),
+                # Ptar's talk: 47@0x022f has just found his captive 445, and 47@0x02fb makes her "other"
+                ('ds2', 47, 0x0242, 0x0242): frozenset({445}),
+                # the throne room's two door guards: 59@0x0151 and 0x015d (talk) make themselves "other", the sight
+                # handler 59@0x0260 (MAS 59@0x011f) and the end of the talk (0x0328) send that one back to his place
+                ('ds2', 59, 0x0260, 0x030d): frozenset({476, 477}), ('ds2', 59, 0x05e0, 0x0665): frozenset({476, 477})}
+# ... and gname[8]: the walker GPL 197@0x04ec-0x0530 has made just before its only CALL_LOCAL(0x0548) is NUMTONAME(lnum[2])
+OTHER_FROM_CALLERS = {('ds2', 197, 0x0548, 0x06bb): frozenset({('var', 'lnum', 2)})}
 # Who can be the attacker (gname[6]) that a handler gives triggers to, when no party member is: {(chunk, first, last
 # address): ids}. The party's attacks take another branch or do nothing here (actions._party_register), so it is a
 # creature a spell turned on its own side: the arena's guards (137), the temple's 9 hit by its two companions (114)
@@ -142,10 +155,9 @@ def held(chunk, addr, reg, ctx):
     key = (C.GAME, chunk)
     if key not in _FLOWS:
         _FLOWS[key] = Flow(ctx.chunk(chunk))
-    if reg == R12:
-        for (game, ch, first, last), ids in FROM_CALLERS.items():
-            if (game, ch) == key and first <= addr <= last:
-                return ids
+    for (game, ch, first, last), ids in (FROM_CALLERS if reg == R12 else OTHER_FROM_CALLERS).items():
+        if (game, ch) == key and first <= addr <= last:
+            return ids
     state = _FLOWS[key].at.get(addr)
     return frozenset([ANY]) if state is None else state[reg == R12]
 
@@ -184,6 +196,20 @@ def on_actor(ins):
         a[0] == 'field' and a[1] == ('special', 0x26) and C.fpath(a) in C.F_MIND
 
 
+def _is_actor(e):
+    """gname[6], or obj_special(0x26).0, the same object?"""
+    e = C.unwrap(e)
+    return e[:3] == ('var', 'gname', 6) or e[0] == 'field' and e[1] == ('special', 0x26) and C.fpath(e) == C.F_ID
+
+
+def _attackers(ins, chunk):
+    """The creatures ATTACKERS names for the attacker at `ins`, or None."""
+    for (game, ch, first, last), ids in ATTACKERS.items():
+        if (game, ch) == (C.GAME, chunk) and first <= ins.addr <= last:
+            return ids
+    return None
+
+
 def _with(ins, k, oid):
     return gplir.Instr(ins.addr, ins.op, ins.name, [*ins.args[:k], ('name', oid), *ins.args[k + 1:]], ins.extra)
 
@@ -197,6 +223,11 @@ def actions(ins, env, chunk, ctx, plain):
             return []
         acts, why = plain(_with(ins, OBJECT[ins.name], env['_idle_host']), env, chunk, ctx)
         return None if why else acts
+    if ins.name == 'CLEAR_LOS' and _is_actor(ins.args[0]) and not env.get('_regid6') and (
+            env.get('_regid6') == 0 or env.get('_reg6') == C.ATTACKER or C.actor_unknown(env)) and not _attackers(ins, chunk):
+        # an attack handler's attacker (GPL 23@0x0028, 87@0x0f38, 89@0x18e3, 123@0x0020): a party member, who has no sight
+        # trigger to clear (actions._party_register), or a creature that already fights
+        return []
     if ins.name == 'CLEAR_LOS' and on_actor(ins) and C.GAME == 'ds1' and C.DIALOG_SPEAKERS and set(C.DIALOG_SPEAKERS) <= USED:
         return []
     if ins.name in ('SET', 'SETRECORD'):
@@ -210,9 +241,9 @@ def actions(ins, env, chunk, ctx, plain):
         # a talk of several creatures (GPL 14@0x0004 `CLEAR_LOS(gname[6])`: 190 and 191): whoever speaks
         return _cases(ins, k, C.DIALOG_SPEAKERS, 'Myself', env, chunk, ctx, plain)
     if env.get('_reg6') == C.ATTACKER and on_actor(ins):
-        for (game, ch, first, last), ids in ATTACKERS.items():
-            if (game, ch) == (C.GAME, chunk) and first <= ins.addr <= last:
-                return _cases(ins, k, ids, C.ATTACKER, env, chunk, ctx, plain)
+        ids = _attackers(ins, chunk)
+        if ids:
+            return _cases(ins, k, ids, C.ATTACKER, env, chunk, ctx, plain)
     u = C.unwrap(ins.args[k])
     if u[0] == 'call' and u[1].name == 'NUMTONAME':
         v = _named(u)
@@ -223,6 +254,11 @@ def actions(ins, env, chunk, ctx, plain):
     made = env.get(f'_reg{reg}_var')                  # the creature this path has just made
     ids = frozenset([made]) if made else held(chunk, ins.addr, reg, ctx)
     if len(ids) == 1 and isinstance(var := next(iter(ids)), tuple):
+        now = C.static(var, env, chunk)
+        now = C.name_value(now) or now
+        if isinstance(now, int) and not isinstance(now, bool) and now > 0:       # the path knows the variable's value
+            acts, why = plain(_with(ins, k, now), env, chunk, ctx)
+            return None if why else acts
         return _cases(ins, k, in_variable(var, chunk, ctx), var, env, chunk, ctx, plain)
     if len(ids) == 1 and ANY not in ids:
         acts, why = plain(_with(ins, k, *ids), env, chunk, ctx)
@@ -291,6 +327,8 @@ def _cases(ins, k, known, who, env, chunk, ctx, plain):
         env2 = dict(env)
         if used:
             env2[used] = oid
+        if isinstance(who, tuple):
+            env2[C.var_key(who, chunk)] = ('name', oid)     # `TRANSFORM(gname[8], lnum[4] - 6000)` (GPL 244@0x0892)
         acts, why = plain(_with(ins, k, oid), env2, chunk, ctx)
         if why or any('Myself' in a and not a.startswith('ActionOverride(') or '|' in a or 'LastTalkedToBy' in a for a in acts):
             return None

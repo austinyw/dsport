@@ -1352,6 +1352,8 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return prints_name
+            if x.name == 'SET_OTHER' and C.GAME == 'ds2' and C.unwrap(x.args[0])[:3] == ('var', 'gname', C.REG_OTHER):
+                continue                         # keeps the member for the lines behind the loop (GPL 16@0x09e4)
             if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'PRINT_NEWLINE', 'SET'):
                 return False                 # (GPL 52@0x120f, the journal's list, has a newline after each name)
             if x.name == 'PRINT_STRING' and any(
