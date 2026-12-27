@@ -775,10 +775,9 @@ class World:
                     got = [f'{there[1]}AreaCheckObject("{self.name(*c)}",{there[3]}' for c in sorted(ctx, key=str) if c[0] == r]
                     more = [[g] for g in got] if there[1] else [got]
                 elif left:
-                    # who asks is in his own area's count: any copy in another place is another one. An area script
-                    # that puts its own count right (instances.lost_pass_blocks) means that count alone
+                    # who asks is in his own area's count: any copy in another place is another one.
                     asked = {r for r, p in ctx if r in rs and self.elsewhere(r, p, f'DS{left[2]}')}
-                    if asked and not any('"DSDK' in x for x in lines):
+                    if asked:
                         for r in asked:
                             self.watch[r].add((f'DS{left[2]}', 'AL'))
                             self.refs[r] += 1
@@ -1738,13 +1737,12 @@ def selftest():
     assert f'GlobalGT("DSQ1D00_{k}","GLOBAL",0)' in office and f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",-1)' in office, office
     assert f'SetGlobal("DSQ1D00_{k}"' not in office + out, office
     assert 'MoveGlobal(' not in scripts[0x1D, MAIN]['D1RG1DW1'], scripts[0x1D, MAIN]['D1RG1DW1']
-    # "is another one left" asks for the copies of both places; the castle's count alone is put right by its own blocks.
+    # "is another one left" asks for the copies of both places.
     # Who crosses or is recalled leaves the counts he is in
     near = 'IF\n  !Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",1)\n    IncrementGlobal("DSRG55_57","MYAREA",1)\nEND\n'
     last = 'IF\n  Die()\n  %sGlobalGT("DSAL55","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("GF067","GLOBAL",0)\nEND\n'
-    lost = 'IF\n  GlobalsGT("DSDK55N","DSDY55")\n  GlobalGT("DSAL55","MYAREA",0)\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
     gone = 'IF\n  Global("Y","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",DestroySelf())\n    ActionOverride("DS55_6",DestroySelf())\nEND\n'
-    w = World({0x1D: dict(area, regions=[door])}, {'D1RG1D': hunt + lost + gone, 'D1RG1DW2': step, 'DS55': near + last % '' + last % '!'},
+    w = World({0x1D: dict(area, regions=[door])}, {'D1RG1D': hunt + gone, 'D1RG1DW2': step, 'DS55': near + last % '' + last % '!'},
               {}, {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
     files, scripts = w.run()
     assert not w.problems, dict(w.problems)
@@ -1752,7 +1750,6 @@ def selftest():
     assert '  !GlobalGT("DSAL55","MYAREA",1)\n  !GlobalGT("DSAO55","MYAREA",0)\n' in files['DS55'], files['DS55']
     for p, other in ((MAIN, '1D00'), (0, '1DM')):
         out = scripts[0x1D, p]['D1RG1D']
-        assert lost in out, out
         assert f'  !Global("DSAL{other}_DS55","GLOBAL",2)\n  !Global("DSAO55","MYAREA",1)\n' in out, out     # as placed: there
         assert f'    SetGlobal("DSAL{other}_DS55","GLOBAL",2)\n    IncrementGlobal("DSK1D_DS55","GLOBAL",1)\n' in out, out
         assert 'GlobalsGT("DSK1D_DS55_6",' in out and '  NextTriggerObject("DS55_6")\n  TriggerSetGlobal("LOCALSDSAL55",0)\n' in out, out
