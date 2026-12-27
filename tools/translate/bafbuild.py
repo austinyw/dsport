@@ -1889,8 +1889,14 @@ class InitBuilder:
         cells = tuple(sorted(((k, v) for k, v in cells.items() if k not in carried), key=repr))
         if cells:
             seen = {x[1] for r in here for x in r[3] if x[0] == CELLS}
+            whose = tuple(x for x in cells if isinstance(x[0], str))
             if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
                 locs += ((CELLS, cells),)
+            elif self.ctx.game == 'ds2' and whose and (whose in seen or sum(
+                    all(isinstance(k, str) for k, _ in c) for c in seen) < MAX_LOCAL_VARIANTS):
+                # no room for the numbers, which the script can read when it runs; the creature it can't: the four cells of
+                # the evening filled the bound, and by day GPL 197's townsman stood at the edge of the map (GOXY @0x0682)
+                locs += ((CELLS, whose),)
         if dying:
             locs += ((DEAD_OWNER, True),)
         rk = (key, addr, stack, locs)
