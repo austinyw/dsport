@@ -895,8 +895,14 @@ WAY_CURSOR = 30         # the exits' cursor
 
 def way_script(name, here, there, x, y):
     """Both regions of a doorway run this: the party goes through together, as DS1's leader takes it. The exit region
-    fires for whoever clicked it, the trap for Player1 walking in (gemrb-facts: walking into an exit never travels)."""
-    block = lambda who: (f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\nTHEN\n  RESPONSE #100\n'
+    fires for whoever clicked it, the trap for Player1 walking in (gemrb-facts: walking into an exit never travels).
+    First the orders of everyone busy are cleared: ActionOverride ends only the action that runs, and one queued behind
+    it (DSAttackRepeat's second attack) would come before the move. ClearActions also ends hiding, so not for who hides
+    (3 = MS_STEALTH; an attack has ended it)."""
+    block = lambda who: (''.join(f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\n  AreaCheckObject("{here}",Player{k})\n'
+                                 f'  !ObjectActionListEmpty(Player{k})\n  !ModalStateObject(Player{k},3)\nTHEN\n  RESPONSE #100\n'
+                                 f'    ClearActions(Player{k})\n    Continue()\nEND\n\n' for k in range(1, 7))
+                         + f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\nTHEN\n  RESPONSE #100\n'
                          + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{there}","",[{x}.{y}],0))\n' for k in range(1, 7)) + 'END\n')
     return f'// {name}: the doorway between {here} and {there} (rgn2area.add_ways, submaps.PARTS)\n\n' + block(
         '[ANYONE]' if name[6] == 'X' else 'Player1')

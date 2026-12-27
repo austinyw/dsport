@@ -1707,18 +1707,9 @@ class InitBuilder:
         calls = [(cid(k), a) for k, a in stack]
         switches = (env[k][0] for k in self.open_switches(key, addr, stack, env) if k != 'cmp_at' and not env[k][1])
         if any(C.uses_register(expr, r) for expr in switches for r in C.AXIS) or \
-                C.reads_reg_from(self.ctx, cid(key), addr, 'getxy_cell', calls, kill=self.new_cell,
-                                 hit=lambda ins: any(C.uses_register(ins, r) for r in C.AXIS)):
+                C.reads_cell_from(self.ctx, cid(key), addr, calls):
             return held
         return ()
-
-    def new_cell(self, cid, ins):
-        """Does `ins` put another cell into gname[1]/[2]: a GETXY, unless its object never exists? Only for a cut's
-        cell_object: in core._kills_register the rule also merged dialog states (core.dead_registers)."""
-        if ins.name != 'GETXY':
-            return False
-        who = C.unwrap(ins.args[0])
-        return not (who[0] == 'name' and who[1] in getattr(self.ctx, 'no_ojff', ()))
 
     def in_switch(self, key, addr, around=0):
         """Is addr inside a COMPARE .. CMPEND (its CMPEND comes before any other switch opened from here on), with
