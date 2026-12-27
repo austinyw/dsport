@@ -110,6 +110,10 @@ NO_SUCH_ITEM = {(231, 0x0A69): 'object 5150 is placed in no region and nothing c
 # of the gems 3134-3136 into the wall 5140, which turns into 5140 + the gems in it; here the wall stays 5140 and keeps
 # its three handlers, so the other gems fit without a new one.
 SAME_USEWITH = {(91, 0x0A93), (91, 0x0AB0), (91, 0x0ACD)}
+# A thing with a PICKUP handler that leaves the map in the middle of its own dialog, by (chunk, address) of the TELEPORT: it
+# is the speaker, and what a speaker that is gone should still do is lost (the 3000 experience points after the tapestry).
+# Its script lets it go when the dialog is over (bafbuild).
+TAKEN = {(74, 0x0AFC): 2984}
 # TAKE of the object the handler is about, where that is no item, by (chunk, address)
 NOT_CARRIED = {(1, 0x118A): 'the menu opens only when gname[7] is the pedestal 3301 (0x075b), which nobody carries'}
 # MISSILEs with no spell to show, by (chunk, address)
@@ -662,6 +666,10 @@ def point_turns(src, ch, ctx):
             if new is not None:
                 out.append(new)
     return out
+
+
+def taken_var(oid):
+    return f'GONE{oid}'
 
 
 def turn_var(oid):
@@ -2214,6 +2222,8 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if C.GAME == 'ds2' and (chunk, ins.addr) in TAKEN:
+            return [f'SetGlobal("{taken_var(TAKEN[chunk, ins.addr])}","GLOBAL",1)'], None
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
         if r is C.UNKNOWN and C.unwrap(reg)[:3] == ('var', 'gname', C.REG_REGION) and isinstance(tx, int) \

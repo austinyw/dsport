@@ -5966,6 +5966,10 @@ def translate_inits(ctx, regions, src_dir):
                         f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
                         f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","LOCALS",{mark})\nEND\n')
                 add(blocks, ('actor', oid), (-1, text))
+                if kind == 'CREATE_PICKUP_TRIGGER' and oid in A.TAKEN.values():
+                    v = f'Global("{A.taken_var(oid)}","GLOBAL",'
+                    add(blocks, ('actor', oid), (-2, f'// taken (GPL {ch}): it leaves when its dialog is over\n\nIF\n  {v}1)\n'
+                                                     f'THEN\n  RESPONSE #100\n    Set{v}0)\n    DestroySelf()\nEND\n'))
                 continue
             if C.GAME == 'ds2' and letter == 'U' and host == 'area' and a is not None \
                     and oid in (DS2_FIGHT_OVER, DS2_DEATH):
