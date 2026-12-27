@@ -9,6 +9,8 @@ translator can't write an area's geometry into the expression.
   R<nn> <32 hex digits> row nn of the region's GMAP 0x80 cells (they block GET_LOS), cell 0 in the highest bit,
                        without the cells below
   O<oid> <x.y,...>     where the region places object <oid> when it is no actor (scenery, doors)
+  A<oid> <name.x.y,..> creatures <oid> of the region that stand in another area cut from it (an open room, or its rest):
+                       for DS they are on the same map, so a RANGE finds them as long as they live
   <door> <x.y,...>     the cells a door that blocks sight shuts (DSUN.EXE 6BB8: a closed door sets 0x80 on its
                        cells, an open one clears it; REQUEST 10-13 cells have hidden doors)
 """
@@ -26,7 +28,8 @@ def door_cells(door, at, scale):
                    for sx, sy in door.get('closed_ib', ())})
 
 
-def table(area, at, crop, gmap, etab, region_actors):
+def table(area, at, crop, gmap, etab, parts):
+    """parts: the areas the region was cut into (submap_rooms.room_cut moves each creature to its room)."""
     scale = area.proj.scale
     doors = {d['name']: door_cells(d, at, scale) for d in area.doors if not d['flags'] & F.DOOR_TRANSPARENT}
     doors = {n: c for n, c in doors.items() if c}
@@ -39,11 +42,17 @@ def table(area, at, crop, gmap, etab, region_actors):
         if bits:
             out.append(f'R{y:02d} {bits:0{W // 4}x}')
     out += [f'{n} ' + ','.join(f'{x}.{y}' for x, y in c) for n, c in sorted(doors.items())]
-    placed, actors = {}, {a.get('oid') for a in region_actors}
+    placed, actors, away = {}, {a.get('oid') for p in parts for a in p.actors}, {}
     for x, y, _z, _fl, oid in etab:
         if abs(oid) not in actors:
             placed.setdefault(abs(oid), []).append(f'{x // CELL}.{y // CELL}')
     out += [f'O{o} ' + ','.join(c) for o, c in sorted(placed.items())]
+    for p in parts:
+        for a in p.actors if p is not area else ():
+            if a.get('oid', 0) > 0:
+                x, y = ((a[k] // p.proj.scale + o) // CELL for k, o in zip('xy', p.proj.crop))
+                away.setdefault(a['oid'], []).append(f"{a.get('script_name') or 'DS%d' % a['oid']}.{x}.{y}")
+    out += [f'A{o} ' + ','.join(c) for o, c in sorted(away.items())]
     return '\n'.join(out) + '\n'
 
 
@@ -51,9 +60,12 @@ def write(areas, subs, bino):
     """areas: {region: area}; subs: the sub-areas that were cut out of them -> count of tables."""
     todo = [(a, a) for a in areas.values()] + [(s, areas[int(s.name[2:4], 16)]) for s in subs]
     todo = [(a, region) for a, region in todo if not region.proj.iso]
+    parts = {}
+    for a, region in todo:
+        parts.setdefault(region.name, []).append(a)
     for a, region in todo:
         with open(os.path.join(bino, f's_{a.name}.2da'.lower()), 'w', encoding='ascii', newline='\n') as f:
-            f.write(table(a, a.proj.crop[:2], region.proj.crop, region.region.gmap, region.region.etab, region.actors))
+            f.write(table(a, a.proj.crop[:2], region.proj.crop, region.region.gmap, region.region.etab, parts[region.name]))
     with open(os.path.join(bino, 's_areas.2da'), 'w', encoding='ascii', newline='\n') as f:
         f.write('2DA V1.0\n0\n     VALUE\n' + ''.join(f'{a.name} 1\n' for a, _region in todo))
     return len(todo)
