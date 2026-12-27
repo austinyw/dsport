@@ -37,6 +37,7 @@ from translate import submaps
 from walkers import IE_NPCBUMP
 
 CELL = 48                                                 # area pixels per DS cell
+BACK = 6                                                  # seconds until one made to be taken along is sent to his room (comes)
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
 NO_POINT = re.compile(r'Fade|ScreenShake|ObjectOffset')   # colours, amplitudes, offsets
 POINT = re.compile(r'\[(\d+)\.(\d+)\]')
@@ -136,6 +137,7 @@ class World:
         self.leaves = collections.defaultdict(set)        # (r, house) -> names that walk out to the street
         self.goes = collections.defaultdict(dict)         # (r, name) -> {(from place, x, y): number} of walks to another place
         self.fetched = collections.defaultdict(set)       # region -> who a room takes out of the region area
+        self.comers = collections.defaultdict(dict)       # region -> {who comes() makes there: (his room, the spot)}
         self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
@@ -545,6 +547,9 @@ class World:
                 # it moves him. Nobody of that name is left in the room, which notes it only when the party comes
                 out.append(f'CreateCreatureImpassableAllowOverlap("{ln.split(chr(34))[3]}",[%d.%d],0)' % self.spot[r, o])
                 out += [f'SetGlobal("{self.flag(r, p, o, "AT")}","GLOBAL",2)' for p in sorted(homes[o], key=str)]
+                y, p = f'DS{int(new[2])}', self.place(r, *self.spot[r, o])
+                out.append(f'SetGlobalTimer("DSV{r:02X}_{y}","GLOBAL",{BACK})')
+                self.comers[r][y] = p, self.spot[r, o]
                 self.refs[r] += 1
                 continue
             if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only} and obj not in woken:
@@ -1037,6 +1042,11 @@ class World:
                     block([f'Global("{q}","GLOBAL",1)', self.state(r, h, n, 'AT', True)], [f'SetGlobal("{q}","GLOBAL",0)'] + [
                         f'ActionOverride(Player{k},LeaveAreaLUA("{self.name(r, h)}","",{to},0))' for k in range(1, 7)])
             block([f'Global("{q}","GLOBAL",1)'], [f'SetGlobal("{q}","GLOBAL",0)'])
+        # made here to be taken along (comes), but the script's other branch left him on his cell: on to his room
+        for n, (h, (x, y)) in sorted(self.comers[r].items()) if p is MAIN else ():
+            (a, b), (w, l) = self.frame(r, h)
+            block([f'GlobalTimerExpired("DSV{r:02X}_{n}","GLOBAL")', f'Exists("{n}"[{a}.{b}.{a + w}.{b + l}])', f'!StateCheck("{n}",2048)'],
+                  [f'SetGlobal("DSV{r:02X}_{n}","GLOBAL",0)', f'MoveGlobal("{self.name(r, h)}","{n}",{self.local(r, h, f"[{x}.{y}]")})'])
         # GemRB finds someone of another area only if he is global (D2RG3B's jann)
         for n in sorted(self.fetched[r]) if p is MAIN else ():
             block([f'Global("DSG{r:02X}_{n}","GLOBAL",0)', f'InMyArea("{n}")'],
@@ -1555,6 +1565,8 @@ def selftest():
     assert '!Global("DSAT4202_DS9","GLOBAL",2)' in far and 'SetGlobal("DSAT4202_DS9","GLOBAL",2)' in far and 'DSQ4202_' not in far, far
     assert far.index('ImpassableAllowOverlap("D1C00005",[5736.2088],0)') < far.index('MoveGlobal("D2RG42","DS5",[3864.2760])') < far.index('DSK42_DS9'), far
     assert '[48.0.1344.960]' in files['D2RG4230'], files['D2RG4230']
+    whole = scripts[0x42, MAIN]['D2RG42']                 # not taken along after all: on to his room
+    assert 'Exists("DS5"[4800.1920.6144.2880])' in whole and 'MoveGlobal("D24202","DS5",[936.168])' in whole, whole
     # an object that stands nowhere in the region keeps its transform
     w = World({0x42: area}, {'D2RG42': init + '\n' + back.replace('"DS8"', '"DS77"').replace('C00009', 'C00005')}, {}, {(0x42, 2)})
     whole = w.run()[1][0x42, MAIN]['D2RG42']
