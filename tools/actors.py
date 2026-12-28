@@ -691,7 +691,12 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
+            # DS2: an object that toggles rests on its SCMD's frame, not always the first (3220: the pedestal without a bust)
+            pics = doors.scenery_frames(self.g, oid) if self.g.ds2 else None
+            rest, rhx, rhy = pics[1] if pics else (0, xo, yo)
+            if rest:
+                xo, yo = rhx, rhy
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), frame=rest, cycle=cycles)
             if oid not in self.invisible:
                 self.statics[oid] = (anim_id, (xo, yo))
         atype = 3

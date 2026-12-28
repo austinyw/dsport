@@ -88,6 +88,7 @@ class Ctx:
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.clicks = {}              # click dialog name -> the creatures' oids (bafbuild; read by DialogBuilder.build)
         self.click_next = {}          # placed object -> the usable creature its USE makes of it (actions, TRANSFORM)
+        self.idle_next = {}           # the same for its idle handler (actions._made_of_idle)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self.talker_clicks = {}       # talker oid -> [(U/K, handler number, UC<oid> mark)]: [Use]/[Look] replies
         self._chunks = {}
