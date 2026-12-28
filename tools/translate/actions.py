@@ -616,10 +616,10 @@ def _made_at_point(point, oid, ctx):
 def _idle_scenery(src, oid, env, ctx):
     """The pixel point of placed scenery `src`, whose own idle handler, run by the area script, makes creature `oid` of it
     (DS2 GPL 101@0x052e: the pedestal 3202 becomes 3220), or None. Such an object is an info point: no ActionOverride
-    reaches it."""
+    reaches it. One with a sight or attack trigger has a sensor actor "DS<id>" that does take it (Ptar, 445 -> 139)."""
     if C.GAME != 'ds2' or '_placed' not in env or src is None or env.get('_owner') != (src, False) or \
             env.get('_click_owner') is not None or env.get('_usewith_point') is not None or \
-            ctx.placed_actor(src) or ctx.is_made(src) or not ctx.has_region(ctx.region):
+            ctx.placed_actor(src) or src in ctx.sensed or ctx.is_made(src) or not ctx.has_region(ctx.region):
         return None
     at = {(x, y) for x, y, _z, _fl, o in ctx.areas[ctx.region].region.etab if abs(o) == src}
     return areaproj.of(ctx.areas[ctx.region], ctx.scale).to_px(*at.pop()) if len(at) == 1 else None
@@ -2643,6 +2643,11 @@ def _map_action(ins, env, chunk, ctx):
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
+            if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
+                    not ctx.placed_actor(env['_owner'][0]):
+                # units of the disguised Ptar's handlers (445, region 01) whose object is not known
+                src = env['_owner'][0]
+                return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
                                                                                    ('var', 'gname', 7)):
                 return _transform_clicked(src, oid, env, ctx), None
