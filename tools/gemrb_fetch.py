@@ -308,6 +308,11 @@ LC_BUILD_VERSION, LC_VERSION_MIN_MACOSX = 0x32, 0x24
 CPU_ARM64, CPU_X86_64 = 0x0100000c, 0x01000007
 BREW_PREFIXES = ('/opt/homebrew/', '/usr/local/')          # Apple Silicon, Intel
 BREW_FORMULA_RE = re.compile(r'^(?:/opt/homebrew|/usr/local)/(?:opt|Cellar)/([^/]+)/')
+# The 0.9.6 release keeps paths of the machine it was built on (installer-mac-096-library-paths): its only LC_RPATH is
+# /Users/distiller/project/..., and GUIScript.so links /Users/distiller/.pyenv/versions/3.14.6/lib/libpython3.14.dylib.
+# The launcher's DYLD_FALLBACK_LIBRARY_PATH (mac_library_dirs) lets dyld find both by file name.
+MAC_SYSTEM = ('/usr/lib/', '/System/')                     # in dyld's shared cache: no files on disk
+LIBPYTHON_RE = re.compile(r'/libpython(\d+\.\d+)\.dylib$')
 
 
 def _macho_slice(data, off):
@@ -373,20 +378,51 @@ def bundle_binaries(root):
     return found
 
 
+def brew_libpython(path, cpu):
+    """Where Homebrew keeps the libpython<X.Y>.dylib that `path` names, for a binary of this cpu; None: another library."""
+    m = LIBPYTHON_RE.search(path)
+    return m and (f'{BREW_PREFIXES[cpu == CPU_X86_64]}opt/python@{m[1]}/Frameworks/Python.framework/Versions/{m[1]}'
+                  f'/lib/libpython{m[1]}.dylib')
+
+
+def mac_library_dirs(binary, cpu=None, exists=os.path.exists):
+    """The folders dyld must also search for the libraries of the GemRB bundle whose program is `binary`: its own
+    Frameworks, and Homebrew's Python where a file links a libpython at a path this Mac does not have."""
+    contents = os.path.dirname(os.path.dirname(binary))
+    dirs, cpu = [f'{contents}/Frameworks'], cpu or _host_cpu()
+    for b in sorted(glob.glob(os.path.join(glob.escape(contents), 'PlugIns', '*.so'))):
+        slices = macho_info(b)
+        for c, dylibs, _ in [s for s in slices if s[0] == cpu] or slices:
+            for d in dylibs:
+                lib = d.startswith('/') and not exists(d) and brew_libpython(d, c)
+                if lib and os.path.dirname(lib) not in dirs:
+                    dirs.append(os.path.dirname(lib))
+    return dirs
+
+
 def brew_needs(binaries, cpu=None, exists=os.path.exists):
     """What the binaries need from the host: (missing {formula: [paths]}, [other missing Homebrew paths],
     newest minos, formulas present but lacking a linked file). Only the slice for cpu is read when a fat file
-    has one (all slices otherwise). Paths outside the Homebrew prefixes are the system's or @rpath: not checked."""
+    has one (all slices otherwise). A library at a path of the build machine is fine when the bundle's Frameworks has
+    it, is Homebrew's Python when it is a libpython (mac_library_dirs), and is reported in the second list otherwise.
+    The system's libraries and @rpath, @loader_path ones are not checked."""
     missing, other, stale, minos = {}, [], {}, None
+    bundled = {os.path.basename(b) for b in binaries if os.path.basename(os.path.dirname(b)) == 'Frameworks'}
     for b in binaries:
         slices = macho_info(b)
         mine = [s for s in slices if s[0] == cpu] or slices
-        for _, dylibs, mo in mine:
+        for c, dylibs, mo in mine:
             if mo and (minos is None or mo > minos):
                 minos = mo
             for d in dylibs:
-                if not d.startswith(BREW_PREFIXES) or exists(d):
+                if not d.startswith('/') or d.startswith(MAC_SYSTEM) or exists(d):
                     continue
+                if not d.startswith(BREW_PREFIXES):        # a path of the machine it was built on
+                    if os.path.basename(d) in bundled:
+                        continue
+                    d = brew_libpython(d, c) or d
+                    if exists(d):
+                        continue
                 m = BREW_FORMULA_RE.match(d)
                 if not m:
                     if d not in other:
@@ -423,7 +459,8 @@ def check_macos_deps(root, brew=None, run=subprocess.run, mac_ver=None, exists=o
         print(f'gemrb: Homebrew\'s {f} is installed but lacks {", ".join(ds)}; if GemRB fails to start, '
               f'run: brew upgrade {f}')
     for d in other:
-        print(f'gemrb: GemRB links {d}, which is missing (no Homebrew formula is named in the path)')
+        print(f'gemrb: GemRB links {d}, which is missing, and the installer knows no Homebrew '
+              f'formula for it; the game may not start')
     if not missing:
         return []
     formulas = sorted(missing)
@@ -666,6 +703,7 @@ def selftest():
             assert 'libjack-jackd2-0' in hint and 'jack2 or pipewire-jack' in hint and 'libfoo.so.1' in hint
             assert host_libs_hint([]) == '' and parse_ldd_missing('\tnot a dynamic executable\n') == []
             _selftest_macho(tmp)
+            _selftest_moved_libs(tmp)
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')
@@ -748,6 +786,33 @@ def _selftest_macho(tmp):
     assert not calls
     got = check_macos_deps(root, brew='/x/brew', mac_ver='26.1', **kw)
     assert got == ['python@3.14', 'sdl2_mixer'] and calls == [['/x/brew', 'install', 'python@3.14', 'sdl2_mixer']], calls
+
+
+def _selftest_moved_libs(tmp):
+    """A release that links paths of its build machine, as 0.9.6 does: what is reported, what is installed, and the
+    folders the launcher must name."""
+    app = os.path.join(tmp, 'moved', 'Contents')
+    gone = '/Users/distiller/.pyenv/versions/3.14.6/lib/libpython3.14.dylib'
+    lib = '/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/lib'
+    arm, x86 = '/opt/homebrew' + lib, '/usr/local' + lib
+    for d, name, dylibs in (('MacOS', 'gemrb', ['@rpath/libgemrb_core.0.9.6.dylib', '/usr/lib/libz.1.dylib']),
+                            ('PlugIns', 'GUIScript.so', [gone, '/System/Library/Frameworks/Cocoa.framework/Cocoa']),
+                            ('PlugIns', 'Odd.so', ['/Users/distiller/lib/libodd.dylib', '/Users/distiller/libSDL2.dylib']),
+                            ('Frameworks', 'libSDL2.dylib', [])):
+        os.makedirs(os.path.join(app, d), exist_ok=True)
+        with open(os.path.join(app, d, name), 'wb') as fh:
+            fh.write(_fake_macho(CPU_ARM64, dylibs, (15, 0, 0)))
+    bins = bundle_binaries(os.path.dirname(app))
+    want = arm + '/libpython3.14.dylib'
+    odd = ['/Users/distiller/lib/libodd.dylib']
+    for have, missing, stale in ((set(), {'python@3.14': [want]}, {}), ({want}, {}, {}),
+                                 ({'/opt/homebrew/opt/python@3.14'}, {}, {'python@3.14': [want]})):
+        got = brew_needs(bins, CPU_ARM64, exists=have.__contains__)
+        assert got == (missing, odd, (15, 0, 0), stale), got
+    binary = f'{app}/MacOS/gemrb'
+    assert mac_library_dirs(binary, CPU_ARM64, lambda p: False) == [f'{app}/Frameworks', arm]
+    assert mac_library_dirs(binary, CPU_ARM64, {gone}.__contains__) == [f'{app}/Frameworks']   # a build made here
+    assert brew_libpython(gone, CPU_X86_64) == x86 + '/libpython3.14.dylib' and brew_libpython(odd[0], CPU_ARM64) is None
 
 
 def _no_brew(root, ver, **kw):

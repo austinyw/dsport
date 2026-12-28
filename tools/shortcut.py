@@ -150,10 +150,25 @@ def mac_commands(binary, plist, game_dir):
     return [['/usr/bin/defaults', 'import', MAC_DOMAIN, plist], [binary, game_dir]]
 
 
+def mac_library_setting(binary):
+    """The shell assignment that lets a GemRB built on another machine find its libraries (gemrb_fetch.mac_library_dirs;
+    the last two folders are dyld's own default). It must be set in the shell that starts the binary: macOS drops
+    DYLD_ variables when it starts one of its own programs (/bin/sh, /usr/bin/env, open) with them."""
+    import gemrb_fetch
+    return 'DYLD_FALLBACK_LIBRARY_PATH=' + shlex.quote(':'.join(
+        gemrb_fetch.mac_library_dirs(binary) + ['/usr/local/lib', '/usr/lib']))
+
+
+def mac_command_line(binary, cfg):
+    """The line that starts the game from a Terminal (install.py prints it); writes the plist it imports."""
+    load, run = mac_commands(binary, *write_mac_plist(cfg))
+    return f'{shlex.join(load)} && {mac_library_setting(binary)} {shlex.join(run)}'
+
+
 def command_script(binary, plist, game_dir):
     load, run = mac_commands(binary, plist, game_dir)
     return (f'#!/bin/sh\ncd {shlex.quote(os.path.dirname(binary))} || exit 1\n'
-            f'{shlex.join(load)} || exit 1\nexec {shlex.join(run)}\n')
+            f'{shlex.join(load)} || exit 1\nexport {mac_library_setting(binary)}\nexec {shlex.join(run)}\n')
 
 
 def mac_command_text(argv):
@@ -416,6 +431,8 @@ def check_mac_app():
                 plist = os.path.join(out, 'darksun-ds1.plist')
                 assert text == (f"#!/bin/sh\ncd '{sup}/gemrb/0.9.5/Contents/MacOS' || exit 1\n"
                                 f"/usr/bin/defaults import org.gemrb.gemrb {shlex.quote(plist)} || exit 1\n"
+                                f"export DYLD_FALLBACK_LIBRARY_PATH='{sup}/gemrb/0.9.5/Contents/Frameworks:"
+                                f"/usr/local/lib:/usr/lib'\n"
                                 f"exec '{sup}/gemrb/0.9.5/Contents/MacOS/gemrb' '{sup}/ds1'\n"), text
                 if os.name != 'nt':
                     assert os.stat(launch).st_mode & 0o777 == 0o755
@@ -507,6 +524,7 @@ def selftest():
     s = command_script(f'{sup}/gemrb/0.9.5/Contents/MacOS/gemrb', f'{sup}/darksun-ds1.plist', f'{sup}/ds1')
     assert s == (f"#!/bin/sh\ncd '{sup}/gemrb/0.9.5/Contents/MacOS' || exit 1\n"
                  f"/usr/bin/defaults import org.gemrb.gemrb '{sup}/darksun-ds1.plist' || exit 1\n"
+                 f"export DYLD_FALLBACK_LIBRARY_PATH='{sup}/gemrb/0.9.5/Contents/Frameworks:/usr/local/lib:/usr/lib'\n"
                  f"exec '{sup}/gemrb/0.9.5/Contents/MacOS/gemrb' '{sup}/ds1'\n"), s
     with tempfile.TemporaryDirectory() as tmp:
         cfg = os.path.join(tmp, 'a b', 'darksun-ds1.cfg')
@@ -516,6 +534,10 @@ def selftest():
         text = mac_command_text([f'{sup}/gemrb', '-c', cfg])
         plist = os.path.join(tmp, 'a b', 'darksun-ds1.plist')
         assert shlex.quote(plist) in text and text.endswith(f"exec '{sup}/gemrb' '{sup}/ds1'\n"), text
+        line = mac_command_line(f'{sup}/G.app/Contents/MacOS/gemrb', cfg)      # the line install.py prints
+        assert line == (f"/usr/bin/defaults import org.gemrb.gemrb {shlex.quote(plist)} && DYLD_FALLBACK_LIBRARY_PATH="
+                        f"'{sup}/G.app/Contents/Frameworks:/usr/local/lib:/usr/lib' "
+                        f"'{sup}/G.app/Contents/MacOS/gemrb' '{sup}/ds1'"), line
         with open(plist, 'rb') as f:
             raw = f.read()
         assert b'<key>GamePath</key>\n\t<string>' + f'{sup}/ds1</string>'.encode() in raw, raw

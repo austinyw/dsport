@@ -370,9 +370,8 @@ def main(argv):
     if a.stage != 'a':
         build_game.compile_game(lay)
         if sys.platform == 'darwin':                      # GemRB ignores -c there (shortcut.mac_settings)
-            import shlex, shortcut
-            cmds = shortcut.mac_commands(paths.GEMRB_BIN, *shortcut.write_mac_plist(lay.cfg))
-            installprogress.say('done: ' + ' && '.join(shlex.join(c) for c in cmds))
+            import shortcut
+            installprogress.say('done: ' + shortcut.mac_command_line(paths.GEMRB_BIN, lay.cfg))
         else:
             installprogress.say(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
         # Linux: warns, never fails. A Flatpak's libraries come from its runtime, not the host: no check
