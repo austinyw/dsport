@@ -1,22 +1,16 @@
 """BTNHOR fitted to each button size (task ds-menu-option-box-borders, Stage B).
 
-The GemRB demo's BTNHOR.bam (the text button of the pause menu, character creation, the save-name window and
-the journal) is one 279x50 blade: a gold frame round a wooden face, a curl at the left end, a cap at the right.
-GemRB draws a button's BAM frame from the control's top-left corner and clips it to the control, so every
-smaller button (24-34 px high, 90-270 wide) lost the frame's right and bottom edges (user report 2026-12-19:
-"the option boxes don't have bottom or right borders").
+BTNHOR.bam is the text button of the Esc menu, character creation, the save-name window and the journal: 231x50
+(ui_kit.py; the demo's until ui-hide-and-clay). GemRB draws a button's BAM frame from the control's top-left corner and
+clips it to the control, so every smaller button (24-34 px high, 90-270 wide) would lose its right and bottom edges
+(user report 2026-12-19: "the option boxes don't have bottom or right borders").
 
-apply(ovr) gives each such size its own BAM, BH<www><hh> (e.g. BH15624), cut from BTNHOR's frames without
-scaling: the top-left part as before, then the face's right edge (shade, gold line, dark rim; its rows above
-the cap, the lower ones repeated down) and the frame's bottom rows (dark line, gold line, dark rim). A button
-wider than the plain face repeats face columns. It then points every CHU button that uses BTNHOR at its size's
-BAM, in the build's override (the demo's GUIINV.CHU as much as ours). Scripts that make BTNHOR buttons at run time
-call DSButtonFit.SetSprites, which takes the fitted BAM of the button's size when the build made one
-(RUNTIME_SIZES) and BTNHOR otherwise.
-
-It runs after ui_art.trim_btnhor (task ds-menu-option-triangle), so its source is the trimmed face, 231x50:
-the demo blade's columns 25-255 without the curls. The column constants below are the blade's, shifted by
-ui_art.BTNHOR_FACE[0]. A BTNHOR of any other size is left alone (the install builds with the player's GemRB).
+apply(ovr) gives each such size its own BAM, BH<www><hh> (e.g. BH15624), cut from BTNHOR's frames without scaling: the
+top-left part as it is, then the face's right edge and bottom rows. A button wider than the plain face repeats face
+columns. It then points every CHU button that uses BTNHOR at its size's BAM, in the build's override (the demo's
+GUIINV.CHU as much as ours). Scripts that make BTNHOR buttons at run time call DSButtonFit.SetSprites, which takes the
+fitted BAM of the button's size when the build made one (RUNTIME_SIZES) and BTNHOR otherwise. A BTNHOR of any other
+size is left alone.
 """
 import os
 import struct
@@ -25,11 +19,10 @@ import zlib
 import numpy as np
 
 from ie import formats as F
-import ui_art
 
 SRC = 'btnhor.bam'
-_X0 = ui_art.BTNHOR_FACE[0]                          # blade column of the trimmed face's column 0
-SRC_W, SRC_H = ui_art.BTNHOR_FACE[1] - _X0, 50       # 231x50
+_X0 = 25                 # the demo art's column of the face's column 0 (the numbers below count from its blade)
+SRC_W, SRC_H = 231, 50   # ui_kit.pieces
 RIGHT = (250 - _X0, 256 - _X0)   # the face's right edge (blade columns 250-255): shade, gold line, dark rim
 RIGHT_TOP = 6             # its rows 0-5 (the top corner) are kept ...
 RIGHT_TILE = (5, 6)       # ... and row 5 repeats down to the bottom rows (from row 6 the cap's notch starts)

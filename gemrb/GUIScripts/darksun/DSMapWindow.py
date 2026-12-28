@@ -32,7 +32,6 @@ GAP = 6
 RIM = DSUIMix.RIM
 WIN_W = 2 * (RIM + PAD) + MAP_W                                     # 728
 WIN_H = RIM + PAD + TITLE_H + MAP_H + GAP + BTN_H + PAD + RIM       # 712: fits 720 px screens
-COL_W = 150                      # DSPortraitColumn.COL_W: the map is centred left of the column
 YELLOW = {'r': 231, 'g': 235, 'b': 24}     # DS header colour (DSDialogUI.YELLOW)
 
 _orig_init = GUIMA.InitMapWindow
@@ -65,9 +64,7 @@ def Layout(win):
 		if GemRB.HasResource(BTN_BAM, RES_BAM):
 			close.SetSprites(BTN_BAM, 0, 0, 1, 0, 2)
 		close.SetText("Close")
-	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
-	area_w = sw - COL_W if sw - COL_W >= WIN_W else sw
-	win.SetFrame({'x': max(0, (area_w - WIN_W) // 2), 'y': max(0, (sh - WIN_H) // 2), 'w': WIN_W, 'h': WIN_H})
+	win.SetFrame(DSUIMix.Above(WIN_W, WIN_H))
 	ok = DSUIMix.Frame(win)
 	win.ScrollTo(0, 0)
 	print("[DSMapWindow] area map %dx%d in a %dx%d DS frame" % (MAP_W, MAP_H, WIN_W, WIN_H))

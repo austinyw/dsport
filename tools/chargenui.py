@@ -17,7 +17,6 @@ Run: .venv/Scripts/python.exe tools/chargenui.py   (outputs are committed; rerun
 import os
 import struct
 
-from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), 'gemrb', 'override')
@@ -36,7 +35,7 @@ ALIGN_CENTER = 0x45
 ALIGN_RIGHT = 0x51
 ALIGN_TOP_LEFT = 0x29
 
-TEXT_BTN = (1, 2, 0, 3)         # BTNHOR: unpressed 1, pressed 2, selected 0, disabled 3
+TEXT_BTN = (0, 1, 2, 3)         # BTNHOR: up, pressed, selected, disabled (ui_kit.button_frames)
 PLSMN_FRAMES = (0, 1, 1, 0)     # BTNPLSMN: cycle 0 = left/minus, cycle 1 = right/plus
 PORT_FRAMES = (0, 0, 0, 0)      # INVSLOTB placeholder frame when slot is empty
 
@@ -208,17 +207,6 @@ def write_chu(path):
     return len(windows), total_ctrls
 
 
-def write_background(path):
-    img = Image.new('RGB', (W, H), (58, 40, 26))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W - 1, H - 1], outline=(150, 108, 58), width=3)
-    d.rectangle([6, 6, W - 7, H - 7], outline=(96, 66, 38), width=1)
-    d.line([20, 44, W - 20, 44], fill=(110, 78, 44), width=1)
-    d.line([20, 464, W - 20, 464], fill=(110, 78, 44), width=1)
-    img.save(path)
-
-
 if __name__ == '__main__':
     nw, nc = write_chu(os.path.join(OUT, 'guicg.chu'))
-    write_background(os.path.join(OUT, 'cgwin.png'))
     print(f'guicg.chu: {nw} windows, {nc} controls; cgwin.png {W}x{H}')

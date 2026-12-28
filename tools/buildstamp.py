@@ -27,8 +27,10 @@ import paths
 # art/items3d: the rendered item icons items.py reads (items3d-icons); art/ui3d: the rendered UI panels and buttons
 # the UI tools take through ui3d.swap (ui3d-panels); art/portraits-game: the painted L-size portraits portraits.py
 # reads (portraits-ship-painted; both games build both sets); art/sprite3d: the rendered creature BAMs Stage B adds
-# (paths.SPRITE3D; tracked although git ignores art/, sprite3d-build-route); the rest of art/ is no build input
-INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d', 'art/portraits-game', 'art/sprite3d')
+# (paths.SPRITE3D; tracked although git ignores art/, sprite3d-build-route); art/ui-kit/darksun-b: the
+# interface's hide and clay textures (ui_kit.py); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d', 'art/portraits-game', 'art/sprite3d',
+          'art/ui-kit/darksun-b')
 # folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
 SUITE_ONLY = ('tests',)
 # Data only one game's build reads, as path prefixes (build-input-dependency-map; checked with a log of every repo file
@@ -37,9 +39,10 @@ SUITE_ONLY = ('tests',)
 #   patches/<game>: Layout.patches; art/ui3d/<game>: ui3d.game_key; baf_ds2, parties*.txt: build_game.compile_game
 DS1_ONLY = ('patches/ds1/', 'art/ui3d/ds1/', 'gemrb/pregens/parties.txt')
 DS2_ONLY = ('patches/ds2/', 'art/ui3d/ds2/', 'gemrb/pregens/parties_ds2.txt', 'gemrb/baf_ds2/')
-# Inputs outside tools/ that Stage A reads: items.py (icons), ui3d.swap, portraits.py, actors.SLOTTYPE. The rest of
+# Inputs outside tools/ that Stage A reads: items.py (icons), ui3d.swap, portraits.py, ui_kit.py, actors.SLOTTYPE. The rest of
 # gemrb/ and patches/ is Stage B's alone.
-STAGE_A_DATA = ('art/items3d/', 'art/ui3d/', 'art/portraits-game/', 'gemrb/override/slottype.2da')
+STAGE_A_DATA = ('art/items3d/', 'art/ui3d/', 'art/portraits-game/', 'art/ui-kit/darksun-b/',
+                'gemrb/override/slottype.2da')
 # Suite scope rules (gate-lib-runner-run-tools): which paths are in scope, and for which game. receipt.key() reads
 # these from the keyed tree's own copy of this file, so a branch that changes one still matches its receipt at finish.
 SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS', 'DS1_ONLY', 'DS2_ONLY')

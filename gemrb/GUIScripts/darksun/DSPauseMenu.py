@@ -54,6 +54,7 @@ def MakeWindow(alias):
 	"""The menu window (title label, four buttons), unshown; also the party death screen's (DSDeathScreen)."""
 	win = GemRB.LoadWindow(9, "GUIINV", WINDOW_CENTER)
 	win.AddAlias(alias)
+	win.SetBackground("DSPAUWIN")   # COLORWIN is made for GUIINV window 3 and 27 px taller
 	# the window is 278 px wide but its background (COLORWIN) only 203, drawn at its left edge: move the
 	# window so the image is centred, and the controls onto the image. Keep the size: a GemRB window is a
 	# ScrollView, and SetSize below its controls' extent (the text area ends at x 254) scrolls them all left
@@ -65,7 +66,7 @@ def MakeWindow(alias):
 	win.CreateLabel(LABEL_ID, 20, 26, 163, 66, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
 	# the three CHU buttons (y 130/160/190) move up one row and a fourth, made like them, takes y 190
 	btn = win.CreateButton(BTN4_ID, 0, 190, 156, 24)
-	DSButtonFit.SetSprites(btn, 0, 0, 1, 0, 2)   # BTNHOR at 156x24, as the CHU's three (btnfit.py)
+	DSButtonFit.SetSprites(btn, 0, 0, 1, 0, 3)   # BTNHOR at 156x24, as the CHU's three (btnfit.py)
 	btn.SetFont("NORMAL")
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)

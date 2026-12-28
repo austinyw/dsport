@@ -411,7 +411,32 @@ def picked_targets():
 # faction foe never crosses the map for the party (ds2-yuanti-infighting). The pursuit itself is not behind PARTY_GATE:
 # its combat counter runs only 150 ticks past the last blow at or by a PC, so a foe that killed an allied NPC after
 # its PC target stood still again (ds2-pursuit-gate-lapses). Only ENEMY pursues, and only PCs, never a faction foe.
+#
+# It names the PC, so it must ask itself what NearestEnemyOf asks: can the creature perceive that PC (task
+# undead-pursue-warded-party)? A PC it cannot perceive is passed over for the next one. Wards: spells.py marks
+# Invisibility to Undead's opcode 100 with a scripting state, as no trigger reads that opcode. Invisibility and
+# Sanctuary: the core drops an Attack at such a PC at once (AttackCore, IsInvisibleTo), so the creature stood still
+# although another PC was visible. A creature that sees invisible sees through both of these, not through the ward.
+# The core never drops an Attack that already runs at a PC who is warded only then: ward_block does.
 FOUGHT = 'DSFOUGHT'
+IE_SEEINVISIBLE, STATE_INVISIBLE, SS_SANCTUARY = 81, 16, 20       # ie_stats.h, opcode_params.h
+
+
+def warded(who):
+    return f'CheckStat({who},1,{spells.SCRIPTING_STATE1 + spells.WARD_STATE})'
+
+
+def ward_block():
+    """An undead whose current target (LastTargetedBy: 0 again after ClearActions) is warded lets go of it."""
+    return block([f'General(Myself,{spells.GEN_UNDEAD})', warded('LastTargetedBy(Myself)')],
+                 ['IncrementGlobal("DSWARDED","GLOBAL",1)', 'ClearActions(Myself)'])
+
+
+def perceives(who):
+    sees = f'  CheckStatGT(Myself,0,{IE_SEEINVISIBLE})'
+    return ['OR(2)', f'  !General(Myself,{spells.GEN_UNDEAD})', f'  !{warded(who)}',
+            'OR(2)', sees, f'  !StateCheck({who},{STATE_INVISIBLE})',
+            'OR(2)', sees, f'  !CheckSpellState({who},{SS_SANCTUARY})']
 
 
 def fought_block(game='ds1'):
@@ -422,7 +447,8 @@ def fought_block(game='ds1'):
 def pursue_blocks():
     """A PC on its feet first (2048 STATE_DEAD, 32 STATE_HELPLESS: knocked out, DSDeathBand.py), then a knocked-out one."""
     return [block([f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
-                   f'InMyArea(Player{n})', f'!StateCheck(Player{n},2048)'] + ([f'!StateCheck(Player{n},32)'] if up else []),
+                   f'InMyArea(Player{n})', f'!StateCheck(Player{n},2048)'] + ([f'!StateCheck(Player{n},32)'] if up else [])
+                  + perceives(f'Player{n}'),
                   ['IncrementGlobal("DSPURSUE","GLOBAL",1)', f'Attack(Player{n})'])
             for up in (True, False) for n in range(1, 7)]
 
@@ -834,7 +860,7 @@ def baf(game='ds1'):
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     gate = PARTY_GATE if game == 'ds2' else []
-    out.append(fought_block(game))
+    out += [fought_block(game), ward_block()]
     if game == 'ds2':
         out += heal_blocks()
     out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)

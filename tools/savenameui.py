@@ -12,7 +12,6 @@ Run: .venv/Scripts/python.exe tools/savenameui.py   (outputs are committed; reru
 import os
 import struct
 
-from PIL import Image, ImageDraw
 
 from chargenui import ALIGN_CENTER, LBL, OUT, button, label, resref, textedit
 
@@ -48,17 +47,6 @@ def write_chu(path):
     return len(ctrls)
 
 
-def write_background(path):
-    img = Image.new('RGB', (W, H), (58, 40, 26))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W - 1, H - 1], outline=(150, 108, 58), width=3)
-    d.rectangle([6, 6, W - 7, H - 7], outline=(96, 66, 38), width=1)
-    x, y, w, h = FIELD
-    d.rectangle([x, y, x + w - 1, y + h - 1], fill=(28, 18, 10), outline=(130, 92, 50), width=1)
-    img.save(path)
-
-
 if __name__ == '__main__':
     n = write_chu(os.path.join(OUT, 'dssave.chu'))
-    write_background(os.path.join(OUT, 'dssavwin.png'))
     print(f'dssave.chu: 1 window, {n} controls; dssavwin.png {W}x{H}')

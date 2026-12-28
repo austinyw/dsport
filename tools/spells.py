@@ -345,7 +345,8 @@ def bless(L):
 # "Armour class", 80F5:119C saves, the effect handlers' 80/86/90 row).
 IE_ALIGN_EVIL = (0x13, 0x23, 0x33)   # alignmen.ids LE NE CE = DS alignment 3, 6, 9 (80F5:377E; actors.ds_alignment)
 IDS_ALIGNMENT, GEN_UNDEAD = 8, 4   # BonusAgainstCreature's ids 8; GENERAL UNDEAD (actors.cre_general, race 9)
-SHILLELAGH_ITM = 'DI30024'            # DS1 RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
+WARD_STATE = 10                       # SCRIPTINGSTATE11 (items.BREAK_STATE has 10): Invisibility to Undead is on
+SHILLELAGH_ITM = 'DI30024'          # DS1 RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
 DS2_SHILLELAGH_ITM = 'DI06975'        # DS2 RDFF 6975 (+1 Shillelagh, 2d4 club; RDFF 30024 is Arrow of harm in DS2)
 
 
@@ -360,8 +361,10 @@ def invisible_to_undead(L):
     """Invisibility to Undead (24): an undead (race 9, the port's GENERAL UNDEAD) cannot see the warded creature
     (80F5:31AB). Opcode 100 Protection:Creature with GENERAL (pair 3) UNDEAD: GemRB's object matching skips it
     for an undead's script objects (Matching.cpp), so undead do not pick it as a target. Not ported: DS ends it
-    when the creature attacks or casts (one charge, 80F5:0008), GemRB has no such break for opcode 100."""
-    return [buff(100, 6 * ROUND, p1=GEN_UNDEAD, p2=IDS_GENERAL)]
+    when the creature attacks or casts (one charge, 80F5:0008), GemRB has no such break for opcode 100.
+    No script trigger reads opcode 100, so a marker lasts as long: scripting state WARD_STATE (opcode 282), which
+    the combat AI (dscombat.py) asks before it goes after a PC by name."""
+    return [buff(100, 6 * ROUND, p1=GEN_UNDEAD, p2=IDS_GENERAL), buff(282, 6 * ROUND, p1=1, p2=WARD_STATE)]
 
 
 def shillelagh(L, itm=SHILLELAGH_ITM):
@@ -2008,8 +2011,8 @@ def selftest():
                                        [(219, a, 8, 18 * lv, 0) for a in (0x13, 0x23, 0x33)]
                                        for lv, h in enumerate(pe, 1)))
     iu = parse(spl(75, 1, 3))[2]
-    check('Invisibility to Undead: opcode 100 Protection:Creature GENERAL (3) UNDEAD (4), 6 rounds',
-          [(e['op'], e['p1'], e['p2'], e['dur']) for h in iu for e in h[2]] == [(100, 4, 3, 36)])
+    check('Invisibility to Undead: opcode 100 Protection:Creature GENERAL (3) UNDEAD (4) and its marker, 6 rounds',
+          [(e['op'], e['p1'], e['p2'], e['dur']) for h in iu for e in h[2]] == [(100, 4, 3, 36), (282, 1, 10, 36)])
     sh = parse(spl(80, 1, 3))[2]
     check('Shillelagh: opcode 111 puts the club DI30024 in the hand for 4 rounds + 1 a level',
           len(sh) == MAX_LEVEL and all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
