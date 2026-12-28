@@ -1087,7 +1087,7 @@ class InitBuilder:
                 self.walk_units(key, addr, first)
                 fits = not lost & self.done
             else:
-                tryhints.stale(f'script {self.pc}')
+                tryhints.stale(f'script {self.pc}', 'joins', self.ctx.game, tryhints._join_key(job))
             del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
             if fits:
                 self.units, self.dying_units = units, got[4]
@@ -5311,7 +5311,10 @@ def walk_blocks(ctx, oid):
 # Dialogs that start with their chunk's flags known, (game, chunk, address). The junk piles of the pens (GPL 8@0x01e0): each
 # of the 15 finds sets one flag, and 13 IFs behind the switch lay what was found. With the flags unknown at the start that
 # was 2^13 ways, so the roll was fixed to its first case and every pile held dung (task ds1-untranslated-sites-rest)
-SEED_FLAGS = {('ds1', 8, 0x01e1)}
+# DS2's "Thrust your hand in a pile of treasure?" (GPL 63@0x02be): lflag[4], a theft that worked, is set only by the other
+# prompts' code. With it unknown each find went on to a second one, which could not tell how often the pile had been
+# robbed (0x06b7; task ds2-award-treasure-hook-tests)
+SEED_FLAGS = {('ds1', 8, 0x01e1), ('ds2', 63, 0x02be)}
 
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
 

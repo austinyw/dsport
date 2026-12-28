@@ -38,7 +38,7 @@ from ie import formats as F
 import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, diskspace, installprogress, phasecache, resources, sidejob
+import paths, buildlock, buildslots, diskspace, installprogress, lostdialogs, phasecache, resources, sidejob
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da).
@@ -757,6 +757,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     buildslots.phase('dialog-dedupe')
     # last: every .d and .baf is final, so identical script dialogs collapse to one file (dlgdedupe)
     print(f'  {dlgdedupe.apply(ctx, src)}')
+    print(f'  {lostdialogs.report(src, ctx)}')                 # a start without its dialog does nothing in the game
     return ctx, n_exits
 
 

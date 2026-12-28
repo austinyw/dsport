@@ -1510,7 +1510,19 @@ IF
   Exists(NearestEnemyOf(Myself))
 THEN
   RESPONSE #100
-    RunAwayFrom(NearestEnemyOf(Myself),60)
+    SaveObjectLocation("LOCALSDSBKX","",Myself)
+    SaveObjectLocation("LOCALSDSBKY","",NearestEnemyOf(Myself))
+    GlobalSubGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    SetGlobal("DSBKY","LOCALS",0)
+    GlobalBOrGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    BitGlobal("DSBKX","LOCALS",65535,1)
+    GlobalShR("DSBKY","LOCALS",16)
+    ChangeStatGlobal(Myself,"LOCALSDSBKX",236,0)
+    ChangeStatGlobal(Myself,"LOCALSDSBKY",237,0)
+    ReturnToSavedLocation(Myself)
+    RunAwayFrom(NearestEnemyOf(Myself),15)
 END
 
 IF
@@ -5709,7 +5721,19 @@ IF
   Detect(NearestEnemyOf(Myself))
 THEN
   RESPONSE #100
-    RunAwayFrom(NearestEnemyOf(Myself),30)
+    SaveObjectLocation("LOCALSDSBKX","",Myself)
+    SaveObjectLocation("LOCALSDSBKY","",NearestEnemyOf(Myself))
+    GlobalSubGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    SetGlobal("DSBKY","LOCALS",0)
+    GlobalBOrGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    BitGlobal("DSBKX","LOCALS",65535,1)
+    GlobalShR("DSBKY","LOCALS",16)
+    ChangeStatGlobal(Myself,"LOCALSDSBKX",236,0)
+    ChangeStatGlobal(Myself,"LOCALSDSBKY",237,0)
+    ReturnToSavedLocation(Myself)
+    RunAwayFrom(NearestEnemyOf(Myself),15)
 END
 
 IF
@@ -15174,7 +15198,19 @@ IF
   Detect(NearestEnemyOf(Myself))
 THEN
   RESPONSE #100
-    RunAwayFrom(NearestEnemyOf(Myself),30)
+    SaveObjectLocation("LOCALSDSBKX","",Myself)
+    SaveObjectLocation("LOCALSDSBKY","",NearestEnemyOf(Myself))
+    GlobalSubGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    GlobalSubGlobal("DSBKX","LOCALS","DSBKY","LOCALS")
+    SetGlobal("DSBKY","LOCALS",0)
+    GlobalBOrGlobal("DSBKY","LOCALS","DSBKX","LOCALS")
+    BitGlobal("DSBKX","LOCALS",65535,1)
+    GlobalShR("DSBKY","LOCALS",16)
+    ChangeStatGlobal(Myself,"LOCALSDSBKX",236,0)
+    ChangeStatGlobal(Myself,"LOCALSDSBKY",237,0)
+    ReturnToSavedLocation(Myself)
+    RunAwayFrom(NearestEnemyOf(Myself),15)
 END
 
 IF
