@@ -589,6 +589,18 @@ def click_next_var(point):
     return f'TF{point}'
 
 
+def _made_at_point(point, oid, ctx):
+    """Creature `oid` made on the spot of info point `point`, which runs this script. The point is switched off, unless
+    the creature can be used (a berry bush picked once, the switch 3314): then it keeps the point's clicks, as GemRB
+    takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks). An object placed twice
+    on one spot (the tapestry 1924) has a point for each, and TF<point> turns both over to the creature."""
+    done = 'TriggerActivation(Myself,0)'
+    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.on_one_spot(ctx.region, point):
+        ctx.click_next[point] = oid
+        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
+    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done]
+
+
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
 # container) -> those items. bafbuild.contents_block lays them on a placed object at the first click on it. 5511: the
 # skeleton 5510 becomes these bones (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514. 5152: the
@@ -2431,16 +2443,18 @@ def _map_action(ins, env, chunk, ctx):
                     oid in point_turns(src, chunk, ctx):
                 ctx.creature(oid)
                 return [f'SetGlobal("{turn_var(src)}","GLOBAL",{oid})'], None
-            if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
-                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
-                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
-                # this handler: the new object stands on its spot, and the point takes no more clicks
+            named = ins.args[1][0] == 'name'
+            if env.get('_usewith_point') is not None and env.get('_click_point') is None \
+                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] and \
+                    (named or _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER)
+                     and not env.get(f'_reg{C.REG_OTHER}_near')):
+                # the bust an item is used on (GPL 101@0x05f5), or the switch's place by its name (3312, GPL 1@0x0699): an
+                # info point, which no ActionOverride reaches. It runs this handler: the new object stands on its spot,
+                # and the point takes no more clicks, or hands them to a new object that can be used
                 if oid is None:
                     return [], 'TRANSFORM of an info point into a computed object'
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
-                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
-                        'TriggerActivation(Myself,0)'], None
+                return _made_at_point(env['_usewith_point'], oid, ctx), None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -2460,14 +2474,8 @@ def _map_action(ins, env, chunk, ctx):
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
-                    # placement, takes no more clicks; the new creature has its own handlers. One that can be used
-                    # again (a berry bush picked once) gets the point's clicks: GemRB takes a click on a creature
-                    # only at its feet, not on its picture (bafbuild.click_next_blocks)
-                    done = 'TriggerActivation(Myself,0)'
-                    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
-                        ctx.click_next[point] = oid
-                        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
-                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done], None
+                    # placement, takes no more clicks; the new creature has its own handlers
+                    return _made_at_point(point, oid, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2705,6 +2713,8 @@ def _map_action(ins, env, chunk, ctx):
                 # the loop over the camp's creatures has come to its own host (Matthias in GPL 162@0x01e2): the rest of
                 # the loop is his script's too, and none of it runs while an ActionOverride's attack lasts
                 return order, None              # bafbuild.loop_hunt adds own_hunt_block
+            if (ctx.game, chunk, ins.addr) in CALM_HUNTS:
+                order = order + _who_actions(who, 'ChangeEnemyAlly(Myself,255)')
             return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
@@ -2905,10 +2915,17 @@ def loop_ids(who, chunk, addr, ctx):
     return range(C.unwrap(start.args[1])[1], C.unwrap(e[1][2])[1])
 
 
+# GOXY of a script's own creature to the scenery object its RANGE has just found (the nearest one): {(game, GPL chunk,
+# address): (the object, cells below it)}. GPL 265@0x039d: umber hulk 405 goes to the hole 5179 it digs through
+TO_SCENERY = {('ds2', 265, 0x039d): (5179, 3)}
+
+
 def _goxy_computed(ins, who, env, chunk, ctx):
     """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
     from translate import runtime
     oid = _order_oid(ins.args[2], env, chunk, ctx)
+    if (ctx.game, chunk, ins.addr) in TO_SCENERY and who == 'Myself':
+        return runtime.walk_beside(*TO_SCENERY[ctx.game, chunk, ins.addr], env, chunk, ctx)
     if getattr(ctx, 'in_dialog', False):
         if not isinstance(oid, int) or oid <= 0:
             return None
@@ -2962,6 +2979,12 @@ def door_actions(door, open_it):
 
 # DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
 # the party to 4 (a side of its own). -> GemRB EA (ea.ids): ALLY 4, ENEMY 255, NEUTRAL 128.
+# HUNTs of a creature that starts calm here though its record is hostile (actors.DS2_CALM), with no SET_ALLEGIANCE beside
+# them: DS counts on the record's 7, so the hunter turns ENEMY. (game, GPL chunk, HUNT address). GPL 265@0x0380: umber hulk
+# 405, too far from a hole 5179 to dig (task ds2-placed-hostiles-with-sight-scene)
+CALM_HUNTS = {('ds2', 265, 0x03ae)}
+
+
 def allegiance_var(oid):
     """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
     return f'AL{oid}'
