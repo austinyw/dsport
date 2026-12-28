@@ -592,9 +592,10 @@ def click_next_var(point):
 def _made_at_point(point, oid, ctx):
     """Creature `oid` made on the spot of info point `point`, which runs this script. The point is switched off, unless
     the creature can be used (a berry bush picked once, the switch 3314): then it keeps the point's clicks, as GemRB
-    takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks)."""
+    takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks). An object placed twice
+    on one spot (the tapestry 1924) has a point for each, and TF<point> turns both over to the creature."""
     done = 'TriggerActivation(Myself,0)'
-    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
+    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.on_one_spot(ctx.region, point):
         ctx.click_next[point] = oid
         done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
     return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done]

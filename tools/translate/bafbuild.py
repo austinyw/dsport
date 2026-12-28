@@ -6007,8 +6007,9 @@ def translate_inits(ctx, regions, src_dir):
                 (letter, oid), i = hk
                 for sk in [sk for sk in second_hosted if sk[:2] == hk]:     # hosted again after it
                     take_back(second_hosted.pop(sk))
-                uw = ctx.usewith_handlers.get(oid, [])
-                uw[:] = [u for u in uw if u[0] != i + 1]
+                if letter == 'W':              # not for its USE/LOOK: that lost the fan's reply of the tapestry 1923
+                    uw = ctx.usewith_handlers.get(oid, [])
+                    uw[:] = [u for u in uw if u[0] != i + 1]
                 click_uw_fallback.difference_update([k for k in click_uw_fallback if k[1] == oid])  # block taken back
                 done.discard(hk)
                 for dlg, hs in ctx.dialog_hosts.items():   # its dialogs' calls run in DS<oid>, not the area/sensor
