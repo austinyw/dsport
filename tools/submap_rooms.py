@@ -939,8 +939,16 @@ class World:
 
         def state(m):                                      # which state the talk starts in
             def work():
-                (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
-                return tilde(m[1], got)
+                """A state cannot be written once per place as an option is: its tests ask for the place themselves. Each
+                clause that some places do not have reads `in one of those, or ..`."""
+                got = self.each(lambda ps: self.triggers(split(m[1]), ps, name), ctx)
+                if len(got) == 1:
+                    return tilde(m[1], got[0][1])
+                ways, out = [(ps, clauses(lines)) for ps, lines in got], []
+                for cl in dict.fromkeys(tuple(c) for _, cls in ways for c in cls if c != ['True()']):
+                    rest = sorted((p for ps, cls in ways if list(cl) not in cls for p in ps), key=str)
+                    out.append([f'AreaCheckObject("{self.name(*p)}",Player1)' for p in rest] + list(cl))
+                return tilde(m[1], unclause(out))
             return f'IF {once((places, m[1]), work)} THEN BEGIN'
 
         def rewrite(m):
@@ -1569,6 +1577,13 @@ def selftest():
     away, beside = sorted(w.blocks(w.run()[0]['DS8'].lstrip('\n'))[-2:], key=lambda b: 'D2RG37' in b)
     assert not w.problems and 'DSAT4202_DS9' in away and 'AreaCheckObject("D2RG42",Myself)' in away, away
     assert '  InMyArea("DS9")\n  !IsActive("DS9")\n  AreaCheckObject("D2RG37",Myself)' in beside and 'DSA' not in beside, beside
+    # the start states of a talk held in both regions: one test each, right in both (Matthias lost the kaisharga in the room)
+    both = {'G0010001': talk.replace('True()', '\n  InMyArea("DS9")\n  Global("A","GLOBAL",1)\n') % ('True()', 'SetGlobal("A","GLOBAL",2)')}
+    w = World({0x42: area, 0x37: dict(area, script='D2RG37')}, {'D2RG42': init, 'D2RG37': ''}, both, {(0x42, 2)})
+    first = w.run()[0]['G0010001'].split('THEN BEGIN')[0]
+    assert not w.problems and [ln.strip() for ln in first.split('\n')[3:-1]] == [
+        'OR(2)', 'AreaCheckObject("D2RG42",Player1)', 'InMyArea("DS9")', 'Global("A","GLOBAL",1)',
+        'OR(2)', 'AreaCheckObject("D2RG37",Player1)', '!Global("DSAT4202_DS9","GLOBAL",2)'], first
     # who is taken to a room gets his orders there after he has come (D2RG3B's jann stayed peaceful)
     take = talk % ('True()', '\n      '.join(('Activate("DS8")', 'ChangeEnemyAlly("DS8",255)', 'CreateCreature("D1C00007",[5736.2136],0)',
                                    'MoveGlobal("D2RG42","DS8",[5736.2136])')))
