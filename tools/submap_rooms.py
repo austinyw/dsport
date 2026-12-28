@@ -346,7 +346,7 @@ class World:
                     for a, x, px, py in moved:
                         if a.startswith(self.tag + 'RG'):
                             r2 = int(a[4:], 16)
-                            if self.game == 'ds1':        # DS1's guides, who climb along; one creature per name
+                            if self.leveled(r2):          # the guides, who climb along; one creature per name
                                 self.taken.add((r2, x))
                             self.homes[r2][x].add(self.place(r2, px, py))
                     if len(near) == 1:
@@ -378,8 +378,11 @@ class World:
         """Whether creature name may stand anywhere in region r, made beside someone. In a region of two levels only where
         that is done in r itself: D1RG0F makes the beetles 150 beside the party, and they still stand in D1RG1E's lower
         caves. Other DS1 regions keep the coarser answer (ds1-parts-roam-per-region: 1D's wyverns 160)."""
-        levels = self.game == 'ds1' and any(p.levels for p in submaps.PARTS.get(r, ()))
-        return name in self.mobile and (not levels or r in self.roam.get(name, {r}))
+        return name in self.mobile and (not self.leveled(r) or r in self.roam.get(name, {r}))
+
+    def leveled(self, r):
+        """Is region r cut into levels that the party climbs between (DS1's 1E)?"""
+        return self.game == 'ds1' and any(p.levels for p in submaps.PARTS.get(r, ()))
 
     def of_init(self, r, block):
         """Whether block belongs to region r's init (bafbuild: it tests the region area and DS_AREA). A block with the
@@ -474,7 +477,7 @@ class World:
             return lines
         here = {c[1] for c in ctx if c[0] == r}
         climb = set()                                     # the level the party climbs to: it still stands on the other one
-        if self.game == 'ds1' and len(here) == 2 and any(p.levels for p in submaps.PARTS[r]):
+        if len(here) == 2 and self.leveled(r):
             climb = {self.place(r, m[3], m[4]) for m in map(LEAVE.search, lines)
                      if m and m[1] == f'{self.tag}RG{r:02X}' and 'ActionOverride(Player1,' in m.string}
             here = here - climb if len(climb) == 1 else here
@@ -561,7 +564,7 @@ class World:
             m = re.match(r'SetScriptName\("(DS\d+)","(\w+)"\)', ln)
             if m and fresh[m[1]]:                          # the copy made last gets a name of its own
                 named[m[2]] = fresh[m[1]].pop()
-            if self.game == 'ds1':                        # the cull of copies elsewhere: all of it there, in one mail
+            if self.leveled(r):                           # the cull of copies elsewhere: all of it there, in one mail
                 m1 = CULLED.match(ln)
                 if m1 and o in homes and o not in made and not self.roams(r, o):
                     culls[m1[2]] = homes[o]
@@ -755,6 +758,10 @@ class World:
                 his += [a for a in post[q] if (ARMED.match(a) or [0, 0])[1] == base(x)[2:]]
             if his:
                 post[q] = [a for a in post[q] if a not in his]
+                if self.leveled(r):
+                    his = self.once(r, q, x, his, out, at, next(k for k, a, y, _, _ in taken if (a, y) == (self.name(r, q), x)), to)
+                if not his:
+                    continue
                 k = self.number(r, q, [f'InMyArea("{x}")'] + his)
                 at[max([first[q]] + recalls)].append(f'SetGlobal("DSQ{r:02X}{"M" if q is MAIN else f"{q:02d}"}_{k}","GLOBAL",1)')
         for p, acts in post.items():
@@ -787,6 +794,25 @@ class World:
                 stay = [ln for ln in out if ln not in gone]
                 out = stay + ['SmallWait(3)'] * any(ln.startswith('ActionOverride("') for ln in stay) + gone
         return out
+
+    def once(self, r, q, x, his, out, at, move, to):
+        """HIS: the orders that the list mails to place q for x, whom its line MOVE takes there. The party's place may be x's
+        home too, and the list gives them here as well. All but his count (COUNT_OFF) may run twice; with it D1RG1E's
+        ambassador was counted off here and there. Behind the move only the mail counts. Before it the order is his, if he
+        is here (he takes it along: the move comes before his turn), and is mailed only if he was last seen at q: the mail
+        gets the value of that note, and 1 posts it. Returns the orders for the mail."""
+        for j, ln in enumerate(out):
+            if ln and ln in his and COUNT_OFF.match(ln) and to(ln, x):
+                if j < move:
+                    his = [a for a in his if a != ln]
+                    k = self.number(r, q, [f'InMyArea("{x}")', ln])
+                    mail = f'DSQ{r:02X}{"M" if q is MAIN else f"{q:02d}"}_{k}'
+                    self.watch[r].add((x, 'AT'))
+                    at[j] += [f'SetGlobal("{mail}","GLOBAL",0)', f'AddGlobals("{mail}","{self.flag(r, q, x, "AT")}")']
+                    self.refs[r] += 1
+                else:
+                    out[j] = None
+        return his
 
     def arm(self, r, who, here, made, out, post, first, recalls, at, taken):
         """A walk that goes by mail takes along what tells his handler to wait for its end (TN<oid>): set in the list, the
