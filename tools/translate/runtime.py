@@ -83,6 +83,7 @@ class _Encoder:
         self.pre, self.slots = [], {}
         self.post = []              # after the call
         self.several = False        # does a query measure to an object that can have copies?
+        self.anywhere = False       # does the test only ask whether b is in the region (C.REGION_REACH)?
         self.marks = False          # an operand is an object that may be a party member (translate/fields.py)
 
     def slot(self, key, acts):
@@ -242,6 +243,16 @@ class _Encoder:
         out = out[::-1] + [(self.point(f'"{me}_{k}"'), f'{me}_{k}') for k in range(2, placed + 1)]
         return 'of(' + ','.join(f'o({k},{n})' for k, n in out) + ')'
 
+    def source(self, a, b, refs):
+        """The side of a query it measures from. Where the distance itself does not matter (`< 900`), any place in the
+        region does for one of several copies: that of a match of b, which then is not counted, or the party's."""
+        try:
+            return self.objects(a, True)
+        except _No:
+            if not self.anywhere or refs[0] is None or b[0] != 'name':
+                raise
+        return self.objects(b, True) if refs[0] == refs[1] else f'of({self.point("Player1")})'
+
     def query(self, ins):
         """RANGE(a, b) and NEXTTO(a, b), the same below 2, and GET_LOS(a, b, r)."""
         a, b = (C.unwrap(x) for x in ins.args[:2])
@@ -258,7 +269,7 @@ class _Encoder:
             raise _No('an object and itself')                 # two registers
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
-        args = f'{self.objects(a, True)},{self.objects(b)},{int(same)},{self.geometry()}'
+        args = f'{self.source(a, b, refs)},{self.objects(b)},{int(same)},{self.geometry()}'
         if ins.name == 'GET_LOS':
             self.reads.add('%sight')
             return f'los({self(ins.args[2])},{args})'
@@ -506,6 +517,14 @@ class _Encoder:
             from translate import fields
             mine, its = (fields.object_number(self, x) for x in (e[1][0], e[1][2]))
             return f'{BIN[ORDER[e[1][1]]]}({mine},{its})'
+        if C.GAME == 'ds2' and t == 'bin' and len(e[1]) == 3 and not self.anywhere and C.unwrap(e[1][0])[0] == 'call' and \
+                C.unwrap(e[1][0])[1].name == 'RANGE' and isinstance(n := C.static(e[1][2], self.env, self.chunk), int) and \
+                n >= C.REGION_REACH:
+            self.anywhere = True
+            try:
+                return self(e)
+            finally:
+                self.anywhere = False
         if t == 'bin' and len(e[1]) == 3:
             from translate import fields
             if (text := fields.class_test(self, *e[1])) is not None:
@@ -837,6 +856,24 @@ def _coord(enc, e):
             enc.reads.add(name)
             return f'g({name})'
     return enc(e)
+
+
+def nearest(near, names, cases, env, chunk, ctx):
+    """[actions] of cases[k] for the k-th of the creatures `names` that is nearest to the object `near`; a dead or absent
+    one is 999 away. None when that can't be asked."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        at = f'of({enc.point(near)})'
+        d = [f'near({at},of(o({enc.point(chr(34) + n + chr(34))},{n})),0,{enc.geometry()})' for n in names]
+    except _No:
+        return None
+    text = str(len(names) - 1)
+    for k in reversed(range(len(names) - 1)):
+        test = '1'
+        for other in d[k + 1:]:
+            test = f'land({test},le({d[k]},{other}))'
+        text = f'if({test},{k},{text})'
+    return _call(enc, '|'.join([text] + [x for k, acts in cases.items() for x in (f'#{k}', *acts)]), ctx)
 
 
 def by_case(which, cases, env, chunk, ctx):
