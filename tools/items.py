@@ -378,9 +378,9 @@ def quantity_counts(bt):
 
 
 def made_count(types, rec):
-    """The first number of a CreateItem that makes record `rec`: how many of a stack (ammunition, darts and thrown daggers:
-    row flag 0x02), else its charges. The quantity of anything else is its effect id: a DS2 one-use scroll with quantity 70
-    and 1 charge works once."""
+    """The first charge word of an item made from record `rec` (carried, laid on the ground, or by CreateItem): how many
+    of a stack (ammunition, darts and thrown daggers: row flag 0x02), else its charges. The quantity of anything else is
+    its effect id: a DS2 one-use scroll with quantity 70 and 1 charge works once."""
     i = rec.get('item_index', -1)
     if 0 <= i < len(types) and types[i].placement in (11, 12) and types[i].flags & 0x02 and rec.get('quantity', 0) > 1:
         return rec['quantity']
@@ -525,15 +525,6 @@ def charged_id(bt, rec):
     if rec['rdff'] not in CHARGE_ALWAYS[ds2] and (sid > CHARGE_LAST[ds2] or bt.placement in CHARGE_NOT_PLACED):
         return None
     return sid or None
-
-
-def carried_count(bt, rec):
-    """The first charge word of a carried item: the count of a stack, else its charges (the quantity of a charged item
-    or of a missile weapon that does not stack is an effect id: a wand of 143 has 75 charges)."""
-    n = rec.get('quantity', 1)
-    if n <= 1 or bt is not None and (not quantity_counts(bt) or charged_id(bt, rec) is not None):
-        return rec.get('charges', 0)
-    return n
 
 
 def stays_empty(bt):

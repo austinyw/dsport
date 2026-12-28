@@ -31,7 +31,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
-from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, scriptcache, stores
+from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -406,6 +406,7 @@ def extract(regions=None, reason=None):
     print(f'  {len(subs)} area parts, {submap_rooms.write_rooms(subs, areas, src, "ds1")} scripts of theirs')
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
+    print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     # area sources: <src>/areas/<AREA>.yaml + png
     for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
@@ -650,9 +651,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
                 if old in counts:
                     counts[new] = counts[old]
-            ctx.instance_counts = counts
+            ctx.instance_counts, ctx.made = counts, set()
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values(), made=ctx.made)} action lines added for their other instances')
         finally:
             if ctx._ahead:                      # else leaving the pool waits for its queued jobs
                 ctx._ahead.close()
@@ -1028,6 +1029,7 @@ def compile_game(lay=paths.DS1):
         write_counts(lay.ovr)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
+    print(f"  {spells.write_splspec(lay.ovr)} splspec.2da rows")   # after the last SPL
     # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's
     # strref 10309, past our TLK's end; rest-fire-rings-healing)
     feedback = feedback_refs(strref, 'ds2' if lay.name == 'ds2' else 'ds1')
