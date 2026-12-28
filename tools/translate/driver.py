@@ -1112,7 +1112,7 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
             raise
     finally:
         C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
-    tryhints.stale(f'dialog {name}')
+    tryhints.stale(f'dialog {name}', 'tries', ctx.game, tryhints.key(item))
     return False, None
 
 
