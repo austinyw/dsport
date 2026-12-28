@@ -2487,19 +2487,20 @@ class DialogBuilder:
     def break_page(self, chunk, addr, stack, env, actions):
         """The walk goes on at `addr` from a page of its own (dsrc.HELPER): actions.PAGE_BREAKS. Of the variables the code
         ahead reads it knows this chunk's locals, gnum[13] (the room) and what `actions` may still have to write; the rest
-        is read in the game. So the paths to a room share the page, and WIDEN does not count them. gname[8] goes too:
-        only REQUESTs that do not use it name it before it is set again."""
+        is read in the game. So the paths to a room share the page, and WIDEN does not count them. gname[8] and GETXY's
+        cell go too: only REQUESTs that do not use them name them. Only the innermost caller does anything after a fall
+        (9@0x0328); the others end the script."""
         stale = stale_writes(actions)
-        ahead = [self.reads_ahead(*at) for at in ((chunk, addr), *stack)]
+        ahead = [self.reads_ahead(*at) for at in ((chunk, addr), *stack[-1:])]
         read = None if None in ahead else set().union(*ahead)
-        calls = {(), (chunk,), *((c,) for c, _ in stack)}          # whose locals are still in use
+        calls = {(), (chunk,), *((c,) for c, _ in stack[-1:])}          # whose locals are still in use
         known = {k for k in env if isinstance(k, tuple) and (
             k[0] in ('cmp', 'cmpo') or k[2:] in calls and (read is None or k in read or C.scratch_name(k)) and (
                 k == ('gnum', 13) or k[0][0] == 'l' and k[2:] == (chunk,) or C.scratch_name(k) in stale or
                 C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in stale))}
-        names = [str(k) for k in known]
-        env = {k: v for k, v in env.items() if k in known or isinstance(k, str) and k != 'accum' and k not in C.OTHER_KEYS
-               and ('(' not in k or any(k.endswith(x) for x in names))}         # `_sum(..)`, `_mask(..)`: about a variable
+        names = [str(k) for k in known]                    # an entry `_sum(..)`, `_mask(..)` is about a variable
+        env = {k: v for k, v in env.items() if k in known or isinstance(k, str) and k != 'accum' and
+               k not in C.OTHER_KEYS + C.GETXY_KEYS and ('(' not in k or any(k.endswith(x) for x in names))}
         limit, self.widen_limit = self.widen_limit, MAX_NEST
         env, key = self.widen('break', chunk, addr, stack, env, actions)
         self.widen_limit = limit
