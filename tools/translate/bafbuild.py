@@ -59,7 +59,12 @@ DEAD_OWNER = '_dying'        # in a resume point's locals: the area script runs 
 GETXY_STATE = C.GETXY_KEYS   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
+SAME_UNIT = object()     # cut's answer when the page would only resume at itself: the walk goes on
 CELLS = '_cells'         # a resume point's entry with what an instruction ahead works on (cut, teleport_locals)
+# Code whose cuts carry the creature of teleport_locals and not the numbers, which the script reads when it runs: GPL 197
+# draws one of nine cells for the townsman it made (CLONE @0x0530) and sends him there (GOXY @0x0682). The evening's four filled
+# MAX_LOCAL_VARIANTS, and by day the creature was lost with the numbers: he stood at the edge of the map
+CELL_WHEN_IT_RUNS = {('ds2', 197): (0x0541, 0x06BA)}
 CARRIED_REGS = (C.REG_OTHER, C.REG_OTHER1)
 FIXED_REF = re.compile(r'(?:"[^"]+"|Player\d)$')     # an object that a later tick's script still means the same by
 MAX_CELLS = 8           # InitBuilder.cell_choices: cells of one TELEPORT, a block each
@@ -452,6 +457,7 @@ class InitBuilder:
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
+        self.still, self.split_at = False, None     # _run: is a join cut at an instruction that only split the path?
         self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         self.cands = {}          # chunk key -> addresses where control flow can meet (join_points)
@@ -773,6 +779,10 @@ class InitBuilder:
                 6 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'idle_host', [(c[1], a) for c, a in stack], hit=byid.on_actor):
             regs['_idle_host'] = env['_owner'][0]    # gname[6], the scenery whose idle or sight handler this is
+        if getattr(self, 'dead', False) and self.gname.get(6) and '_reg6' not in env and C.reads_reg_from(
+                self.ctx, key[1], addr, 'corpse_cell', [(c[1], a) for c, a in stack],
+                hit=lambda i: i.name == 'GETXY' and C.unwrap(i.args[0])[:3] == ('var', 'gname', 6)):
+            regs['_reg6'], regs['_regid6'] = self.gname[6], self.owner      # who died, by name: it lies there still
         # whose event this is, only when the dialog tests it (core.actor_formula); an attacker the path does not
         # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
         # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
@@ -1216,6 +1226,7 @@ class InitBuilder:
             env0['_usewith_point'] = self.owner         # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            env0['_click_here'] = self.click_owner         # not passed on to dialogs: Myself is the clicked copy here
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
                 env0['_click_point'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -1467,12 +1478,7 @@ class InitBuilder:
             ins = ch.ins[i]; n = ins.name
             if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     @staticmethod
@@ -1598,12 +1604,7 @@ class InitBuilder:
                     DialogBuilder._reads(ins.args[1:], cid, reads)
                     if var not in reads:
                         continue
-                if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                    todo.append(gplir.addr_of(ins.args[0]))
-                elif n == 'IFCOMPARE':
-                    todo.append(gplir.addr_of(ins.args[1]))
-                if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                    todo.append(a + ins.size)
+                todo.extend(self.next_code(ch, ins))
         self.cells[key, addr] = live
         return live
 
@@ -1639,12 +1640,7 @@ class InitBuilder:
             found = C.uses_register(ins, reg)
             if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
                 continue
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         self.reg_reads[at] = found
         return found
 
@@ -1663,12 +1659,7 @@ class InitBuilder:
                 continue
             if reads(ins):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     def loop_counter(self, key, addr, env, held):
@@ -1812,7 +1803,8 @@ class InitBuilder:
         self.flush(env, actions)
         actions.extend(R.save_cells(env, self.ctx))
         for dying, path, actions in self.dying_cut(path, actions):
-            self.cut_to(key, addr, stack, env, path, actions, why, dying)
+            if self.cut_to(key, addr, stack, env, path, actions, why, dying) is SAME_UNIT:
+                return SAME_UNIT
 
     def dying_cut(self, path, actions):
         """The cuts one cut makes -> [(dying, path, actions)]. A creature that dies gets one script pass, so in its
@@ -1891,6 +1883,9 @@ class InitBuilder:
             fixed = self.code_after(key, addr)[1]
             cells = {k: v for k, v in cells.items() if isinstance(k, tuple) and k not in fixed}
         cells = tuple(sorted(((k, v) for k, v in cells.items() if k not in carried), key=repr))
+        first, last = CELL_WHEN_IT_RUNS.get((self.ctx.game, key[1]), (0, 0)) if key[0] == 'GPL ' else (0, 0)
+        if first <= addr < last:
+            cells = tuple(x for x in cells if isinstance(x[0], str))
         if cells:
             seen = {x[1] for r in here for x in r[3] if x[0] == CELLS}
             if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
@@ -1898,6 +1893,8 @@ class InitBuilder:
         if dying:
             locs += ((DEAD_OWNER, True),)
         rk = (key, addr, stack, locs)
+        if why == 'join' and self.still and self.resume_ids.get(rk) == self.unit:
+            return SAME_UNIT                               # it would resume at itself for ever (GPL 197@0x0500)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
@@ -2355,7 +2352,7 @@ class InitBuilder:
 
     def _run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
-        steps = 0
+        steps, last = 0, None
         while True:
             steps += 1
             if steps > MAX_STEPS:
@@ -2374,8 +2371,13 @@ class InitBuilder:
             if self.side_ret is None and addr in self.join_points(key):
                 p = (key, addr, stack)
                 if (p in self.joins or p[:2] in self.joins) and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
-                    return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
+                    # `still`: idvars.pick split the path at this instruction, which has not run yet
+                    self.still = p in (last, self.split_at if steps == 1 else None) and not C.actor_unknown(env)
+                    got = self.cut(key, addr, stack, env, path, actions, 'join')    # build_units
+                    if got is not SAME_UNIT:
+                        return got
                 self.trail.append(p); self.visits[p] += 1
+            last, self.split_at = (key, addr, stack), None
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
             if n not in ('IF', 'WHILE'):
                 C.HERE[:] = cid, addr
@@ -2428,6 +2430,7 @@ class InitBuilder:
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, addr, stack, env, path, actions, 'branch budget')
                 actions = self.prefix(path, actions)
+                self.split_at = (key, addr, stack)
                 self.run(key, addr, stack, idvars.split(env, way[1]), C.simplify(('and', [path, f])), actions, depth + 1)
                 env = idvars.split(env, way[2])
                 path = C.simplify(('and', [path, C.negate(f)])); continue
@@ -3815,6 +3818,10 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts.append(CONTINUE)
             elif go_on and acts[-1:] != [CONTINUE]:
                 acts = acts + [CONTINUE]
+            elif acts and all(a.startswith('//') for a in acts):
+                # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
+                # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
+                acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
@@ -5183,11 +5190,13 @@ def follow_blocks(ctx, oid):
     fw = C.follow_walk_var(oid)
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        alone, tgt = tgt.startswith(C.ONE_FOLLOWS), tgt.removeprefix(C.ONE_FOLLOWS)
         if not out:
             out = patrol.lane_blocks(oid) if mates else follow_solid(oid, fw)
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
-                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n')
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                + (f'  Global("{C.FOLLOWS_ALONE}","LOCALS",1)\n' if alone else ''))
         ghost = '' if mates else follow_ghost(1)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'

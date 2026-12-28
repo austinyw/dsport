@@ -83,6 +83,7 @@ class _Encoder:
         self.pre, self.slots = [], {}
         self.post = []              # after the call
         self.several = False        # does a query measure to an object that can have copies?
+        self.anywhere = False       # does the test only ask whether b is in the region (C.REGION_REACH)?
         self.marks = False          # an operand is an object that may be a party member (translate/fields.py)
 
     def slot(self, key, acts):
@@ -242,6 +243,16 @@ class _Encoder:
         out = out[::-1] + [(self.point(f'"{me}_{k}"'), f'{me}_{k}') for k in range(2, placed + 1)]
         return 'of(' + ','.join(f'o({k},{n})' for k, n in out) + ')'
 
+    def source(self, a, b, refs):
+        """The side of a query it measures from. Where the distance itself does not matter (`< 900`), any place in the
+        region does for one of several copies: that of a match of b, which then is not counted, or the party's."""
+        try:
+            return self.objects(a, True)
+        except _No:
+            if not self.anywhere or refs[0] is None or b[0] != 'name':
+                raise
+        return self.objects(b, True) if refs[0] == refs[1] else f'of({self.point("Player1")})'
+
     def query(self, ins):
         """RANGE(a, b) and NEXTTO(a, b), the same below 2, and GET_LOS(a, b, r)."""
         a, b = (C.unwrap(x) for x in ins.args[:2])
@@ -258,7 +269,7 @@ class _Encoder:
             raise _No('an object and itself')                 # two registers
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
-        args = f'{self.objects(a, True)},{self.objects(b)},{int(same)},{self.geometry()}'
+        args = f'{self.source(a, b, refs)},{self.objects(b)},{int(same)},{self.geometry()}'
         if ins.name == 'GET_LOS':
             self.reads.add('%sight')
             return f'los({self(ins.args[2])},{args})'
@@ -287,6 +298,9 @@ class _Encoder:
     def cell(self, axis, ref):
         if ref == loops.ME:                   # a member of the party, in a loop over it (translate/loops.py)
             return f'{"my" if axis else "mx"}({self.geometry()})'
+        here = self.env.get('_click_here')
+        if here is not None and ref == f'"{C.obj_script_name(here)}"' and not self.ctx.placed_actor(here):
+            ref = 'Myself'                    # the clicked copy of scenery: its script runs on the info point (GPL 9@0x0399)
         return f'{"cy" if axis else "cx"}({self.point(ref)},{self.geometry()})'
 
     def creature(self, e):
@@ -506,6 +520,14 @@ class _Encoder:
             from translate import fields
             mine, its = (fields.object_number(self, x) for x in (e[1][0], e[1][2]))
             return f'{BIN[ORDER[e[1][1]]]}({mine},{its})'
+        if C.GAME == 'ds2' and t == 'bin' and len(e[1]) == 3 and not self.anywhere and C.unwrap(e[1][0])[0] == 'call' and \
+                C.unwrap(e[1][0])[1].name == 'RANGE' and isinstance(n := C.static(e[1][2], self.env, self.chunk), int) and \
+                n >= C.REGION_REACH:
+            self.anywhere = True
+            try:
+                return self(e)
+            finally:
+                self.anywhere = False
         if t == 'bin' and len(e[1]) == 3:
             from translate import fields
             if (text := fields.class_test(self, *e[1])) is not None:
@@ -547,29 +569,28 @@ def store(target, e, env, chunk, ctx):
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
 _ACTING = re.compile(r'\b(?:put|turn|dup|snap|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone|lay|stand)\(')
-_TAKES = set()      # ... the ones among them that only take items away
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
 def reset_calls():
     """Forget the calls (call_scope): for a dialog job, and for each try of one (driver._start_try)."""
-    global _ACTS, _TAKES, _READS
-    _ACTS, _TAKES, _READS = set(), set(), {}
+    global _ACTS, _READS
+    _ACTS, _READS = set(), {}
 
 
 class call_scope:
-    """`with call_scope():` one dialog job runs on empty _ACTS, _TAKES and _READS, and the caller's are back afterwards. A job
+    """`with call_scope():` one dialog job runs on empty _ACTS and _READS, and the caller's are back afterwards. A job
     names its texts by their place in its own list (driver._TRA_BASE), so @900000005 is another text in the next job:
     kept over, a pool worker took its calls for those of whatever job it did before, and the dialog depended on which
     worker built it (GPL 164@0x03ed a TODO or not, G016005A's reset of L016N00; dialog-action-order-hash-seed)."""
     def __enter__(self):
-        self.saved = _ACTS, _TAKES, _READS
+        self.saved = _ACTS, _READS
         reset_calls()
         return self
 
     def __exit__(self, *exc):
-        global _ACTS, _TAKES, _READS
-        _ACTS, _TAKES, _READS = self.saved
+        global _ACTS, _READS
+        _ACTS, _READS = self.saved
         return False
 
 
@@ -578,8 +599,6 @@ def _call(enc, text, ctx):
     token = f'SetToken("DSOP",{ctx.string_ref(text)})'
     if '|' in text or _ACTING.search(text):
         _ACTS.add(token)
-        if C.GAME == 'ds2' and '|' not in text and set(_ACTING.findall(text)) == {'take('}:
-            _TAKES.add(token)
     _READS[token] = frozenset(re.findall(r'\bg\((\w+)\)', text))
     return CALL[1:] + pre + [token] + CALL + post
 
@@ -842,6 +861,24 @@ def _coord(enc, e):
     return enc(e)
 
 
+def nearest(near, names, cases, env, chunk, ctx):
+    """[actions] of cases[k] for the k-th of the creatures `names` that is nearest to the object `near`; a dead or absent
+    one is 999 away. None when that can't be asked."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        at = f'of({enc.point(near)})'
+        d = [f'near({at},of(o({enc.point(chr(34) + n + chr(34))},{n})),0,{enc.geometry()})' for n in names]
+    except _No:
+        return None
+    text = str(len(names) - 1)
+    for k in reversed(range(len(names) - 1)):
+        test = '1'
+        for other in d[k + 1:]:
+            test = f'land({test},le({d[k]},{other}))'
+        text = f'if({test},{k},{text})'
+    return _call(enc, '|'.join([text] + [x for k, acts in cases.items() for x in (f'#{k}', *acts)]), ctx)
+
+
 def by_case(which, cases, env, chunk, ctx):
     """[actions] that do what `cases` ('#<id>', action, ..., '#<id>', ...) says for the object whose id the expression
     `which` gives (a variable, or text), or for the speaker (Myself)."""
@@ -1008,9 +1045,7 @@ def before_page(actions, call, reads):
     if BREAK in actions:
         head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
     for a in rest:
-        # it moves or changes things (orders, items, fields); taking an item writes no variable, so a call that reads
-        # nothing but variables may run ahead of it (`gnum[19] > gnum[18]`, DS2 GPL 101@0x05af)
-        if a in _ACTS and ('@' in reads or a not in _TAKES):
+        if a in _ACTS:                                    # it moves or changes things (orders, items, fields)
             return None
         own, new = _OWN.fullmatch(a), _CREATES.fullmatch(a)
         if new and not any(f'"DS{new[1]}"' in c for c in call):

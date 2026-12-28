@@ -265,6 +265,10 @@ def ds2_request(code, ins, env, chunk, ctx):
             return runtime.view_other1(ctx), None       # who it is, the game knows (core.OTHER1_GLOBAL)
         from translate import runtime
         acts = runtime.orders(ins.args[2], ins.args[3], ['MoveViewPoint([@],0)'], env, chunk, ctx)
+        if acts is None and (C.GAME, chunk, ins.addr) == ('ds2', 74, 0x03A0):
+            # leaving the tent (74@0x0551): lnum[6|7] are 9,14 in place 1 only and else 0, that is the cell of the party
+            # (GETXY at 0x037f), which has just been sent to another area. The travel puts the view on it by itself
+            return [], None
         return (acts, None) if acts else ([], 'VIEW_CELL at a computed cell')
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
@@ -399,6 +403,10 @@ def ds2_missile(ins, env, chunk, ctx):
     at_object = C.static(ins.args[1], env, chunk) != 9999
     tgt = getattr(ctx, 'missile_to', (None, None))
     tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
+    if (chunk, ins.addr) == (137, 0x01D9) and not isinstance(b, int):
+        # the ward's jet: lnum[3] is 2 ** RAND(3), and each of 1, 2, 4, 8 sets the spell. The page's branch for any other
+        # value is never taken
+        return [], None
     if not isinstance(b, int):
         why = NO_MISSILE.get((chunk, ins.addr))
         return [], 'MISSILE of a computed spell' + (f'; no effect: {why}' if why else '')
@@ -413,6 +421,8 @@ def ds2_missile(ins, env, chunk, ctx):
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
         acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
+    elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
     if cast:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
@@ -1245,6 +1255,68 @@ def mask_step(ins, env, chunk):
 # gnum[101] = 2 where he agreed to half as much again, 1 where he did not (0x029a runs only above 1).
 VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
 VALUE_FORKS_DS1 = {(159, 0x029a): (('var', 'gnum', 101), (2,)), (159, 0x056d): (('var', 'gnum', 101), (1, 2))}
+
+
+# DS2 GPL 9, the fall through a grate of the arena (region 43). Every grate lies in room 2 (gnum[13] & 15; its border,
+# GPL 21@0x0364, holds all the boxes of MAS 67), so gnum[13] is known where GPL 21@0x0001 clears the room the
+# party falls from (at its COMPARE: a page before it forgets what the call knew).
+# (chunk, address) -> (the variable, its bits set, its bits clear, the place the routine returns to).
+KNOWN_BITS = {(21, 0x008e): (('var', 'gnum', 13), 2, 13, (9, 0x15aa))}
+# What GPL 21@0x0001 does to the creatures of room 2 there prints nothing: a script runs it, as its tests multiplied the
+# transition (22 MB). What sets gflag[34] between the two parts (0x011c) stays in the dialog, whose later code reads it.
+# (chunk, address) -> (the end of the part that a script runs whole, the place its routine returns to or None).
+SCRIPT_PARTS = {(21, 0x00a0): (0x011c, (9, 0x15aa)), (21, 0x0143): (0x0184, (9, 0x15aa))}
+# lnum[8] at this COMPARE, the room below: the five grates that open (3090) lead to 1, 3, 4 and 7. Those over 2 and 255
+# (all 3091, "set solidly into the stone") never open: no fall.
+FALLS = {(9, 0x15b3): (('var', 'lnum', 8), (1, 3, 4, 7))}
+
+
+def falls(ins, env, chunk):
+    """[(formula, {key: value})] for a COMPARE of FALLS, one way per value it can have (the last one for any other); [] when
+    it has none of them; None: no such COMPARE, or the value is known."""
+    u, vals = FALLS.get((chunk, ins.addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    if u is None:
+        return None
+    key = C.var_key(u, chunk)
+    if key in env:
+        return None if type(env[key]) is not int or env[key] in vals else []
+    return [(f, {key: x}) for f, x in _value_cases(u, vals, env, chunk)]
+
+
+def know_bits(ins, env, chunk, stack):
+    """Notes in env what KNOWN_BITS says holds at `ins`."""
+    v, on, off, back = KNOWN_BITS.get((chunk, ins.addr), (None, 0, 0, None))
+    if v is None or C.GAME != 'ds2' or not stack or stack[-1] != back:
+        return
+    old = env.get(C.var_key(v, chunk))
+    if old is None or C.is_bits(old) and len(old) == 3:
+        _, s, c = old or ('bits', 0, 0)
+        env[C.var_key(v, chunk)] = ('bits', s & ~off | on, c & ~on | off)
+
+
+# GPL 9's noises at a grate and its disarmed trap: one page with the rolled text in a token (DialogBuilder.roll_page) in every
+# try, not only in a collapsed dialog: forked, "With a skillful twist of her wrist, .." came on three pages.
+ROLLED_PAGES = {(9, 0x089a), (9, 0x1127)}
+
+
+def rolled_page(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in ROLLED_PAGES
+
+
+# Places in a DS2 fall where the dialog goes on from a page of its own (dsrc.HELPER, passes by itself): room 2 is cleared,
+# the room below is filled; the party leaves behind the last. Without them the tests of the parts multiplied: 2,880 exits
+# on one page, a dialog of 22 MB that GemRB took 11 s to open.
+PAGE_BREAKS = {(9, 0x160c), (9, 0x1648)}
+
+
+def page_break(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in PAGE_BREAKS
+
+
+def script_part(ins, chunk, stack):
+    """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
+    return stop if back is None or stack and stack[-1] == back else None
 
 
 def value_forks(ins, env, chunk):
@@ -2756,6 +2828,8 @@ def _map_action(ins, env, chunk, ctx):
         return [], 'GOXY with a computed cell/object'
     if n == 'FETCH' and (acts := _fetch(ins, env, chunk, ctx)) is not None:
         return acts, None
+    if n == 'FOLLOW' and (acts := _follow_nearest(ins, env, chunk, ctx)):
+        return acts, None
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
@@ -2828,13 +2902,46 @@ def _map_action(ins, env, chunk, ctx):
         if env.get(f'_reg{C.REG_OTHER}') and isinstance(oid, int) and (
                 not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
             return [], None
-        return [], f'{n} picks the nearest of several'
+        return [], None if _nearest_follows(ins, chunk, env, ctx) else f'{n} picks the nearest of several'
     if n == 'PASS_TIME' and isinstance(v := C.static(ins.args[0], env, chunk), int) and v > 0:
         # n combat rounds of 60 DS seconds each (core.CLOCK): GPL 47@0x049a, a look into the sleeping giant's pockets
         return [f'AdvanceTime({v * 60 * C.CLOCK_TICKS // C.TICKS_PER_SEC})'], None
     if n == 'FETCH' and (chunk, ins.addr) in NO_SUCH_ITEM:
         return [], f'FETCH; no effect: {NO_SUCH_ITEM[chunk, ins.addr]}'
     return [], f'no mapping for {n}'
+
+
+def _nearest_follows(ins, chunk, env, ctx):
+    """Is the statement behind the RANGE at `ins` a FOLLOW by the match it found, which _follow_nearest translates?"""
+    ch = ctx.chunk(chunk)
+    k = ch.index(ins.addr + ins.size)
+    return k is not None and ch.ins[k].name == 'FOLLOW' and bool(_follow_nearest(ch.ins[k], dict(env), chunk, ctx, True))
+
+
+def _follow_nearest(ins, env, chunk, ctx, ask=False):
+    """FOLLOW(target, gname[8]) of the match a RANGE found nearest to `_reg8_near`, one of several placed copies (GPL
+    261@0x0c86: of the three giants the one next to their leader goes with him) -> actions, or None. The order is kept
+    for the kind (OR<oid>), so the copy the game finds nearest gets a mark, and only it walks (driver.ONE_FOLLOWS).
+    ask: only whether it can be done."""
+    who = C.unwrap(ins.args[1])
+    oid, near = env.get(f'_regid{C.REG_OTHER}'), env.get(f'_reg{C.REG_OTHER}_near')
+    if C.GAME != 'ds2' or who[:3] != ('var', 'gname', C.REG_OTHER) or not isinstance(oid, int) or not near or not ctx.placed_actor(oid):
+        return None
+    placed, made = ctx.copies(oid)
+    target = _obj_ref(ins.args[0], env, chunk, ctx)
+    if placed < 2 or made or not target:
+        return None
+    if ask:
+        return True
+    from translate import runtime
+    names = [C.obj_script_name(oid) + (f'_{k}' if k > 1 else '') for k in range(1, placed + 1)]
+    mark = lambda n, v: f'ActionOverride("{n}",SetGlobal("{C.FOLLOWS_ALONE}","LOCALS",{v}))'
+    acts = runtime.nearest(near, names, {k: [mark(n, int(n == me)) for n in names] for k, me in enumerate(names)},
+                           env, chunk, ctx)
+    if acts is None:
+        return None
+    k = ctx.follow(oid, C.ONE_FOLLOWS + target)
+    return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] + acts
 
 
 FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds

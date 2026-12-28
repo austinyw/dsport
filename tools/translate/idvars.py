@@ -32,7 +32,7 @@ LOOSE = set()                   # those of them a step (`v += 2`) changes: taken
 ROLLED = set()                  # those a REQUEST(8, who, 0, b) sets
 MONSTERS = {}                   # DS1: region -> [(creature, strength)] * SLOTS + [(None, strength past the end)]
 ENTRIES = set()                 # (chunk, address) that other chunks or triggers run
-_OPERANDS, _PREDS, _OTHERS = {}, {}, {}     # caches, per game data
+_OPERANDS, _PREDS, _OTHERS, _REACHING = {}, {}, {}, {}     # caches, per game data
 
 
 def monsters(path):
@@ -100,7 +100,7 @@ def scan(gpldata, field_types, monr):
     search, a step in a loop) is not among them."""
     import gpl
     from translate import core as C
-    for d in (VALUES, LOOSE, ROLLED, MONSTERS, ENTRIES, _OPERANDS, _PREDS, _OTHERS):
+    for d in (VALUES, LOOSE, ROLLED, MONSTERS, ENTRIES, _OPERANDS, _PREDS, _OTHERS, _REACHING):
         d.clear()
     if C.GAME == 'ds1' and monr:
         MONSTERS.update(monsters(monr))
@@ -341,6 +341,40 @@ def maybe_unset(ch, chunk, addr, key):
     return False
 
 
+def reaching(ch, chunk, addr, key):
+    """The values a SET of the local `key` can have left in it when the code of chunk `ch` comes to `addr`; None when that
+    is not known. Another routine's values are not among them: GPL 197@0x0500 makes one of the townsmen 124 and 128-130,
+    and only 197@0x06bc's schedule puts 61-73 into the same local."""
+    from translate import core as C
+    if len(key) == 2 or key in LOOSE or key in ROLLED:
+        return None
+    at = (chunk, addr, key)
+    if at in _REACHING:
+        return _REACHING[at]
+
+    def values(i):
+        tgt = C.unwrap(i.args[0]) if i.args else ()
+        if tgt[:1] != ('var',) or tgt[1] not in KINDS or C.var_key(tgt, chunk) != key:
+            return None                                    # does not write it
+        return (_values(i.args[1], chunk, VALUES.get) if i.name == 'SET' else None) or {None}
+    preds, todo, seen, out = _preds(ch, chunk), [addr], set(), set()
+    while todo:
+        a = todo.pop()
+        if a in seen:
+            continue
+        seen.add(a)
+        for p in preds.get(a, ()):
+            i = ch.ins[ch.index(p)]
+            if i.name == 'CALL_LOCAL' and p + i.size == a:         # what the routine sets on its way
+                out.update(*(values(c) or () for c in _reached(ch, gplir.addr_of(i.args[0]))))
+            got = values(i)
+            out |= got or set()
+            if got is None:
+                todo.append(p)
+    _REACHING[at] = None if None in out else frozenset(out)
+    return _REACHING[at]
+
+
 def nonzero(ch, addr, key, chunk):
     """Does `IF (v != 0)` stand right before the instruction at `addr`?"""
     from translate import core as C
@@ -370,6 +404,8 @@ def pick(ins, env, chunk, ch):
             every &= {o for o, _ in MONSTERS.get(region, ())} or every
         elif len(key) == 2 or maybe_unset(ch, chunk, ins.addr, key):
             every.add(0)
+        if C.GAME == 'ds2' and (got := reaching(ch, chunk, ins.addr, key)):
+            every &= got | {0}
         if nonzero(ch, ins.addr, key, chunk):
             every.discard(0)
         left = sorted(every - set(tried), key=lambda v: (v == 0, v))     # 0, "none", last
