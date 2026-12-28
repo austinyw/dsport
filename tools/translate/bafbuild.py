@@ -4270,9 +4270,15 @@ AFTER_FIGHT = {(94, 0x0fdf)}
 # No-orders handlers that run in the area script of every region that registers them, not only the first (second_hosts):
 # {game: {(object, chunk, offset)}}. DS1's object 1357 is the clock of the castle alarm: MAS 28 (region 1C) and MAS 29
 # (1D) both register GPL 10@0x012d, which brings Tara where the party is. Both area scripts can be running (GemRB keeps
-# an area going after the party left it), so its blocks run only where Player1 is. While the clock runs there is nothing
+# an area going while any party member is in it), so its blocks run only where Player1 is. While the clock runs there is nothing
 # to do: such a path gets no block, which without a Continue() would hold back the rest of the script for two minutes.
 REGION_CLOCKS = {'ds1': {(1357, 10, 0x012d)}}
+
+# No-orders handlers of one region each that make monsters where the party is, so they too run only where Player1 is.
+# Dark Sun drops a region's object triggers when the party changes region (DSUN.EXE 039D:0000), but GemRB runs an area's
+# script while any party member is in it, a dead one too, and the dead stay behind. DS1's wandering monsters of regions
+# 0F (object 2303) and 05 (1356): one handler, one clock and the same locals, registered on two objects.
+PARTY_CLOCKS = {'ds1': {(2303, 99, 0x0492), (1356, 99, 0x0492)}}
 
 
 def after_fight_latch(tv, i):
@@ -6209,7 +6215,7 @@ def translate_inits(ctx, regions, src_dir):
             sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
-            tail, head = [], []
+            tail, head, with_party = [], [], []
             pair = False                          # USEWITH of two carried items (carried_pair)
             if talker_click:                     # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
@@ -6293,6 +6299,9 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
+                if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
+                    with_party = ['InMyArea(Player1)']
+                    guard = guard + with_party
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
                     seen, latch = after_fight_latch(A.trig_var(letter, oid), i + 1)
                     add(blocks, ('area', rid), (-5, latch))
@@ -6419,7 +6428,7 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (order - 0.04, behind))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
-                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
+                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else with_party,
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
