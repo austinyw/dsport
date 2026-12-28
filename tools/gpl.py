@@ -84,7 +84,18 @@ _ALHENA = [(0x18, 'ACCUM', [('bin', (('bin', (_flag(138, 1), '&&', _flag(163, 0)
            (0x67, 'ENDIF', [])]
 # the Strength of who works at the grate, in a variable as GPL 138@0x0160 has it: only then does the port ask the game for it
 _STRENGTH = (0x16, 'SET', [('var', 'lnum', 2), ('field', ('special', 0x25), (23,))])
-ADDED = {('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
+# DS2 GPL 245 (the yuan-ti temple, D2RG37): "The party has vanquished the yuan-ti! They each gain 125,000 experience!"
+# (0x0713) has no AWARD behind it, as every other line that names an amount has, and nothing remembers that it was told: the
+# conche's way calls 0x04ed twice (GPL 256@0x04ab, 246@0x00d1), El's death (246@0x074f) and each later dying handler
+# once more. It pays now, and gflag[759], which no script uses, lets it come once. The rest still runs each time, for Surrakina's
+# warriors may come after the victory; lflag[2] ("the warriors disperse") starts at 0, or the second call tells that page
+# again (ds2-conche-victory-pages-xp).
+_VANQUISHED = [((0x70f, 'IF', None), [(0x18, 'ACCUM', [_flag(759, 0)]), (0x3e, 'IF', [('num', 0x760)])]),
+               ((0x75d, 'PRINT_STRING', [('num', 98), ('var', 'gstr', 3)]),
+                [(0x21, 'AWARD', [('num', 32766), ('num', 125000)]), (0x16, 'SET', [('var', 'gflag', 759), ('num', 1)]),
+                 (0x67, 'ENDIF', []), (0x16, 'SET', [('var', 'lflag', 2), ('num', 0)])])]
+ADDED = {('GPL ', 245): _VANQUISHED,
+         ('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
          ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
          ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)],
          # DS1 GPL 137 (the sewer grate): a hacked lock opens it, as a picked one does (0x0993, 0x0998)
