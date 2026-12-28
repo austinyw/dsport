@@ -77,6 +77,10 @@ BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)
 # the name a copy wears for one call (runtime._Encoder.copies): read, renamed and named back in one list, never mailed. From
 # a queue it came after the naming back, and Romila was DS173_P1 for good (dialog-action-order-hash-seed)
 WORN = re.compile(r'SetScriptName\("(DS\d+)","\1_P\d+"\)$')
+# a dialog's option: tests, reply, actions, where it goes
+OPTION = re.compile(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$')
+AFTER = re.compile(r'"DS\d|Create(?:Creature|Item)')         # an order to someone, someone or something made
+FELL = re.compile(r'ActionOverride\("(DS\w+)",DestroySelf\(\)\)')
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -238,6 +242,7 @@ class World:
     def _contexts(self):
         """{dialog or creature script: {(region, place)}} from where the party can be when it runs."""
         ctx = self.ctx = collections.defaultdict(set)
+        self.hosts = {x.get('cre') for a in self.areas.values() for x in a['actors'] if (x.get('oid') or 0) < 0}
         opens = {}
         for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
             if 'SetDialog(' in t:
@@ -263,8 +268,8 @@ class World:
             for x in a['actors']:
                 if x.get('dialog'):
                     talks[f'DS{x["oid"]}'].add(x['dialog'])
-                # the script of a host in an open room has its creature's name; what it starts runs in that room
-                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs and self.place(r, x['x'], x['y']) is not MAIN:
+                # the script of an unseen host has its creature's name; what it starts runs where the host stands
+                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs:
                     add(x['cre'], {(r, self.place(r, x['x'], x['y']))})
             script = a.get('script')
             for b in self.blocks(self.bafs.get(script, '')):
@@ -352,12 +357,22 @@ class World:
                                 self.homes[r1][n].add(q)
             if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
                 break
-        for n in list(ctx):                                # a dialog that moves the party goes on in the new place
+        for n in list(ctx):
             if n in self.dlgs:
-                for a, _, x, y in LEAVE.findall(self.dlgs[n]):
+                # a dialog that moves the party goes on in the new place if it has more to say, or orders someone after the
+                # travel: those orders must be mail (S3131025: DS519). Else it ends where it began
+                for a, x, y in dict.fromkeys((a, x, y) for m in OPTION.finditer(self.dlgs[n]) if m[3] for a, _, x, y in LEAVE.findall(m[3])
+                                             if not m[4].startswith('EXIT') or self.orders_after(a, m[3])):
                     r = int(a[4:], 16) if a.startswith(self.tag + 'RG') else None
                     if r in {c[0] for c in ctx[n]}:
                         ctx[n] = ctx[n] | {(r, self.place(r, x, y))}
+
+    def orders_after(self, area, acts):
+        """Does this list still order or make someone once it has sent the party off within its region? The removal of one who
+        can stand in several places does not count: that is a recall, posted before the travel."""
+        homes = self.homes[int(area[4:], 16)] if area.startswith(self.tag + 'RG') else {}
+        after = acts.rpartition('LeaveAreaLUA(')[2]
+        return bool(AFTER.search(FELL.sub(lambda m: '' if len(homes.get(base(m[1]), ())) > 1 else m[0], after)))
 
     def of_init(self, r, block):
         """Whether block belongs to region r's init (bafbuild: it tests the region area and DS_AREA). A block with the
@@ -483,15 +498,15 @@ class World:
                 ln = ln.replace(m[1], f'[{int(m[2]) - at[0]}.{int(m[3]) - at[1]}]')
             m = MOVED.fullmatch(ln.rstrip(')'))
             if m and m[1] == self.name(r, MAIN) and only is MAIN and self.placed[r, MAIN].isdisjoint({m[2]}) \
-                    and any(m[2] in self.placed[r, q] for q in homes.get(m[2], ()) if self.way(r, q)):
-                # out of a house the party may never have been in: nobody finds him there (the Visionary of Teaquetzl
-                # comes to the party). A new one here; the old one, wherever he is, goes when the party gets there
+                    and any(m[2] in self.placed[r, q] for q in homes.get(m[2], ()) if self.way(r, q) or who in self.hosts):
+                # out of a house the party may never have been in: nobody finds him there (the Visionary of Teaquetzl comes to
+                # the party; DS2, by an unseen host's script: Asim Drac out of his tent, D2RG3B0C). A new one here; the old one, wherever he is, goes when the party gets there
                 self.recall[r].add(m[2])
                 self.refs[r] += 1
                 made[m[2]] = MAIN
                 out += [f'ActionOverride("{m[2]}",DestroySelf())', f'IncrementGlobal("DSK{r:02X}_{m[2]}","GLOBAL",1)',
                         f'IncrementGlobal("DSK{r:02X}M_{m[2]}","GLOBAL",1)',
-                        f'CreateCreature("{self.tag}C{int(m[2][2:]):05d}",[{m[3]}.{m[4]}],0)']
+                        f'CreateCreature("D1C{int(m[2][2:]):05d}",[{m[3]}.{m[4]}],0)']      # D1C: DS2's creatures too
                 continue
             if 'MoveGlobal(' in ln or 'MoveViewPoint(' in ln or ln.startswith('//'):
                 out.append(ln)
@@ -1031,7 +1046,7 @@ class World:
         def option(m):
             return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
-        return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+        return OPTION.sub(option, text)
 
     def post_office(self, r, p):
         """The blocks place p's area script starts with: recalls, mail, presence."""
@@ -1581,6 +1596,25 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # what the script of an unseen host in the region area starts runs there: its travel and its orders reach the room
+    # (region 33's door 1320 to the vault)
+    door = dict(area, actors=area['actors'] + [{'oid': -20, 'x': 3864, 'y': 2760, 'cre': 'D2RG421E'}])
+    start = 'IF\n  See(Player1)\nTHEN\n  RESPONSE #100\n    ActionOverride(Player1,StartDialogOverride("S0030001","DSNAR000"))\nEND\n'
+    enter = 'ActionOverride("DS8",JumpToPoint([5736.2136]))\n      MoveGlobal("D2RG42","DS9",[5736.2184])\n      ActionOverride(Player1,LeaveAreaLUA("D2RG42","",[5736.2088],0))'
+    w = World({0x42: door}, {'D2RG42': init, 'D2RG421E': start}, {'S0030001': talk % ('InMyArea("DS9")', enter)}, {(0x42, 2)})
+    through = w.run()[0]['S0030001']
+    assert all(x in through for x in ('MoveGlobal("D24202","DS8",[936.216])', 'LeaveAreaLUA("D24202","",[936.168],0)',
+                                      '!Global("DSAT4202_DS9","GLOBAL",2)')), through
+    # whom a host in the region area calls out of a room is made there anew, the old one is recalled
+    call = 'IF\n  See(Player1)\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[3864.2808])\nEND\n'
+    called = World({0x42: door}, {'D2RG42': init, 'D2RG421E': call}, {}, {(0x42, 2)}).run()[0]['D2RG421E']
+    assert 'CreateCreature("D1C00009",[3864.2808],0)' in called and 'IncrementGlobal("DSK42_DS9","GLOBAL",1)' in called, called
+    # a dialog that ends with the travel has one place, one that still orders someone after it has both (mail)
+    stay = 'ActionOverride(Player1,LeaveAreaLUA("D2RG42","",[5736.2088],0))'
+    late = stay + '\\n      ActionOverride("DS8",Attack(Player1))'
+    ends = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', stay)}, {(0x42, 2)}).ctx['G0010001']
+    both = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', late)}, {(0x42, 2)}).ctx['G0010001']
+    assert ends == {(0x42, MAIN)} and both == {(0x42, MAIN), (0x42, 2)}, (ends, both)
     # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
     # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
     fell = 'ActionOverride("DS5",DestroySelf())'
