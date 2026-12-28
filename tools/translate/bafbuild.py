@@ -1045,7 +1045,7 @@ class InitBuilder:
                 self.walk_units(key, addr, first)
                 fits = not lost & self.done
             else:
-                tryhints.stale(f'script {self.pc}')
+                tryhints.stale(f'script {self.pc}', 'joins', self.ctx.game, tryhints._join_key(job))
             del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
             if fits:
                 self.units, self.dying_units = units, got[4]
