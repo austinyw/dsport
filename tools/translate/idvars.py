@@ -27,6 +27,14 @@ MAX_MONSTERS = 2 * SLOTS + 1    # ... of a variable REQUEST(8) sets: the creatur
 ROLLS_IN = {99: (5, 15), 106: (43,)}
 KINDS = ('gnum', 'gbignum', 'lnum', 'lbignum')
 
+# {(game, chunk, first, last address, variable): the ids it can hold there}, where a routine's callers set fewer than the
+# whole chunk does. DS2 GPL 244 (the camp of region 36): 0x083e wakes the still figures (callers 0x008f, 0x03ab, 0x03c9,
+# 0x03e7), 0x073f (0x05aa, 0x06e2, 0x0700, 0x071e) and 0x0799 (0x058c, 0x05c8) put creatures to sleep. With the others'
+# ids `TRANSFORM(gname[8], lnum[4] - 6000)` had a way to go for a figure 95, whose creature would be -5905
+AT = {('ds2', 244, 0x073f, 0x0798, ('var', 'lnum', 4)): frozenset({95, 97, 98, 454}),
+      ('ds2', 244, 0x0799, 0x083d, ('var', 'lnum', 4)): frozenset({403, 550}),
+      ('ds2', 244, 0x083e, 0x08f4, ('var', 'lnum', 4)): frozenset({6095, 6097, 6098, 6454})}
+
 VALUES = {}                     # core.var_key -> frozenset of all the numbers it can hold once it is set
 LOOSE = set()                   # those of them a step (`v += 2`) changes: taken as run once at most
 ROLLED = set()                  # those a REQUEST(8, who, 0, b) sets
@@ -170,6 +178,15 @@ def _just_set(ch, chunk, addr, key):
             if not writes and p not in seen:
                 seen.add(p); todo.append(p)
     return True
+
+
+def at(var, chunk, addr):
+    """The ids AT names for `var` at this place, or None."""
+    from translate import core as C
+    for (game, ch, first, last, v), ids in AT.items():
+        if (game, ch, v) == (C.GAME, chunk, tuple(var[:3])) and first <= addr <= last:
+            return ids
+    return None
 
 
 def _named(x):
@@ -398,11 +415,12 @@ def pick(ins, env, chunk, ch):
         if ins.name == 'ACCUM' and not _untranslated(ins, env, chunk):
             continue
         tried = env.get(f'_tried{key}', ())
-        every = set(VALUES[key])
+        here = at(var, chunk, ins.addr)
+        every = set(here or VALUES[key])
         if key in ROLLED and ins.name == 'CLONE':          # what REQUEST(8) has just picked: from this region's record
             region = C.static(('var', 'gname', C.REG_REGION), env, chunk)
             every &= {o for o, _ in MONSTERS.get(region, ())} or every
-        elif len(key) == 2 or maybe_unset(ch, chunk, ins.addr, key):
+        elif not here and (len(key) == 2 or maybe_unset(ch, chunk, ins.addr, key)):
             every.add(0)
         if C.GAME == 'ds2' and (got := reaching(ch, chunk, ins.addr, key)):
             every &= got | {0}
