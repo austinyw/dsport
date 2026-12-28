@@ -357,12 +357,14 @@ class World:
                                 self.homes[r1][n].add(q)
             if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
                 break
+        asked = {d for r, a in self.areas.items() for x in a['actors'] if x.get('cre') in self.hosts
+                 and self.place(r, x['x'], x['y']) is MAIN for d in opens.get(x['cre'], ())}
         for n in list(ctx):
             if n in self.dlgs:
-                # a dialog that moves the party goes on in the new place if it has more to say, or orders someone after the
-                # travel: those orders must be mail (S3131025: DS519). Else it ends where it began
+                # a dialog that moves the party goes on in the new place. One that a host in the region area starts does so only
+                # if it has more to say, or orders someone after the travel (those orders must be mail); else it ends where it began
                 for a, x, y in dict.fromkeys((a, x, y) for m in OPTION.finditer(self.dlgs[n]) if m[3] for a, _, x, y in LEAVE.findall(m[3])
-                                             if not m[4].startswith('EXIT') or self.orders_after(a, m[3])):
+                                             if n not in asked or not m[4].startswith('EXIT') or self.orders_after(a, m[3])):
                     r = int(a[4:], 16) if a.startswith(self.tag + 'RG') else None
                     if r in {c[0] for c in ctx[n]}:
                         ctx[n] = ctx[n] | {(r, self.place(r, x, y))}
@@ -1609,12 +1611,11 @@ def selftest():
     call = 'IF\n  See(Player1)\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[3864.2808])\nEND\n'
     called = World({0x42: door}, {'D2RG42': init, 'D2RG421E': call}, {}, {(0x42, 2)}).run()[0]['D2RG421E']
     assert 'CreateCreature("D1C00009",[3864.2808],0)' in called and 'IncrementGlobal("DSK42_DS9","GLOBAL",1)' in called, called
-    # a dialog that ends with the travel has one place, one that still orders someone after it has both (mail)
+    # a dialog of a host in the region area that ends with the travel has one place, one that still orders someone after it has both (mail)
     stay = 'ActionOverride(Player1,LeaveAreaLUA("D2RG42","",[5736.2088],0))'
     late = stay + '\\n      ActionOverride("DS8",Attack(Player1))'
-    ends = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', stay)}, {(0x42, 2)}).ctx['G0010001']
-    both = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', late)}, {(0x42, 2)}).ctx['G0010001']
-    assert ends == {(0x42, MAIN)} and both == {(0x42, MAIN), (0x42, 2)}, (ends, both)
+    told = lambda acts: World({0x42: door}, {'D2RG42': init, 'D2RG421E': start}, {'S0030001': talk % ('True()', acts)}, {(0x42, 2)}).ctx['S0030001']
+    assert told(stay) == {(0x42, MAIN)} and told(late) == {(0x42, MAIN), (0x42, 2)}, (told(stay), told(late))
     # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
     # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
     fell = 'ActionOverride("DS5",DestroySelf())'
