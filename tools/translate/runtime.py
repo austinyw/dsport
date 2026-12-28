@@ -298,6 +298,9 @@ class _Encoder:
     def cell(self, axis, ref):
         if ref == loops.ME:                   # a member of the party, in a loop over it (translate/loops.py)
             return f'{"my" if axis else "mx"}({self.geometry()})'
+        here = self.env.get('_click_here')
+        if here is not None and ref == f'"{C.obj_script_name(here)}"' and not self.ctx.placed_actor(here):
+            ref = 'Myself'                    # the clicked copy of scenery: its script runs on the info point (GPL 9@0x0399)
         return f'{"cy" if axis else "cx"}({self.point(ref)},{self.geometry()})'
 
     def creature(self, e):
