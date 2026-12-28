@@ -54,7 +54,10 @@ def Dress(win):
 	win.AddAlias(ALIAS)
 	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	ww = 2 * W + GAP
-	win.SetFrame({"x": (sw - ww) // 2, "y": sh - H, "w": ww, "h": H})
+	win.SetFrame({"x": (sw - ww) // 2, "y": sh - DSUIMix.CONSOLE_H - H, "w": ww, "h": H})
+	msg = GemRB.GetView("MSGWIN")   # the stock container code hides the log: a hole in the console
+	if msg:
+		msg.SetVisible(True)
 	win.SetBackground(BG)
 	xs, ys = SLOTS[_game()]
 	sw_, sh_ = SLOT

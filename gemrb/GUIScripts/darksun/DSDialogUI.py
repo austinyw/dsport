@@ -1,101 +1,128 @@
-# Dark Sun port: the message/dialog window in Dark Sun's look (task dialog-window-look).
+# Dark Sun port: the message log and the dialog window (task dialog-window-look; "Hide & Clay" since ui-hide-and-clay).
 #
-# Dark Sun's dialog window (WIND/BMP 3007) is a full-width stone panel; speaker text and replies are
-# orange, the "WHAT DO YOU SAY?" header yellow. GemRB writes the speaker's portrait, words and the
-# replies into one TextArea (MsgSys), so we show one panel at the bottom of the screen: the demo's
-# message window (GUIW window 0) is laid out again here over DS panel art (tools/dialogui.py writes
-# DSP<w>.png / DSPD<w>.png, nine-sliced to the SIZES and WIDTHS below), and grows while a dialog is open.
+# GemRB writes the speaker's portrait, words and the replies into the message log's TextArea (MsgSys), so one window
+# does both, the demo's message window (GUIW window 0, alias MSGWIN), laid out again here:
+#   in play     the middle of the bottom console: a clay well with the log, and over it the text buttons Pause, Rest
+#               and Walk/Jog
+#   in a dialog a wide panel over the bottom of the screen; the rest of the console and the clock are hidden
 #
 # Continue/end button: GUIWORLD.OpenDialogButton positions the continue window once, in DialogStarted,
 # from the message window's frame at that moment; the window grows afterwards, so the button ended up
 # off screen. The core calls GUIWORLD.OpenContinueMessageWindow / OpenEndMessageWindow /
 # DialogStarted / DialogEnded by name each time, so wrapping them lets us re-anchor every time.
 import GemRB
+import DSClock
 import DSCounts
+import DSPortraitColumn
+import DSUIMix
+import GUICommon
 import GUIWORLD
 from GUIDefines import *
 
 _orig = {}
 
-RIM = 24                      # the panel's rim at dialogui.SCALE 3
-SIZES = {False: ('DSP', 156), True: ('DSPD', 300)}   # dialog open -> (background prefix, height)
-# panel widths built by tools/dialogui.py (WIDTHS): GemRB blits a background unscaled, so the window
-# takes the widest panel that fits the screen, centred (task widescreen). 2560 is the cap on purpose:
-# on 3440 or 5120 (21:9, 32:9) a full-width panel makes text lines unreadably long (task ultrawide)
-WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
+LOG = (DSUIMix.LOG_X, DSUIMix.DECK_X - DSUIMix.LOG_X, DSUIMix.CONSOLE_H)   # x in the console, width, height
+DLG_W, DLG_H, DLG_GAP = 1072, 386, 16         # ui_kit.DIALOG, and the gap below it
 CONT_H = 50                   # the continue window (GUIW 9): its button is 279x50 at x 200
-CONT_BAM, CONT_BTN = 'DSDLGBTN', (196, 44)   # our button art and size (dialogui.CONT_BAM/CONT_BTN)
-ORANGE = {'r': 255, 'g': 166, 'b': 0}     # DS speaker text and replies (colors.2da DIALOG too)
-YELLOW = {'r': 231, 'g': 235, 'b': 24}    # DS header colour: reply numbers and the hovered reply
+CONT_BAM, CONT_BTN = 'DSDLGBTN', (196, 44)   # ui_kit's
+# the text buttons over the log: (control id, x, text, tooltip). DSActionBar.PAUSE and DSMenuButtons.LOG_BUTTONS know the ids
+BTN_BAM, BTN_W, BTN_H, BTN_Y = "DSBTNS", 86, 24, 9
+BUTTONS = ((109, 6, "PAUSE", "Pause (Space, F10)"), (141, 98, "REST", "Rest (Z)"), (142, 190, "JOG", ""))
+KEY_SINK = 149                # DSUIMix.KeySink
+# off screen while a dialog is open; y (negative: from the bottom)
+SIDES = (("PORTWIN", -DSUIMix.CONSOLE_H), ("DSMENU", -DSUIMix.CONSOLE_H), ("DSCLOCK", DSClock.MARGIN))
+CREAM = {'r': 246, 'g': 236, 'b': 214}    # what is said
+REPLY = {'r': 238, 'g': 184, 'b': 102}    # the replies
+HOVER = {'r': 255, 'g': 234, 'b': 156}    # the reply under the mouse
+NUMBER = {'r': 255, 'g': 224, 'b': 128}   # reply numbers
+_open = [False]               # is the window laid out for a dialog
 
 
 def _screen():
 	return GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 
 
-def _bar():
-	"""-> the UI-mix action bar module (DSActionBar, task ui-action-bar), or None without one."""
-	try:
-		import DSActionBar
-	except ImportError:
-		return None
-	return DSActionBar
+def _press(cid):
+	import DSActionBar
+	import DSMenuButtons
+	run = {109: lambda: DSActionBar.Pause(), 141: lambda: DSMenuButtons.Press("rest"), 142: lambda: DSMenuButtons.Handler("run")()}[cid]
+
+	def press():   # no arguments: GemRB passes a callback only as many as it takes
+		DSUIMix.KeyFocus("MSGWIN", KEY_SINK)   # the click focused the button: key releases would be lost
+		run()
+	return press
 
 
-def _rims(msg, show):
-	"""Show or hide the rim buttons DSUIMix.Frame gave the log (none before it first framed it)."""
-	import DSUIMix
-	for cid in DSUIMix.FRAME_IDS:
-		c = msg.GetControl(cid)
-		if c:
-			c.SetVisible(show)
+def _buttons(msg):
+	"""The text buttons over the log (made once; hidden while a dialog has the window, their hotkeys with them)."""
+	if not msg.GetControl(BUTTONS[0][0]):
+		for cid, x, text, tip in BUTTONS:
+			b = msg.CreateButton(cid, x, BTN_Y, BTN_W, BTN_H)
+			b.SetSprites(BTN_BAM, 0, 0, 1, 2, 3)
+			b.SetFont("NORMAL")
+			b.SetText(text)
+			b.SetTooltip(tip)
+			b.OnPress(_press(cid))
+		# a click on the log focuses the window: hand the keys on to GameControl, as the rest of the console does
+		msg.SetEventProxy(GUICommon.GameControl)
+		DSUIMix.KeySink(msg, KEY_SINK)
+	for cid, _, _, _ in BUTTONS:
+		msg.GetControl(cid).SetVisible(not _open[0])
+
+
+def _sides(show):
+	"""The rest of the console and the day strip: in their places, or below the screen while a dialog is open. Off
+	screen rather than invisible: HIDE_CUT makes them visible again when a cutscene ends inside the dialog."""
+	sh = _screen()[1]
+	for alias, y in SIDES:
+		view = GemRB.GetView(alias)
+		if not view:
+			continue
+		if not show or (alias == "PORTWIN" and DSPortraitColumn.Hidden):
+			y = sh
+		f = view.GetFrame()
+		view.SetPos(f['x'], y if y >= 0 else sh + y)
 
 
 def _layout(dialog):
 	msg = GemRB.GetView("MSGWIN")
 	if not msg:
 		return
+	_open[0] = dialog
 	sw, sh = _screen()
-	bg, h = SIZES[dialog]
-	pw = max([x for x in WIDTHS if x <= sw], default=WIDTHS[0])   # below 1024 the panel is clipped
-	w = min(pw, sw)
-	bar = _bar()
-	if bar and not dialog:
-		# mockup A: the log and the action bar share a taller bottom panel; no DSP picture has that
-		# height, so the panel is the UI-mix stone, which fits any size (DSUIMix.Frame, the same art).
-		# The width stays the DSP one: a narrower MSGWIN drew its controls far left of their frames
-		h = bar.H
-		msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
-		import DSUIMix
-		DSUIMix.Frame(msg)
-		_rims(msg, True)
-	else:
-		msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
-		msg.SetBackground(bg + str(pw))
-		_rims(msg, False)
-	uw = w - (bar.Place(msg, dialog) if bar else 0)   # the log's own part, left of the bar
-	# right column: the scrollbar only. The demo's pause/map/centre/inventory buttons (controls 2-5) are
-	# hidden (mockup A, task ui-log-demo-buttons): the action bar pauses, the menu column opens the map and
-	# inventory, and H (DSHotkeys.Center) centres on the party; the log takes their width
-	sbx = uw - RIM - 12 - 20
-	tah = h - 2 * RIM - (CONT_H if dialog else 0)
-	ta = msg.GetControl(0)
-	ta.SetFrame({'x': RIM + 12, 'y': RIM, 'w': sbx - RIM - 24, 'h': tah})
-	sb = msg.GetControl(1)
-	if sb:
-		sb.SetFrame({'x': sbx, 'y': RIM, 'w': 20, 'h': tah})
+	msg.SetFlags(WF_BORDERLESS, OP_OR)
+	_buttons(msg)
+	_sides(not dialog)
+	ta, sb = msg.GetControl(0), msg.GetControl(1)
+	# the demo's pause/map/centre/inventory buttons: the console has its own (task ui-log-demo-buttons)
 	for cid in (2, 3, 4, 5):
 		b = msg.GetControl(cid)
 		if b:
 			b.SetVisible(False)
+	if dialog:
+		w, h = DLG_W, DLG_H
+		frame = {'x': (sw - w) // 2, 'y': sh - h - DLG_GAP, 'w': w, 'h': h}
+		text = {'x': 36, 'y': 30, 'w': w - 90, 'h': h - 104}
+	else:
+		x, w, h = LOG
+		frame = {'x': DSUIMix.ConsoleX() + x, 'y': sh - h, 'w': w, 'h': h}
+		text = {'x': 14, 'y': 42, 'w': w - 46, 'h': h - 60}
+	# the window first: its new size scales the controls in it, so theirs is set after it
+	msg.SetFrame(frame)
+	ta.SetFrame(text)
+	if sb:
+		sb.SetFrame({'x': text['x'] + text['w'] + 2, 'y': text['y'], 'w': 20, 'h': text['h']})
+	msg.ScrollTo(0, 0)
+	msg.SetBackground("DSDLGWIN" if dialog else "DSCONC")
 
 
 def _style():
 	ta = GemRB.GetView("MsgSys", 0)
 	if ta:
-		ta.SetColor(ORANGE, TA_COLOR_OPTIONS)
-		ta.SetColor(YELLOW, TA_COLOR_HOVER)
-		ta.SetColor(YELLOW, TA_COLOR_SELECTED)   # also the "1. - " reply numbers (TextArea.cpp)
+		ta.SetColor(CREAM, TA_COLOR_NORMAL)
+		ta.SetColor(REPLY, TA_COLOR_OPTIONS)
+		ta.SetColor(HOVER, TA_COLOR_HOVER)
+		ta.SetColor(NUMBER, TA_COLOR_SELECTED)   # also the "1. - " reply numbers (TextArea.cpp)
 
 
 def _place():
@@ -105,9 +132,9 @@ def _place():
 		return
 	f = msg.GetFrame()
 	cw.SetBackground(None)
-	# centre the button (x 200..479 in its window) on the panel, above the bottom rim
-	cw.SetPos(f['x'] + f['w'] // 2 - 340, f['y'] + f['h'] - RIM - CONT_H)
-	# DS stone button face instead of the demo's art (tools/dialogui.py continue_button); same centre
+	# centre the button (x 200..479 in its window) on the panel, in the bottom of its well
+	cw.SetPos(f['x'] + f['w'] // 2 - 340, f['y'] + f['h'] - 22 - CONT_H)
+	# our button face instead of the demo's art; same centre
 	btn = cw.GetControl(0)
 	if btn:
 		w, h = CONT_BTN
@@ -205,13 +232,6 @@ def _dialog_ended():
 		GemRB.ExecuteString("SmallWait(%d)" % HOLD_TICKS, 1)
 
 
-def Relayout():
-	"""Lay the message window out again (DSActionBar.Install, once its bar exists)."""
-	msg = GemRB.GetView("MSGWIN")
-	if msg:
-		_layout(msg.GetFrame()['h'] == SIZES[True][1])   # the dialog-open height: keep that layout
-
-
 PAGE_HOOKS = {
 	"OpenContinueMessageWindow": (_place, None),
 	"OpenEndMessageWindow": (_place, _front),
@@ -222,6 +242,9 @@ def Install():
 	"""Called by Game.EnterGame after MessageWindow.OnLoad."""
 	_layout(False)
 	_style()
+	ta = GemRB.GetView("MsgSys", 0)
+	if ta:
+		ta.SetText("")   # the demo's MessageWindow fills the log with its self-test results
 	hooks = {
 		"DialogStarted": (_new_dialog, _dialog_started),
 		"DialogEnded": (None, _dialog_ended),

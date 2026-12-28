@@ -409,7 +409,7 @@ def _button(win, cid, x, y, text, action):
 def _create():
 	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	w, h = min(W, sw), min(H, sh)
-	win = GemRB.CreateView(WIN_ID, 255, {'x': (sw - w) // 2, 'y': (sh - h) // 2, 'w': w, 'h': h})
+	win = GemRB.CreateView(WIN_ID, 255, DSUIMix.Above(w, h))
 	win.AddAlias("WIN_LVLUP")
 	DSUIMix.Frame(win)
 	inner = w - DSUIMix.RIM

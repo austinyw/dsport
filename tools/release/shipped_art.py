@@ -9,4 +9,5 @@ SHIPPED_ART = (
     'art/items3d',         # rendered item icons (items.py)
     'art/portraits-game',  # painted L-size portraits (portraits.py)
     'art/sprite3d',        # rendered creature BAMs (sprite3d.py)
+    'art/ui-kit/darksun-b',  # the interface's hide and clay textures (ui_kit.py)
 )

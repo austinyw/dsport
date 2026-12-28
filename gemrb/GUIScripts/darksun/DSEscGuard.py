@@ -61,6 +61,10 @@ def _OnEsc():
 		print("[DSEscGuard] Esc caught: close the pause menu")
 		DSPauseMenu.Close()
 		return
+	import DSWindows
+	if DSWindows.CloseTop():
+		print("[DSEscGuard] Esc caught: close the window in front")
+		return
 	print("[DSEscGuard] Esc caught: pause menu")
 	DSPauseMenu.Open()
 

@@ -1,21 +1,21 @@
-# Dark Sun port: the shared hooks of the UI mix (task art-ui-panels).
+# Dark Sun port: the shared hooks of the in-game interface (task art-ui-panels; the "Hide & Clay" look of ui-hide-and-clay).
 #
-# The in-game UI follows mockup A, BG2 columns (.okf/ideas/ui-mix.md): a menu button column, a portrait
-# column, the message log and action bar in a bottom panel, and the journal, map, record and spellbook
-# windows, all in DS art. tools/uimixui.py writes the art (Stage A); this module puts it on windows:
+# One console along the bottom of the screen, three windows side by side: the portraits (DSPortraitColumn), the message
+# log (DSDialogUI) and the menu and action buttons (DSMenuButtons, DSActionBar); a day strip at the top right (DSClock).
+# The journal, map, record and spellbook open above it (.okf/ideas/ui-mix.md). tools/ui_kit.py writes the art, tools/
+# uimixui.py the game's ICONs as buttons (Stage A); this module puts them on windows:
 #
-#   Frame(win)          dress a window of any size in the DS stone panel
+#   Frame(win)          dress a window of any size in the hide panel
+#   Above(w, h)         where a w x h window goes: over the area, clear of the console if it fits
 #   Icon(btn, icon)     give a button DS ICON `icon` (DSI<icon>.bam: up, pressed, selected, disabled)
 #   HasIcon(icon)       whether the game has that icon (DS2 lacks some of DS1's action icons)
-#   PORTRAIT_FRAME      the portrait frame picture (DSUPFRM: DS1's inventory frame at 2x, DS2's at 1x);
-#                       PortraitFrameSize() its size
 #   Install()           called once by Game.EnterGame: runs Install() of each UI module that exists
 #
 # Each UI task adds its own DS<name>.py with an Install() and needs no edit to Game.py or build_game.py.
 #
 # GemRB 0.9.5 can neither scale nor tile a picture: a view's background is blitted at its top-left and
 # clipped to the view (View::DrawBackground, View::Draw). So a panel of any size is the window's
-# background (the stone without its right and bottom rims, BG_SIZES big, cut by the window's edge) plus
+# background (the panel without its right and bottom rims, BG_SIZES big, cut by the window's edge) plus
 # three buttons whose own backgrounds are the right rim, the bottom rim and the bottom-right corner,
 # each starting at its top-left, so the tiles line up with the background's. The buttons ignore events
 # (clicks go through to what is under them) and are created when Frame is called: call it before
@@ -24,10 +24,13 @@ import GemRB
 from GUIDefines import *
 from ie_restype import RES_BAM, RES_PNG
 
-RIM = 24                      # uimixui.RIM: the stone's rim on screen
-# uimixui.BG_SIZES, in the same order: the background DSUS<k> is the smallest that covers the window
-BG_SIZES = ((400, 1600), (3840, 400), (1024, 768), (1600, 1200), (3840, 1600))
-KITS = {"stone": "DSUS"}      # uimixui.PREFIX per panel kind
+RIM = 24                      # ui_kit.RIM: the panel's edge pieces
+# ui_kit.BG_SIZES, in the same order: the background DSUS<k> is the smallest that covers the window
+BG_SIZES = ((400, 400), (1024, 768), (1600, 1200))
+PREFIX = "DSUS"
+CONSOLE_W, CONSOLE_H = 1280, 156   # ui_kit.CONSOLE, CON_H; on a wider screen the area shows on both sides
+LOG_X, DECK_X = 400, 886           # where the log and the buttons start in the console (ui_kit.CON_PARTS)
+CLOCK_W = 200
 FRAME_IDS = (9000, 9001, 9002)  # the right rim, bottom rim and corner buttons
 # The window IDs of the runtime-built DS windows, all in one place: GemRB registers a window's ID once
 # (ScriptEngine::RegisterScriptingRef), so a second window with an ID that is up fails to open
@@ -37,7 +40,7 @@ WINDOW_IDS = {
 	"PORTWIN": 78,          # DSPortraitColumn
 	"WIN_REC": 79,          # DSRecord
 	"DSMENU": 80,           # DSMenuButtons
-	"PORTTAB": 81,          # DSPortraitColumn's show tab
+	"DSCLOCK": 81,          # DSClock
 	"DSABIL": 82,           # DSActionBar's abilities chooser
 	"WIN_SPELLBOOK": 83,    # DSSpellbook
 	"DSKEYS": 84,           # DSHotkeys' key list
@@ -46,28 +49,38 @@ WINDOW_IDS = {
 	"WIN_NOTE": 87,         # DSNote
 }
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
-PORTRAIT_FRAME = "DSUPFRM"
+PORTRAIT_FRAME, FRAME_SIZE = "DSUPFRM", 72     # ui_kit.FRAME
 
 
-def PortraitFrameSize():
-	"""-> (w, h) of PORTRAIT_FRAME as uimixui writes it: DS1's BMP 12000 (48x47) at 2x, DS2's (73x73, fits
-	its 72x72 faces) as is. Scripts cannot read a picture's size; DS2 is the game with DS2's areas."""
-	from ie_restype import RES_ARE
-	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
+def ConsoleX():
+	"""-> the console's left edge: centred on a wider screen."""
+	return max(0, (GemRB.GetSystemVariable(SV_WIDTH) - CONSOLE_W) // 2)
+
+
+def Above(w, h):
+	"""-> {x, y, w, h} of a w x h window: centred over the area above the console; one too tall for that goes to the left
+	of the console's buttons, so that they stay in reach."""
+	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	room = sh - CONSOLE_H
+	if h <= room:
+		return {'x': max(0, (sw - w) // 2), 'y': (room - h) // 2, 'w': w, 'h': h}
+	return {'x': ConsoleX() + max(0, (DECK_X - w) // 2), 'y': max(0, min((sh - h) // 2, room - h)), 'w': w, 'h': h}
+
+
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
-UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
+UI_MODULES = ("DSClock", "DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
               "DSLevelUp", "DSSpellbook", "DSHotkeys", "DSLoot", "DSItemInfo", "DSNote")
 # DSHotkeys after DSActionBar: it binds the bar's F keys; DSNote after DSItemInfo: both wrap
 # InventoryCommon.UpdateItemDisplay, the paper first
 
 
-def Background(w, h, kind="stone"):
+def Background(w, h):
 	"""-> the background resref for a w x h window (the smallest BG_SIZES picture that covers it: a
 	background is a decoded sprite of its full size), or None when the art is missing or too small."""
 	fits = [(bw * bh, k) for k, (bw, bh) in enumerate(BG_SIZES) if bw >= w and bh >= h]
 	if not fits:
 		return None
-	ref = "%s%d" % (KITS[kind], min(fits)[1])
+	ref = "%s%d" % (PREFIX, min(fits)[1])
 	return ref if GemRB.HasResource(ref, RES_PNG) else None
 
 
@@ -84,21 +97,20 @@ def _part(win, cid, frame, pic):
 	return btn
 
 
-def Frame(win, kind="stone"):
-	"""Dress `win` (any size) in the DS panel of `kind`; call again after resizing it. -> False when the
+def Frame(win):
+	"""Dress `win` (any size) in the hide panel; call again after resizing it. -> False when the
 	art is missing (the window then keeps its old background)."""
 	f = win.GetFrame()
 	w, h = f["w"], f["h"]
-	bg = Background(w, h, kind)
+	bg = Background(w, h)
 	if bg is None or w < 2 * RIM or h < 2 * RIM:
-		print("[DSUIMix] no %s frame for %dx%d" % (kind, w, h))
+		print("[DSUIMix] no frame for %dx%d" % (w, h))
 		return False
-	prefix = KITS[kind]
 	win.SetBackground(bg)
 	win.SetFlags(WF_BORDERLESS, OP_OR)   # no STON10* frame art in Dark Sun (map-window-ston10l)
-	parts = ((prefix + "RR", {"x": w - RIM, "y": 0, "w": RIM, "h": h - RIM}),
-	         (prefix + "RB", {"x": 0, "y": h - RIM, "w": w - RIM, "h": RIM}),
-	         (prefix + "CBR", {"x": w - RIM, "y": h - RIM, "w": RIM, "h": RIM}))
+	parts = ((PREFIX + "RR", {"x": w - RIM, "y": 0, "w": RIM, "h": h - RIM}),
+	         (PREFIX + "RB", {"x": 0, "y": h - RIM, "w": w - RIM, "h": RIM}),
+	         (PREFIX + "CBR", {"x": w - RIM, "y": h - RIM, "w": RIM, "h": RIM}))
 	for cid, (pic, frame) in zip(FRAME_IDS, parts):
 		_part(win, cid, frame, pic)
 	return True
@@ -155,13 +167,13 @@ def KeyFocus(alias, cid):
 		sink.Focus()
 
 
-SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # storeui's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
+SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # ui_kit's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
 SCROLLBAR_ID = 9100  # its id in the generic 'control' group (Main.py's SBGLOB took -1: a second -1 is a null ref)
 
 
 def TextArea(win, cid, x, y, w, h, font="NORMAL"):
 	"""A text area of `win` whose scrollbar (shown only while the text is longer than the area) is the
-	DS stone one (DSSCRL) rather than the demo's SCRLBAR1. -> the text area.
+	port's own (DSSCRL) rather than the demo's SCRLBAR1. -> the text area.
 	A script-made TextArea's ScrollView clones the scrollbar aliased SBGLOB (Main.py; ScrollView::SetVScroll)
 	when it is built, and Python cannot attach a scrollbar later (TextArea::SetScrollbar is CHU-only). So
 	SBGLOB points at a DS template while the area is built, then back at the demo's (both keep a second

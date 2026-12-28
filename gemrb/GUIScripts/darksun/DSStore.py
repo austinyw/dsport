@@ -16,6 +16,7 @@
 # Buying and selling go through the engine's store API the way GUISTORE.py does: SHOP_SELECT marks an
 # entry, SHOP_BUY / SHOP_SELL moves the selected ones, and the script moves the gold.
 import GemRB
+import DSUIMix
 
 from GUIDefines import *
 from ie_stats import IE_CHR, IE_INTOXICATION
@@ -106,6 +107,8 @@ def OpenStoreWindow():
 		Unselect(p)
 
 	win = S["win"] = GemRB.LoadWindow(0, "GUISTORE", WINDOW_CENTER)
+	f = win.GetFrame()
+	win.SetFrame(DSUIMix.Above(f["w"], f["h"]))   # the portraits stay in reach: a click there trades with that PC
 	win.AddAlias("WIN_STORE")
 	b = win.GetControl(BTN_DONE)
 	b.SetText("Done")
