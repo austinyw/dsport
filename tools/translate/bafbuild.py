@@ -4182,6 +4182,14 @@ def _write(bdir, name, text):
 # themselves: (game, object, chunk, address). While the creature has the party in sight the first would run on every pass and
 # the second never. GPL 265@0x0380: umber hulk 405 walks to its hole and digs there (task ds2-placed-hostiles-with-sight-scene)
 WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
+# Sight handlers whose talk sends its speaker off (walk_blocks) and leaves the sight trigger set: (game, object, chunk,
+# address). DSUN.EXE (creature_check_los) runs such a handler again on every map update while the party is in sight, but the
+# walk order stays, so the speaker is a step further each time and soon out of range. Here the handler's next response stops
+# the walk, and it came before the first step: the talk began again for ever. So the handler waits WALK_SECS after the walk
+# began. GPL 261@0x0001: the leader of the beasthead giants takes the party's surrender
+# (task ds2-sight-talk-restarts-after-yield)
+WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)}
+WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks a DS cell (48 px) in 1.5 s
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
@@ -5297,6 +5305,8 @@ def walk_blocks(ctx, oid):
     MoveToPoint, not MoveToPointNoInterrupt: that sets IF_NOINT, and DialogHandler::InitDialog then keeps the
     walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
     v, out = C.walk_var(oid), ''
+    step = f'    SetGlobalTimer("{WALK_TIMER}","LOCALS",{WALK_SECS})\n' \
+        if any(h[:2] == (C.GAME, oid) for h in WALKS_BETWEEN_TALKS) else ''
     for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
         if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
             # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
@@ -5330,7 +5340,7 @@ def walk_blocks(ctx, oid):
                     f'    {walk}\nEND\n')
             continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
-                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n{step}'
                 f'    MoveToPoint([{px}.{py}])\nEND\n')
     return out
 
@@ -6321,6 +6331,8 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
+                if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
+                    guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
