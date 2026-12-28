@@ -265,7 +265,9 @@ class World:
                 if x.get('dialog'):
                     talks[f'DS{x["oid"]}'].add(x['dialog'])
                 # the script of an object's unseen host has its creature's name; what it starts runs where the host stands
-                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs:
+                # (DS1: only in an open room, as before: the wider rule changes 15 scripts there that nobody has checked)
+                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs \
+                        and (self.game == 'ds2' or self.place(r, x['x'], x['y']) is not MAIN):
                     add(x['cre'], {(r, self.place(r, x['x'], x['y']))})
             script = a.get('script')
             for b in self.blocks(self.bafs.get(script, '')):
