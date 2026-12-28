@@ -589,6 +589,17 @@ def click_next_var(point):
     return f'TF{point}'
 
 
+def _made_at_point(point, oid, ctx):
+    """Creature `oid` made on the spot of info point `point`, which runs this script. The point is switched off, unless
+    the creature can be used (a berry bush picked once, the switch 3314): then it keeps the point's clicks, as GemRB
+    takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks)."""
+    done = 'TriggerActivation(Myself,0)'
+    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
+        ctx.click_next[point] = oid
+        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
+    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done]
+
+
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
 # container) -> those items. bafbuild.contents_block lays them on a placed object at the first click on it. 5511: the
 # skeleton 5510 becomes these bones (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514. 5152: the
@@ -2431,16 +2442,18 @@ def _map_action(ins, env, chunk, ctx):
                     oid in point_turns(src, chunk, ctx):
                 ctx.creature(oid)
                 return [f'SetGlobal("{turn_var(src)}","GLOBAL",{oid})'], None
-            if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
-                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
-                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
-                # this handler: the new object stands on its spot, and the point takes no more clicks
+            named = ins.args[1][0] == 'name'
+            if env.get('_usewith_point') is not None and env.get('_click_point') is None \
+                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] and \
+                    (named or _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER)
+                     and not env.get(f'_reg{C.REG_OTHER}_near')):
+                # the bust an item is used on (GPL 101@0x05f5), or the switch's place by its name (3312, GPL 1@0x0699): an
+                # info point, which no ActionOverride reaches. It runs this handler: the new object stands on its spot,
+                # and the point takes no more clicks, or hands them to a new object that can be used
                 if oid is None:
                     return [], 'TRANSFORM of an info point into a computed object'
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
-                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
-                        'TriggerActivation(Myself,0)'], None
+                return _made_at_point(env['_usewith_point'], oid, ctx), None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -2460,14 +2473,8 @@ def _map_action(ins, env, chunk, ctx):
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
-                    # placement, takes no more clicks; the new creature has its own handlers. One that can be used
-                    # again (a berry bush picked once) gets the point's clicks: GemRB takes a click on a creature
-                    # only at its feet, not on its picture (bafbuild.click_next_blocks)
-                    done = 'TriggerActivation(Myself,0)'
-                    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
-                        ctx.click_next[point] = oid
-                        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
-                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done], None
+                    # placement, takes no more clicks; the new creature has its own handlers
+                    return _made_at_point(point, oid, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None

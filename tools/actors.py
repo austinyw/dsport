@@ -472,6 +472,9 @@ def ds_alignment(a):
     return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
 
 
+# DS2 objects drawn with another's anchor, as their own is (0, 0), an item's: the tapestry 1923 takes the place of 1924
+# on the wall (GPL 163@0x034d, both 64x64) and would lie on the floor below it (task ds2-switch-3312-transform)
+ANCHOR_OF = {1923: 1924}
 # DS1 creatures that a script creates but the game's data lacks, so the original could never show them:
 # object -> (name, party figure it is drawn as, object whose character record it borrows). Alhena, who thanks the
 # party at the elven caravan's fire after the victory, has no OJFF and no record: she gets the human woman's party
@@ -663,6 +666,8 @@ class ActorBuilder:
         art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
         oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
+        if self.g.ds2 and oid in ANCHOR_OF:
+            xo, yo = struct.unpack_from('<hh', o.get('OJFF', ANCHOR_OF[oid]), 2)
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
         scmd = sprites.creature_scmd(o, art, self.g.ds2)
         chunk = o.get('BMP ', bmp)

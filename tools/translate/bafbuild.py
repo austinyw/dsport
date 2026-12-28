@@ -6304,8 +6304,11 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             if click and getattr(h, 'tells_copy', False):
                 add(blocks, hkey, (order - 0.1, clicked_copy_block(oid)))
-            made_of = ctx.click_next.get(oid) if h.click_point else None
-            if made_of is not None:
+            made_of = ctx.click_next.get(oid) if h.click_point or click and letter == 'W' else None
+            if made_of is not None and letter == 'W':
+                # before usewith_entry: the item used once more would make a second creature
+                add(blocks, hkey, (-3.2, click_next_blocks(oid, made_of, CLICK_ARRIVE)))
+            elif made_of is not None:
                 add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
                 guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             if gone := [u for u in hu if u[0] in h.dying_units]:
