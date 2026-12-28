@@ -188,8 +188,6 @@ class World:
     def makes(self, r, p, name, lines):
         """Do these actions make a creature in place p that is then called `name` (DS5, or DS5_2: a copy renamed)?"""
         o = base(name)
-        if any(ln.startswith('ActionOverride(Player1,') and m[1] != self.name(r, MAIN) for ln in lines for m in [LEAVE.search(ln)] if m):
-            return False                                  # made for the region the party goes to (GPL 211's meeting hall)
         return any(f'DS{int(m[1])}' == o and self.made_at(r, *m.groups())[0] == p for m in map(CREATED.match, lines) if m) \
             and (name == o or f'SetScriptName("{o}","{name}")' in lines)
 
@@ -1607,11 +1605,6 @@ def selftest():
         assert steps == sorted(steps), near
     far = got['G0010001']
     assert '"DSK42_DS5"' in far and '"DSK42M_' not in far and fell not in far and 'DSQ4202_' in far, far
-    leave = 'ActionOverride(Player1,LeaveAreaLUA("D2RG43","",[96.96],0))'          # what is made then is for that region
-    w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', make % '3864.2760'),
-              'G0020001': talk % ('True()', '\n      '.join([fell, leave, make % '5736.2136']))}, {(0x42, 2)})
-    near = w.run()[0]['G0020001']
-    assert 'IncrementGlobal("DSK42_DS5"' in near and 'DSK4202_' not in near and fell not in near, near
     # a walk by mail: his arrival handler goes on behind it, and is off before the mail is posted; not for one who
     # orders himself, nor for one who may stand here
     walk = '\n      '.join(['SetGlobal("OR9","GLOBAL",15)', 'ActionOverride("DS9",MoveToPoint([5736.2136]))', 'SetGlobal("TN9","GLOBAL",3)'])
