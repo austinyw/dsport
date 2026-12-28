@@ -103,6 +103,22 @@ OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script o
 # counting: the ETAB of region 3A has the leaves 2411-2414 (cells 49-55, 24-27), no ETAB of the game has 2410, and no
 # chunk names it but this one, so nothing makes it.
 NO_SUCH_DOOR = {(94, 2410): 'object 2410 is placed in no region and nothing creates it'}
+# FETCH of such an object, by (chunk, address). DS2 GPL 231@0x0a59 tests RANGE(gname[6], name(-5150)) < 5 first, which is
+# 999 for an object that is nowhere: the alchemist only says that he looks for the potion, in the original too.
+NO_SUCH_ITEM = {(231, 0x0A69): 'object 5150 is placed in no region and nothing creates it, so the test before it is false'}
+# USEWITH registered on the object a TRANSFORM of a computed object makes, by (chunk, address). DS2 GPL 91@0x0a04 puts one
+# of the gems 3134-3136 into the wall 5140, which turns into 5140 + the gems in it; here the wall stays 5140 and keeps
+# its three handlers, so the other gems fit without a new one.
+SAME_USEWITH = {(91, 0x0A93), (91, 0x0AB0), (91, 0x0ACD)}
+# A thing with a PICKUP handler that leaves the map in the middle of its own dialog, by (chunk, address) of the TELEPORT: it
+# is the speaker, and what a speaker that is gone should still do is lost (the 3000 experience points after the tapestry).
+# Its script lets it go when the dialog is over (bafbuild).
+TAKEN = {(74, 0x0AFC): 2984}
+# TAKE of the object the handler is about, where that is no item, by (chunk, address)
+NOT_CARRIED = {(1, 0x118A): 'the menu opens only when gname[7] is the pedestal 3301 (0x075b), which nobody carries'}
+# MISSILEs with no spell to show, by (chunk, address)
+NO_MISSILE = {(255, 0x0327): 'nothing ever sets gnum[129], the target, and the spell number is the row of a cell: '
+                             'the script gives its two cells where MISSILE wants a cell and a spell'}
 
 
 def cell_offset(ctx, dx, dy):
@@ -384,7 +400,8 @@ def ds2_missile(ins, env, chunk, ctx):
     tgt = getattr(ctx, 'missile_to', (None, None))
     tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
     if not isinstance(b, int):
-        return [], 'MISSILE of a computed spell'
+        why = NO_MISSILE.get((chunk, ins.addr))
+        return [], 'MISSILE of a computed spell' + (f'; no effect: {why}' if why else '')
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
     healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
@@ -651,6 +668,10 @@ def point_turns(src, ch, ctx):
     return out
 
 
+def taken_var(oid):
+    return f'GONE{oid}'
+
+
 def turn_var(oid):
     return f'DSPT{oid}'
 
@@ -661,14 +682,15 @@ def _fetch(ins, env, chunk, ctx):
     -> actions, or None."""
     item, who = _static_object_id(ins.args[0], env, chunk), _obj_ref(ins.args[1], env, chunk, ctx)
     oid = _order_oid(ins.args[1], env, chunk, ctx)
-    if item is None or not who or not isinstance(oid, int) or oid <= 0 or not C.item_res(item) or \
-            not ctx.has_region(ctx.region):
+    if item is None or not who or not isinstance(oid, int) or oid <= 0 or not ctx.has_region(ctx.region):
         return None
+    if not C.item_res(item):
+        return _fetch_placed(ins, item, who, env, chunk, ctx)
     spots = {(C.static(a[2], env, chunk), C.static(a[3], env, chunk)) for a in _clones(ctx.chunk(chunk).ins)
              if a[0] == ('name', item)}
     spot = next(iter(spots)) if len(spots) == 1 else (None, None)
     if not all(isinstance(v, int) for v in spot):
-        return None
+        return _fetch_placed(ins, item, who, env, chunk, ctx)
     _, px, py = ctx.point(ctx.region, *spot)
     # the walk may end beside the spot, and PickUpItem looks only at the pile of the taker's own 16x12 px square.
     # NoInterrupt: a hostile taker's combat script would clear the errand (DS2's thief 60, GPL 149);
@@ -679,6 +701,22 @@ def _fetch(ins, env, chunk, ctx):
     if getattr(ctx, 'in_dialog', False):        # his own script walks after the talk, as for GOXY
         return order + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, (py, '\n    '.join(take)))})']
     return order + [a for x in [walk, *take] for a in _who_actions(who, x)]
+
+
+def _fetch_placed(ins, item, who, env, chunk, ctx):
+    """... of an object the region places once (DS2 GPL 89@0x0eaa the cook 254's dish 5165, GPL 87@0x17cf the mind
+    flayer 534's parts, GPL 187@0x19d1 the Fire Ruby for 209): he walks to it. He takes it when it lies in a pile there; a
+    picture of the map stays where it is."""
+    if getattr(ctx, 'in_dialog', False):
+        return None
+    a = ctx.areas.get(ctx.region)
+    spots = [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == item] \
+        if hasattr(a, 'region') else []
+    if len(spots) != 1:
+        return None
+    _, px, py = ctx.point(ctx.region, *spots[0])
+    acts = [f'MoveToPoint([{px}.{py}])'] + ([f'PickUpItem("{C.item_res(item)}")'] if C.item_res(item) else [])
+    return _order(ins.args[1], 'FETCH', env, chunk, ctx) + [a for x in acts for a in _who_actions(who, x)]
 
 
 def _clones(x):
@@ -708,6 +746,18 @@ def _transform_clicked(src, oid, env, ctx):
         ctx.click_host = {}
     ctx.click_host[oid] = src
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
+
+
+@functools.lru_cache(maxsize=None)
+def _clicked_by(g, chunk, off):
+    """The objects whose USE trigger runs the handler (chunk, off): their click opens its dialog."""
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in g.types.get(tag, {}):
+            for i in gplir.Chunk(g, tag, num).ins:
+                if i.name == 'CREATE_USE_TRIGGER' and i.args[:2] == [('num', off), ('num', chunk)] and i.args[2][0] == 'name':
+                    out.add(abs(i.args[2][1]))
+    return tuple(sorted(out))
 
 
 SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
@@ -763,6 +813,8 @@ def arena_taunts(ctx):
 
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if C.GAME == 'ds2' and (chunk, ins.addr) in SAME_USEWITH:
+        return [], None
     if (C.GAME, chunk, ins.addr) == ('ds1', 5, 0x001f):     # on each party member in the arena: arena_taunts
         return [f'SetGlobal("{TAUNTS}","GLOBAL",1)'], None
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
@@ -795,6 +847,8 @@ def _register(ins, env, chunk, ctx):
         if not hasattr(ctx, 'usewith_first'):
             ctx.usewith_first = {}
         ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
+    if letter == 'P' and C.GAME == 'ds2' and C.item_res(oid) is None:
+        letter = 'U'        # no item (the cart's tapestry 2984, the egg 1703): a click takes it, and the handler gives one
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
     if letter == 'W':                                      # one bit per registration: they all stay live
         if k > USEWITH_BITS:
@@ -1291,7 +1345,7 @@ PARTY_AWARDS = {
     'ds1': (1, 5, 10, 25, 50, 100, 200, 250, 350, 500, 750, 1000, 1500, 2000, 3000, 3500, 4000, 5000, 6000, 8000,
             12000, 20000),
     'ds2': (1, 5, 50, 100, 250, 400, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 11000, 12000, 13000,
-            14000, 15000, 20000, 25000, 30000, 32000, 40000, 70000, 100000, 170000, 200000)}
+            14000, 15000, 20000, 25000, 30000, 32000, 40000, 70000, 100000, 125000, 170000, 200000)}
 XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the PC marked with XP_MARK
 XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
 
@@ -1549,7 +1603,8 @@ def _take(ins, env, chunk, ctx):
         return [], 'TAKE of every item'
     oid, res = _item(item, env, chunk)
     if not isinstance(c, int) or oid is None:
-        return [], 'TAKE of a computed item/count'
+        why = NOT_CARRIED.get((chunk, ins.addr)) if C.GAME == 'ds2' else None
+        return [], 'TAKE of a computed item/count' + (f'; no effect: {why}' if why else '')
     if res is None:
         return [], f'TAKE of object {oid}, which is no converted item' + (
             f'; no effect: no item record has the id {oid}, so nobody ever carries one' if C._no_such_item(oid) else '')
@@ -1582,6 +1637,8 @@ def _drop(ins, env, chunk, ctx):
         oid = _item(item, env, chunk)[0]
         if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
             return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
+        if C.GAME == 'ds2' and (chunk, ins.addr) == (89, 0x0F61):   # the cook 254's dish 5165, see _fetch_placed
+            return [], f'DROP of a single item; no effect: object {oid} is a picture of the map, which never left its place'
         c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
         if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
             return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
@@ -2165,6 +2222,8 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if C.GAME == 'ds2' and (chunk, ins.addr) in TAKEN:
+            return [f'SetGlobal("{taken_var(TAKEN[chunk, ins.addr])}","GLOBAL",1)'], None
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
         if r is C.UNKNOWN and C.unwrap(reg)[:3] == ('var', 'gname', C.REG_REGION) and isinstance(tx, int) \
@@ -2188,6 +2247,11 @@ def _map_action(ins, env, chunk, ctx):
                 # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
                 # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
+            speakers = w == 'Myself' and (C.DIALOG_SPEAKERS or C.DIALOG_ENTRY and _clicked_by(ctx.g, *C.DIALOG_ENTRY[:2])) or ()
+            if speakers and not any(o in ctx.returning for o in speakers):
+                # a talk of several objects: whichever it is, it leaves for good (the Ruby on DS2's rocks 5006-5009,
+                # GPL 188@0x10f4)
+                return left + ['DestroySelf()'], None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
@@ -2254,7 +2318,7 @@ def _map_action(ins, env, chunk, ctx):
             return _who_actions(w, f'SetDialog("{d}")'), None
         return [], 'dynamic talk trigger'
     if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER') and chunk < 1000:    # 1000+: MAS (bafbuild.cid)
-        return movelatch.sets(ctx.g, ctx.game, chunk, ins.addr, ins)
+        return movelatch.sets(ctx, chunk, ins.addr, ins)
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
@@ -2619,6 +2683,8 @@ def _map_action(ins, env, chunk, ctx):
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
             return (acts, None) if acts else ([], 'TRANSITION_LINE with a computed line')
+        if code == 48:                      # GET_FIELD as a statement (DS2 GPL 311@0x0077)
+            return [], 'REQUEST 48; no effect: the value read is thrown away'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
@@ -2724,6 +2790,8 @@ def _map_action(ins, env, chunk, ctx):
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, 'StopMoving()')), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):
+        if (C.GAME, chunk, ins.addr) == ('ds2', 16, 0x0AE1) and not _obj_ref(ins.args[0], env, chunk, ctx):
+            return [], 'DAMAGE; no effect: the hook missed, so no throw named gname[12] and lflag[2] is not set'
         return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
         who = _obj_ref(ins.args[0], env, chunk, ctx)
@@ -2751,6 +2819,11 @@ def _map_action(ins, env, chunk, ctx):
                 not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
             return [], None
         return [], f'{n} picks the nearest of several'
+    if n == 'PASS_TIME' and isinstance(v := C.static(ins.args[0], env, chunk), int) and v > 0:
+        # n combat rounds of 60 DS seconds each (core.CLOCK): GPL 47@0x049a, a look into the sleeping giant's pockets
+        return [f'AdvanceTime({v * 60 * C.CLOCK_TICKS // C.TICKS_PER_SEC})'], None
+    if n == 'FETCH' and (chunk, ins.addr) in NO_SUCH_ITEM:
+        return [], f'FETCH; no effect: {NO_SUCH_ITEM[chunk, ins.addr]}'
     return [], f'no mapping for {n}'
 
 
