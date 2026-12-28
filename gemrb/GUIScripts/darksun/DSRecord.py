@@ -1,9 +1,10 @@
 # Dark Sun port: the character record window of the UI mix (task ui-record-window).
 #
-# Mockup A, BG2 columns (.okf/ideas/ui-mix.md): a centred DS stone window (DSUIMix.Frame) with the PC's DS1
-# stats, in two columns:
-#   left   name; race, classes and levels, alignment, XP, HP, AC, THAC0; the six abilities; the five saves
-#   right  weapon proficiencies (stars), thief skills (thief classes only), PSPs and the known psionic powers
+# Hide & Clay (.okf/ideas/ui-mix.md): a hide window (DSUIMix.Frame) above the console with the PC's DS1 stats, in
+# three columns:
+#   left    race, classes and levels, alignment, XP, HP, AC, THAC0; the six abilities
+#   middle  the five saves, thief skills (thief classes only)
+#   right   weapon proficiencies (stars), PSPs and the known psionic powers
 # and three buttons: Previous and Next PC (they select that PC, as BG2's record follows the selection) and
 # Close (also Escape), plus Level Up while the PC can level (DSLevelUp). The demo pack has no GUIREC, so the window is built at runtime, not from a CHU.
 #
