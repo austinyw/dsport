@@ -1235,6 +1235,36 @@ VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
 VALUE_FORKS_DS1 = {(159, 0x029a): (('var', 'gnum', 101), (2,)), (159, 0x056d): (('var', 'gnum', 101), (1, 2))}
 
 
+# DS2 GPL 9, the fall through a grate of the arena (region 43). Every grate lies in room 2 (gnum[13] & 15; its border,
+# GPL 21@0x0364, holds all the boxes of MAS 67), so gnum[13] is known where GPL 21@0x0001 clears the room the
+# party falls from (at its COMPARE: a page before it forgets what the call knew).
+# (chunk, address) -> (the variable, its bits set, its bits clear, the place the routine returns to).
+KNOWN_BITS = {(21, 0x008e): (('var', 'gnum', 13), 2, 13, (9, 0x15aa))}
+# The rest of the fall prints nothing: from lnum[8], the room below, gnum[13] gets its number and GPL 21@0x0315 shows
+# and fills that room. A dialog had to do all of it on one transition, lost gnum[13] and took every test of it as
+# true; a script can stop and look. So can it for the creatures of room 2 that GPL 21@0x0001 removes: their tests
+# multiplied the transition (22 MB). What sets gflag[34] between them (0x011c) stays in the dialog, as the first part
+# reads it. (chunk, address) -> (the end of the part that a script runs whole, the place its routine returns to or None).
+SCRIPT_PARTS = {(9, 0x15b3): (0x1689, None), (21, 0x00a0): (0x011c, (9, 0x15aa)), (21, 0x0143): (0x0184, (9, 0x15aa))}
+
+
+def know_bits(ins, env, chunk, stack):
+    """Notes in env what KNOWN_BITS says holds at `ins`."""
+    v, on, off, back = KNOWN_BITS.get((chunk, ins.addr), (None, 0, 0, None))
+    if v is None or C.GAME != 'ds2' or not stack or stack[-1] != back:
+        return
+    old = env.get(C.var_key(v, chunk))
+    if old is None or C.is_bits(old) and len(old) == 3:
+        _, s, c = old or ('bits', 0, 0)
+        env[C.var_key(v, chunk)] = ('bits', s & ~off | on, c & ~on | off)
+
+
+def script_part(ins, chunk, stack):
+    """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
+    return stop if back is None or stack and stack[-1] == back else None
+
+
 def value_forks(ins, env, chunk):
     """`SET(v, expr(u))` of VALUE_FORKS, u not known here -> [(formula u == x, expr(x))], the last one for
     any value not among the others; else None. Every case has its condition: GemRB takes a page's last true exit."""

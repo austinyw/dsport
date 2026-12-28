@@ -829,6 +829,12 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            A.know_bits(ins, env, chunk, stack)
+            if (stop := A.script_part(ins, chunk, stack)) is not None:
+                written, _, reads = self.silent_body(chunk, addr, stop, stop)
+                if written is not None:
+                    self.call_script(chunk, k, stop, env, actions, written, reads, seeded=False)
+                    addr = stop; continue
             if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
                 if len(ways) > 1:
                     return self.fork(chunk, stack, ways)
@@ -1146,11 +1152,12 @@ class DialogBuilder:
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
               'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 
-    def call_script(self, chunk, k, stop, env, actions, written, reads):
+    def call_script(self, chunk, k, stop, env, actions, written, reads, seeded=True):
         """Text-free code at instruction k of `chunk` (a WHILE or IF; from the ACCUM before it, where a loop's
         back edge goes) up to `stop`: the dialog sets the call variable and a script runs it (driver.dialog_call).
         What it writes is unknown to the rest of the dialog. The script starts from the static values it reads
-        that it doesn't write."""
+        that it doesn't write; `seeded` False: it reads them from their globals, one script for every path here
+        (actions.SCRIPT_PARTS: 524 calls made the scripts of DS2 region 43 ten times as big)."""
         ch = self.chunk(chunk)
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':
@@ -1170,14 +1177,15 @@ class DialogBuilder:
                 self._reads(i.args, chunk, tested)
         self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
         seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
-                and f'_srch{v}' not in env}
+                and f'_srch{v}' not in env} if seeded else {}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
         if C.var_key(C.OBJECT_COUNTER, None) in reads:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
-        seed.update(self.cell_seed(env, chunk, entry, stop=stop))
+        if seeded:
+            seed.update(self.cell_seed(env, chunk, entry, stop=stop))
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
