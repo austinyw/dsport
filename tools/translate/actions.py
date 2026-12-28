@@ -1281,6 +1281,16 @@ def rolled_page(ins, chunk):
     return C.GAME == 'ds2' and (chunk, ins.addr) in ROLLED_PAGES
 
 
+# Places in a DS2 fall where the dialog goes on from a page of its own (dsrc.HELPER, passes by itself): room 2 is cleared,
+# the room below is filled; the party leaves behind the last. Without them the tests of the parts multiplied: 2,880 exits
+# on one page, a dialog of 22 MB that GemRB took 11 s to open.
+PAGE_BREAKS = {(9, 0x160c), (9, 0x1648)}
+
+
+def page_break(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in PAGE_BREAKS
+
+
 def script_part(ins, chunk, stack):
     """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
     stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
