@@ -87,13 +87,16 @@ _STRENGTH = (0x16, 'SET', [('var', 'lnum', 2), ('field', ('special', 0x25), (23,
 # DS2 GPL 245 (the yuan-ti temple, D2RG37): "The party has vanquished the yuan-ti! They each gain 125,000 experience!"
 # (0x0713) has no AWARD behind it, as the other pages that name an amount have, and nothing remembers that it was told: the
 # conche's way calls 0x04ed twice (GPL 256@0x04ab, 246@0x00d1), El's death (246@0x074f) and each later dying handler
-# once more. It pays now, and gflag[759] lets it come once. "Surrakina's warriors disperse" has a flag of its own,
-# gflag[763], for they may come after the victory: it is cleared where they arrive (245@0x027a, 246@0x0033). No script
-# uses either flag (ds2-conche-victory-pages-xp).
+# once more. It pays now, and gflag[764] lets it come once. "Surrakina's warriors disperse" has a flag of its own,
+# gflag[763], for they may come after the victory: it is cleared where they arrive (245@0x027a, 246@0x0033).
+# Both are in OWN_FLAGS (ds2-conche-victory-pages-xp).
+# DS2 gflags that only ADDED uses. `gpl.py GPLDATA.GFF` checks that no original chunk does: gflag[759], tried first, is
+# MAS 50's (region 32) and either event would have shut the other out. The originals end at gflag[762].
+OWN_FLAGS = (763, 764)
 _set = lambda n, v: (0x16, 'SET', [('var', 'gflag', n), ('num', v)])
 _VANQUISHED = [((0x27a, 'TELEPORT', None), [_set(763, 0)]),
-               ((0x70f, 'IF', None), [(0x18, 'ACCUM', [_flag(759, 0)]), (0x3e, 'IF', [('num', 0x75f)])]),
-               ((0x713, 'PRINT_STRING', None), [_set(759, 1)]),
+               ((0x70f, 'IF', None), [(0x18, 'ACCUM', [_flag(764, 0)]), (0x3e, 'IF', [('num', 0x75f)])]),
+               ((0x713, 'PRINT_STRING', None), [_set(764, 1)]),
                ((0x75d, 'PRINT_STRING', None), [(0x21, 'AWARD', [('num', 32766), ('num', 125000)]), (0x67, 'ENDIF', []),
                                                 (0x18, 'ACCUM', [_flag(763, 0)]), (0x3e, 'IF', [('num', 0x81f)])]),
                # the page's own IF ends one ENDIF earlier (REWRITES), the old ENDIF closes the new IF
@@ -201,6 +204,9 @@ if __name__ == '__main__':
                 ok += 1
             else:
                 bad += 1; print(f'  FAIL {tag}{n}: {insts[-1]["line"]}')
+            for i in insts:
+                if any(f'gflag[{f}]' in i['line'] for f in OWN_FLAGS):
+                    print(f'  CLASH {tag}{n} uses a flag of OWN_FLAGS: {i["addr"]:05x} {i["line"].strip()}')
             if a.o:
                 os.makedirs(a.o, exist_ok=True)
                 with open(os.path.join(a.o, f'{tag.strip().lower()}{n:03d}.gpl'), 'w', encoding='utf-8') as f:
