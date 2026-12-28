@@ -72,6 +72,7 @@ def expand_line(line, counts):
 
 
 OVERRIDE_TARGET = re.compile(r'^\s*ActionOverride\(("[^"]+"),DestroySelf\(\)\)\s*$')
+PLAIN_WRITE = re.compile(r'^\s*(?:Set|Increment)Global\("[^"]*","\w+",-?\d+\)\s*$')
 
 
 def _guarded_runs(lines):
@@ -82,19 +83,21 @@ def _guarded_runs(lines):
     dead match is looked up again without the dead, for actions a corpse may not run). An absent target is
     then skipped quietly instead of logging "ActionOverride failed" (DS2 D2RG01's arrival logged 17 on a
     first visit). Destroy-only: Exists is tested when the pass reads the block, before earlier blocks'
-    queued actions run, so an atom with any action that could create or move a target (or any other line)
-    stays one unguarded block."""
+    queued actions run, so an atom with any action that could create or move a target stays one unguarded block.
+    A write of a variable can't: it gets a block without the guard. One reset of a local beside D2RG01's 17 cleanups
+    took the guards of all of them, and their orders to the rooms (DSK01_DS433) went out whether the target was
+    there or not."""
     who = [OVERRIDE_TARGET.match(x) for x in lines]
-    if not lines or not all(who):
+    if not any(who) or not all(m or PLAIN_WRITE.match(x) for x, m in zip(lines, who)):
         return [([], lines)]
     runs = []
     for line, m in zip(lines, who):
-        name = m.group(1)
+        name = m and m.group(1)
         if runs and runs[-1][0] == name:
             runs[-1][1].append(line)
         else:
             runs.append((name, [line]))
-    return [([f'  Exists({n})'], body) for n, body in runs]
+    return [([f'  Exists({n})'] if n else [], body) for n, body in runs]
 
 
 def _expand_weight(line, counts):
@@ -172,6 +175,32 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     return False
 
 
+# area scripts whose init is one pass (bafbuild.ONE_PASS)
+ONE_PASS_AREAS = {'D2RG01'}
+REMOVAL = re.compile(r'\s*ActionOverride\("DS\d+",DestroySelf\(\)\)$')
+FADE_IN = re.compile(r'\s*(?:MoveViewObject|FadeFromColor)\(')
+
+
+def _removals_apart(part, counts, stem):
+    """A block of a one-pass init -> the same block with its removals of creatures in blocks of their own, each under
+    Exists(target) as an atom's (_guarded_runs): the init's last block fades in, so no atom takes them, and an atom would
+    run a pass after the fade. All blocks have the same triggers and run in the same pass, where the FadeToColor at the
+    init's start holds every write until its end. Order: what the block did before, the removals, the fade and the end."""
+    if part[0] != 'block' or f'  Global("P{stem}","GLOBAL",0)' not in part[1] or not any(map(REMOVAL.match, part[3])):
+        return [part]
+    _, trig, resp, acts, end = part
+    go_on = '    Continue()'
+    gone = [a for a in acts if REMOVAL.match(a)]
+    rest = [a for a in acts if a not in gone and a != go_on]
+    at = next((i for i, a in enumerate(rest) if FADE_IN.match(a)), len(rest))
+    out = [('block', trig, resp, rest[:at] + [go_on], end)] if at else []
+    for guard, body in _guarded_runs([x for a in gone for x in expand_line(a, counts)]):
+        out += [('raw', ['']), ('block', trig[:-1] + guard + trig[-1:], resp, body + [go_on], end)]
+    if rest[at:] or go_on not in acts:
+        out += [('raw', ['']), ('block', trig, resp, rest[at:], end)]
+    return out
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -209,6 +238,8 @@ def _factor_baf(text, counts, stem):
     if state != 'raw':
         # Unclosed block (should not happen); fall back to simple expansion.
         return None
+    if stem in ONE_PASS_AREAS:
+        parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
 
     # Deduplicate each block's action list and collect deferrable actions across safe blocks.
     block_info = {}     # part_idx -> (safe, deduped_lines, multi_vars)
@@ -500,12 +531,18 @@ def visit_copies(text, loops, names):
                       [f'SetScriptName("{n}","{me}")', 'Continue()'])
         for head in heads(again):
             for same in passes.values():
-                rest, acts = same[0]
-                # not what one head's actions alone do (the counts of the object before); the last block of a random
-                # choice is its else (two rolls could miss both, and the resume point would go on)
-                acts = [x for x in acts if all(x in other for _, other in same)]
-                block(head + [x for x in rest if not x.startswith('!RandomNum')],
-                      [y for x in acts for y in ((x, gone) if x == kill else (x,))])
+                # one block per roll, also when the rolls leave to one resume point: their common actions alone lost the
+                # clone of the Skull Temple's fall (GPL 119@0x1038), and a missed roll left the loop with Tari standing
+                rolls = collections.defaultdict(list)
+                for rest, acts in same:
+                    rolls[tuple(x for x in rest if x.lstrip('!').startswith('RandomNum'))].append((rest, acts))
+                for _, alike in sorted(rolls.items(), key=lambda r: -sum(not x.startswith('!') for x in r[0])):
+                    rest, acts = alike[0]
+                    # not what one head's actions alone do (the counts of the object before); the last block of a random
+                    # choice is its else (two rolls could miss both, and the resume point would go on)
+                    acts = [x for x in acts if all(x in other for _, other in alike)]
+                    block(head + [x for x in rest if not x.startswith('!RandomNum')],
+                          [y for x in acts for y in ((x, gone) if x == kill else (x,))])
     i = text.index('IF\n') if text.startswith('IF\n') else text.index('\nIF\n') + 1
     return text[:i] + '// the loops below take every copy of their object (instances.visit_copies)\n' + \
         '\n'.join(out) + '\n' + text[i:]
@@ -1163,9 +1200,10 @@ def add_id_blocks(src, oids):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
-    copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read)."""
+    copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
+    object) created in the area's script or moved to it (COMES))."""
     paths, counts, kind, areas, facts, culls, marks = args
-    added, reads, sweeps, marked = 0, set(), set(), set()
+    added, reads, sweeps, marked, come = 0, set(), set(), set(), set()
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -1192,12 +1230,15 @@ def _expand_chunk(args):
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
         reads.update(COUNT_READ.findall(n))
-    return added, reads, sweeps, marked
+        come.update((to.upper(), int(b)) if b else (script_area(stem, {x: x for x in areas}) if kind == 'baf' else None,
+                                                    int(a)) for a, to, b in COMES.findall(n))
+    return added, reads, sweeps, marked, come
 
 
 # what makes a creature's script keep a living-copy count (core.others_formula, alive_var) or a near-cull range
 # (actions.near_cull: DSNC<object>_<range in search-map units>_<the object it is measured to>), in scripts and dialogs
 COUNT_READ = re.compile(r'GlobalGT\("(DSAL\d+)","MYAREA"|SetGlobalTimer\("(DSNC\d+_\d+_\d+)"')
+COMES = re.compile(r'CreateCreature\w*\("D1C(\d{5})"|MoveGlobal\w*\("(\w+)","DS(\d+)')
 COUNT_HELD = re.compile(r'^// (?:RANGE mirror|alive-copy count): (\w+) \(MYAREA\)', re.M)
 COUNT_MARK = '// copy counts and near culls (instances.count_blocks)'
 
@@ -1233,7 +1274,8 @@ def cull_blocks(var, held):
 
 def alive_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
-    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
+    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0). A Die()
+    pass that GemRB drops is given back (lostpass.py).
     Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
     v = core.alive_var(oid)
     return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
@@ -1268,9 +1310,10 @@ def count_blocks(src, reads):
     return added
 
 
-def expand_sources(src, counts, pool=None, areas=None):
+def expand_sources(src, counts, pool=None, areas=None, made=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
-    `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
+    `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml.
+    `made`: a set that gets (area or None, oid) of each creature that a script or dialog creates or moves in."""
     if areas is not None:
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
@@ -1285,10 +1328,13 @@ def expand_sources(src, counts, pool=None, areas=None):
             done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, marks)))
         else:
             done += pool.map(_expand_chunk, [(ps, counts, kind, areas, facts, culls, marks) for ps in by_size(paths)])
-    added = sum(n for n, *_ in done) + count_blocks(src, set().union(*(r for _, r, _, _ in done)))
+    reads = set().union(*(r for _, r, *_ in done))
+    added = sum(n for n, *_ in done) + count_blocks(src, reads)
+    if made is not None:
+        made.update(*(c for *_, c in done))
     added += forward_copy_deaths(src, areas)
-    added += add_id_blocks(src, set().union(*(m for *_, m in done)))    # last: id_block is a script's first block
-    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s, _ in done)))
+    added += add_id_blocks(src, set().union(*(m for *_, m, _ in done)))    # last: id_block is a script's first block
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s, *_ in done)))
 
 
 # a created copy's instance name (DS428 -> DS428_2), or a placed copy's new id (DS369_2 -> DS363_2: expand_line)

@@ -15,9 +15,14 @@ Stage B is build_game.compile_game(paths.DS2): WORK/ds2/src + patches/ds2 -> OUT
 WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json (`buildstamp.py --ds2`); `harness.py --ds2` runs a scenario
 on this game.
 
-Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
+Usage: build_ds2.py [a|b|ab]   (default: ab)
+  a, ab: then region ids (hex), or --full for every region. With neither, a worktree builds its task's regions
+  (partialstage.py) and the main checkout every region.
 """
 import json, os, shutil, sys
+if __name__ == '__main__':                    # before the slow imports: --help or a wrong argument ends here, nothing written
+    import partialstage
+    stage, args = partialstage.arguments(sys.argv[1:], __doc__, ('a', 'b', 'ab'))
 import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
 from gff import GFF, game_file
 
@@ -29,7 +34,7 @@ from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes, sprites
 import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
 import buildstamp
-from translate import dialogcache, ds2req, journal
+from translate import dialogcache, ds2req, hunters, journal, lostpass
 from build_game import AVATAR_ROWS, BUILD_WORKERS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -305,7 +310,9 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
+    print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
+    print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     for a in list(areas.values()) + subs:
         a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
@@ -341,8 +348,6 @@ def extract(regions=None, reason=None):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
-    args = sys.argv[1:]
-    stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
     with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
         if 'a' not in stage:                              # a worktree's first b: main's Stage A (stageseed)
             import stageseed
@@ -358,7 +363,5 @@ if __name__ == '__main__':
             # a free remote slot (remote-build-slots), else here
             buildslots.stage_a('ds2', regions, lambda: extract(regions, reason), reason,
                                remote=regions is None or len(regions) > SERIAL_REGIONS)
-        elif args:
-            sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:
             compile_game(paths.DS2)

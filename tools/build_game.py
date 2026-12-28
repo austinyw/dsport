@@ -14,6 +14,8 @@ Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patche
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-sources-pipeline.md.
+  a, ab: then region ids (hex), or --full for every region. With neither, a worktree builds its task's regions
+  (partialstage.py) and the main checkout every region.
   r: Stage A's rule tables only (refresh_rules), after a change to tools/rules.py's table output alone.
   Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
   `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
@@ -21,12 +23,15 @@ Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-
 import contextlib, json, multiprocessing, os, re, shutil, struct, sys, time, types
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
+if __name__ == '__main__':   # before the slow imports: --help or a wrong argument ends here, nothing written
+    import partialstage
+    stage, rest = partialstage.arguments(sys.argv[1:], __doc__, ('a', 'b', 'ab', 'r', 'rb'))
 import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
-from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
+import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
+from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -399,7 +404,9 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     subs = rgn2area.split_parts(areas)                      # separate places on one map (submaps.PARTS)
     print(f'  {len(subs)} area parts, {submap_rooms.write_rooms(subs, areas, src, "ds1")} scripts of theirs')
+    print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
+    print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     # area sources: <src>/areas/<AREA>.yaml + png
     for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
@@ -565,6 +572,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            twice = bafbuild.replace_usewith(ctx, src)
+            if twice:
+                print(f'  USEWITH: pairs with several handlers, the last one registered counts: {twice}')
             ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
                   f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
@@ -628,7 +638,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
+                [dsdeath.down_blocks(), missilerange.blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
                  actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
@@ -641,9 +651,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
                 if old in counts:
                     counts[new] = counts[old]
-            ctx.instance_counts = counts
+            ctx.instance_counts, ctx.made = counts, set()
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values(), made=ctx.made)} action lines added for their other instances')
         finally:
             if ctx._ahead:                      # else leaving the pool waits for its queued jobs
                 ctx._ahead.close()
@@ -1019,6 +1029,7 @@ def compile_game(lay=paths.DS1):
         write_counts(lay.ovr)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
+    print(f"  {spells.write_splspec(lay.ovr)} splspec.2da rows")   # after the last SPL
     # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's
     # strref 10309, past our TLK's end; rest-fire-rings-healing)
     feedback = feedback_refs(strref, 'ds2' if lay.name == 'ds2' else 'ds1')
@@ -1187,12 +1198,6 @@ def write_cfgs(lay):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
-    stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
-    if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
-        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb (a, ab: then hex region ids or --full)')
-    rest = sys.argv[2:]
-    if rest and 'a' not in stage:
-        sys.exit('region ids and --full are for Stage A only')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
             import stageseed

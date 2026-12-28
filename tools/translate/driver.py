@@ -62,10 +62,10 @@ class Ctx:
             if game == 'ds1' and os.path.exists(mons) else set()
         C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
                            if os.path.exists(mons) else {})
-        self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
+                                                         if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
-        self.real_times = C.scan_times(gpldata, self.ft, strict=True)
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
         C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
@@ -86,6 +86,7 @@ class Ctx:
         self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
+        self.clicks = {}              # click dialog name -> the creatures' oids (bafbuild; read by DialogBuilder.build)
         self.click_next = {}          # placed object -> the usable creature its USE makes of it (actions, TRANSFORM)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self.talker_clicks = {}       # talker oid -> [(U/K, handler number, UC<oid> mark)]: [Use]/[Look] replies
@@ -115,6 +116,7 @@ class Ctx:
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
+        self.talk_regions = {}        # talk dialog name -> {region whose MAS gives it: {oid}} (translate_regions)
         self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
         self.dialog_given = set()     # (object id, or a dialog name for its speakers; the dialog it is given): note_cells
 
@@ -661,6 +663,7 @@ def translate_regions(ctx, regions, src_dir):
         for oid, ch, off in talk_triggers(ctx.g, rid):
             assign[rid][oid] = ctx.request_dialog(ch, off)
             ctx.speakers.setdefault(assign[rid][oid], set()).add(oid)
+            ctx.talk_regions.setdefault(assign[rid][oid], {}).setdefault(rid, set()).add(oid)
         todo_lines = drain(ctx, src_dir, stats, reasons)
         with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(todo_lines) + '\n')
@@ -743,7 +746,7 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'real_times', 'templates',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates',
     'copied', 'hostile_records', 'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
@@ -794,8 +797,10 @@ class _RecordCtx:
         self.call_names = set(snap['call_names'])
         self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
-        self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
+        # set once by stores.scan, before any dialog; a partial build knows fewer merchants
+        self.shop_talkers = dialogcache.Tracked(snap['shop_talkers'], 'shop_talkers', reads)
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
+        self.clicks = dialogcache.Tracked(snap['clicks'], 'clicks', reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
         self.allegiances = {}
@@ -1076,7 +1081,9 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
     b = _start_try(ctx, name, t, holder)
     try:
         built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
-        if fits and b.runs == hint[2] and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
+        if fits and (b.runs == hint[2] or tryhints.KEEP) and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
+            if b.runs != hint[2]:
+                tryhints.note(ctx.game, item, True, b.settings, tryhints.MIN_RUNS, b.runs)
             return True, built
     except CellsTooBig:
         pass
@@ -1380,6 +1387,7 @@ def _snapshot(ctx):
         'speakers': {k: set(v) for k, v in ctx.speakers.items()},
         'shop_talkers': {k: set(v) for k, v in getattr(ctx, 'shop_talkers', {}).items()},
         'stores': dict(getattr(ctx, 'stores', {})),
+        'clicks': {k: set(v) for k, v in getattr(ctx, 'clicks', {}).items()},
         'creatures': set(ctx.creatures),
         'requested': set(ctx.requested),
     }

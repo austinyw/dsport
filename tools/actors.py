@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, sight, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -98,11 +98,21 @@ def slot_words_by_type(path=None):
 PLACEMENT_SLOT = {1: 2, 2: 64, 3: 8, 4: 128, 6: 1, 7: 32, 8: 1024, 9: 16, 11: 512, 12: 256}
 
 
+# DS2: a dead mind flayer (race 16) leaves the body 5152 with all it carried (GPL 80@0x00bf in region 38, GPL 93@0x0544 in
+# region 3A), and that body holds flayer ichor of its own (3139, translate.actions.CONTENTS). GemRB lays a dead creature's
+# items down itself, so the ichor is among them. The ids are those a script brings into play; not 528, whose fight
+# (gnum[70] = 11) leaves no such bodies.
+BODY_ITEMS = dict.fromkeys((55, 416, 439, 527, 531, 533, 534, 537, 538, 542, 544), (3139,))
+
+
 def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
     charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
     take off, and the proficiency stats of the weapons carried ([wielded or None, others...]). Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
-    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
+    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9.
+    The same re-equip (6466:0854) puts a missile weapon in slot 2 and ammo in slot 1, and the AI shoots with them when
+    no enemy is in reach (612E:11A7): the best one that can fire is worn in LAUNCHER_WORD or THROWN_WORD, its ammo in
+    QUIVER_WORDS, for DSCOMBAT to equip (creatures-use-missile-weapons)."""
     entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
         rid = it['rdff_id']
@@ -110,10 +120,7 @@ def carried_items(builder, oid):
             continue
         rec = builder.item_recs.get(rid, {})
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
-        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
-        if bt is not None and not items.quantity_counts(bt):
-            n = rec.get('charges', 0)                        # an effect id, not a count (Net, +1 Chatkcha)
-        entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
+        entries.append([items.itm_name(rid), items.made_count(builder.types, rec), it.get('slot', 255), bt, rec])
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
     # proficiency stats of the weapons carried, the wielded one first (None if it has none), then in DS order
@@ -122,12 +129,33 @@ def carried_items(builder, oid):
     for e in entries:
         if e[3] is not None and e[3].is_weapon and stat(e) and stat(e) not in profs:
             profs.append(stat(e))
-    worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
+    # the ammo by launcher number; a launcher without any never shoots
+    ammo = [(items.launcher_of(items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or '')), e)
+            for e in entries if e[3] is not None and e[3].placement == 11]
+    fires = lambda e: [a for n, a in ammo if n == items.launcher_of(
+        items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))]
+    missiles = [e for e in entries if e[3] is not None and items.is_missile(e[3])
+                and (not items.uses_ammo(e[3]) or fires(e) and sum(x[0] == e[0] for x in entries) == 1)]
+                # (a second copy of a launcher in the pack: dscombat.LAUNCHERS)
+    shot = max(missiles, key=lambda e: items.missile_score(e[3], e[4])) if missiles else None
+    ready = []                                               # [(entry, slot word)]
+    if shot and items.uses_ammo(shot[3]):
+        # one stack: all it has of its best ammo (dscombat.AMMO counts what is left of it)
+        first = max(fires(shot), key=lambda e: e[4].get('bonus', 0))
+        same = [e for e in entries if e[0] == first[0]]
+        entries = [e for e in entries if e is first or e[0] != first[0]]
+        first[1] = sum(e[1] for e in same)
+        ready = [(shot, items.LAUNCHER_WORD), (first, items.QUIVER_WORDS[0])]
+    elif shot:
+        ready = [(shot, items.THROWN_WORD)]
+    worn, pack, ac_off, used = [], [], 0, {w for _e, w in ready} | ({items.WEAPON_WORD} if best else set())
     for e in entries:
         res, n, slot, bt, rec = e
         word = None
         if e is best:
             word = items.WEAPON_WORD
+        elif any(e is r for r, _w in ready):
+            word = next(w for r, w in ready if r is e)
         elif slot < 14 and bt is not None and not items.is_melee(bt):   # an old hand weapon goes back to the pack
             bit = 4 if bt.equip & 0x04 else PLACEMENT_SLOT.get(bt.placement)
             word = next((w for w in builder.slot_types.get(bit, []) if w not in used), None)
@@ -138,6 +166,8 @@ def carried_items(builder, oid):
             worn.append((res, n, word))
         else:
             pack.append((res, n))
+    if getattr(builder.g, 'ds2', False):
+        pack += [(items.itm_name(i), 0) for i in BODY_ITEMS.get(oid, ()) if i in builder.items]
     return worn, pack, ac_off, profs
 
 
@@ -442,6 +472,49 @@ def ds_alignment(a):
     return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
 
 
+# DS1 creatures that a script creates but the game's data lacks, so the original could never show them:
+# object -> (name, party figure it is drawn as, object whose character record it borrows). Alhena, who thanks the
+# party at the elven caravan's fire after the victory, has no OJFF and no record: she gets the human woman's party
+# figure and the record of the caravan's human Visitor (ds1-alhena-campfire-on-foot).
+STAND_INS = {212: ('Alhena', rules.pc_figure(1, True), 206)}
+# DS2 creatures whose record is hostile (7) but that stand calm until a script starts the fight (task
+# ds2-yuanti-brawl-turns-temple-hostile). DS runs the AI in combat mode only, so a placed 7 alone attacks nobody;
+# here an ENEMY attacks on sight, and a sight handler does not run on one (bafbuild.dispatch_guard). They start
+# NEUTRAL; the handler's SET_ALLEGIANCE (AL<oid>) makes them ENEMY. Their SPECIFIC keeps the record's faction.
+# 467, the yuan-ti temple's guard: GPL 251@0x0060 gives it the sight handler 245@0x0322 ("Go forward. Speak to the
+# great Tantris." or "Intruders!", allegiance 7, FIGHT), MAS 55 the attack handler 246@0x081e (allegiance 7).
+DS2_CALM = {467}
+
+
+def door_host_spots(area):
+    """{oid: (x, y)}: where the actors of a door's leaves stand (door-object-attack-dropped). A closed door's cells block
+    sight, the cell under the actor too, so GemRB's Attack never got there (AttackCore tests IsVisibleLOS up to the
+    target's own spot). So the actors stand on the floor beside the door: the first leaf's south or east of it, the
+    second leaf's (same handlers) on the other side, so it can be attacked from both. A leaf keeps its own spot when that
+    side has no open floor within 3 cells of the door."""
+    placed = {oid: (x, y) for oid, x, y, _m in area.placements}
+    shut = {c for _w, grp, _t in area.door_groups for d in grp for c in d.cells}
+    gmap, x0, y0, x1, y1 = area.region.gmap, *area.crop
+    floor = lambda c: (c not in shut and x0 <= c[0] * 16 < x1 and y0 <= c[1] * 16 < y1
+                       and not gmap[c[1] * doors.W + c[0]] & 0xC0)     # neither wall nor sight blocker (search map 1)
+    out = {}
+    for _wed, grp, _tiles in area.door_groups:
+        cells = [c for d in grp for c in d.cells]
+        if not cells or grp[0].scenery:
+            continue
+        south = grp[0].size < 10                                 # a door along x: its sides are south and north
+        for d, side in zip(grp, (1, -1)):
+            if d.oid not in placed:
+                continue
+            mid = d.cells[len(d.cells) // 2] if d.cells else cells[0]
+            near = [(k, abs(cx - mid[0]) + abs(cy - mid[1]), spot) for cx, cy in cells for k in (1, 2, 3)
+                    for spot in [(cx, cy + side * k) if south else (cx + side * k, cy)] if floor(spot)]
+            if near:
+                cx, cy = min(near)[2]
+                out[d.oid] = area.proj.to_px(cx * 16 + 8, cy * 16 + 8)
+    return out
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
@@ -466,6 +539,10 @@ class ActorBuilder:
         for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
             if i in self.monsters:
                 self.monsters[i] = {**self.monsters[i], 'classes': cls}
+        self.art = {}                                # oid -> the party figure it is drawn as (STAND_INS)
+        for i, (name, art, record) in ({} if getattr(game, 'ds2', False) else STAND_INS).items():
+            self.art[i] = art
+            self.monsters[i] = {**self.monsters[record], 'rdff_id': i, 'name': name, 'carried': []}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
@@ -484,13 +561,15 @@ class ActorBuilder:
     def psi_script(self, m):
         """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
         DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
-        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. Named by set and PSP."""
+        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. It waits while the creature walks
+        with no enemy about (sight.SPARE_WALK). Named by set and PSP."""
         s, psp = m['psionic_set'], m['psp']
         name = f'DSPI{s}{psp:03d}'
         assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
+        spare_walk = '\n  '.join(sight.SPARE_WALK)
         self.psi_scripts[name] = (
             '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
-            f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
+            f'IF\n  Global("DSPSET","LOCALS",0)\n  {spare_walk}\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
             f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
             '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
             + '\n'.join(dscombat.psi_check_blocks(s)))
@@ -580,10 +659,12 @@ class ActorBuilder:
             cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
-        oj = o.get('OJFF', oid)
+        figure = self.art.get(oid)
+        art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
+        oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
-        scmd = sprites.creature_scmd(o, oid, self.g.ds2)
+        scmd = sprites.creature_scmd(o, art, self.g.ds2)
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
         anim_id = ANIM_BASE + n
@@ -608,6 +689,8 @@ class ActorBuilder:
             for suf in ('G1', 'G1E'):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
+        if figure is not None:                       # the party's own animation: its speed (moverate.2da) and cadence
+            anim_id = rules.PC_ANIM_BASE + figure
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
         cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name
@@ -637,7 +720,7 @@ class ActorBuilder:
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
-                         if self.ea_from_records and m.get('allegiance') is not None else 0x80,
+                         if self.ea_from_records and m.get('allegiance') is not None and oid not in DS2_CALM else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else kind,
                          # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
@@ -668,7 +751,9 @@ class ActorBuilder:
         object; see self.pal_clash)."""
         seen = {}
         cycles = getattr(area, 'cycles', None)
+        spots = door_host_spots(area)
         for oid, x, y, mirror in area.placements:
+            x, y = spots.get(oid, (x, y))
             if pal is not None and oid in self.done and self.done_pal.get(oid) != (pal, list(cycles or [])):
                 self.pal_clash.add(oid)
             cre = self.build(oid, pal, cycles)
@@ -795,8 +880,9 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
     DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
     and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
-    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
-    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    stays as the object's place mark instead. Invisible, except for an object a script tests with See(), which
+    skips invisible actors. IE_NOCIRCLE lets clicks through to the pile under the mark: GemRB offers a click to
+    hidden actors too before it looks for a container. Returns (count, sorted place marks)."""
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
         for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
@@ -807,11 +893,12 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
             f.write(ITEM_DROP_BAF % end)
     for oid in ids:
         rec = ab.item_recs.get(oid, {})
-        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)     # as carried_items
+        n = items.made_count(ab.types, rec)
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
                                  script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
+                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]))
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
@@ -851,7 +938,7 @@ def write_item_rolls(ab, out_dir, baf_dir, texts=()):
         responses = ''
         for oid in range(lo, lo + n):
             rec = ab.item_recs.get(oid, {})
-            q = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)    # as carried_items
+            q = items.made_count(ab.types, rec)
             make = f'    CreateItem("{items.itm_name(oid)}",{q},0,0)\n' if oid in ab.items else ''
             responses += f'  RESPONSE #1\n    SetGlobal("DSIDROP","LOCALS",1)\n{make}'
         with open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:

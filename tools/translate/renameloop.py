@@ -17,27 +17,48 @@ FAR = 'land(ge(near(of({me}),of({p1358}),0,{geo}),15),ge(near(of({me}),of({p1359
 SITES = {
     (100, 0x08c6): (173, 268, 15, [('1', [ATTACK])]),                       # 100@0x08a8 HUNT(name(-268))
     # 104@0x0825: HUNT(name(-270)) unless lflag[0]; the dialog's loop, run by any copy's script: from the speaker's place
-    (104, 0x083e): (237, 270, 15, [('eq(g(L104F00),0)', [ATTACK])]),
+    # They are 270 either way: the statue's handler 104@0x04a0 calls them later (LATER)
+    (104, 0x083e): (237, 270, 15, [('1', []), ('eq(g(L104F00),0)', [ATTACK])]),
     # 104@0x08cf-0x0940: neutral with 1358 or 1359 within 15 cells of the hurt one, else HUNT
     (104, 0x08a5): (237, 270, 15, [(FAR, [ATTACK]), (f'not({FAR})', [f'ChangeEnemyAlly([@],{NEUTRAL})'])]),
     # 200@0x06d3-0x06e4: hostile, mind 2, HUNT; 276 is a real rename (core.RENAMED_IDS), so it comes last
     (200, 0x06c1): (150, 276, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK,
                                           'ForceAIScript("DS276",[@],2)', 'SetScriptName([@],"DS276")'])]),
+    # 47@0x0202-0x0213, 47@0x01e1 HUNT(name(-143)): the zombies of the bridge, from the place of the one that saw the party
+    (47, 0x01ec): (266, 143, 10, [('1', ['ChangeEnemyAlly([@],255)', ATTACK])]),
+    # 14@0x0702-0x071f, a dialog's loop: from the 55 nearest to the party (14@0x06c3) on to the next within 20 cells
+    (14, 0x06f8): (55, 261, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK])]),
 }
-SPEAKER = {(104, 0x083e)}
+SPEAKER = {(104, 0x083e), (47, 0x01ec)}
+CHAIN = {(14, 0x06f8)}          # RANGE(gname[8], name(-A)): each pass measures from the one it found; the first from Player1
 # loops whose code behind them is in blocks of its own, which no longer know the creature's new name: it gets the orders here
-WITH_IT = SPEAKER | {(104, 0x08a5)}
+WITH_IT = SPEAKER | CHAIN | {(104, 0x08a5)}
+# What the code around a WITH_IT loop does to the group, which the loop's own call has done: (chunk, address) -> its actions.
+# As orders to an alias of 237 they reached every psurlon of the region (task rename-loop-nearby-copies).
+BEHIND = {
+    (104, 0x0819): [],                                          # gname[6] itself: 0 cells from its own place
+    (104, 0x082e): [C.order_set(270, 'HUNT')],
+}
+# Orders to the group from a script that has not made it: (chunk, address) -> (old id, new id, orders to who wears it)
+LATER = {
+    (104, 0x050f): (237, 270, ['ChangeEnemyAlly([@],255)', ATTACK]),   # with 0x0505, REQUEST(18, name(-270), 2, 0)
+}
 # GPL 10@0x00f0: the loop goes from copy to copy of 55, each within 30 cells of the last. The eight just made stand at (50, 80)
 # and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
 # a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
 WHOLE = {(10, 0x00f0): (55, 261, 10, 0x010f)}
+# DS2 GPL 5@0x0019, a Draxan of region 43 sees the party: `lnum[0]` = 200 .. 212, and while RANGE(gname[12], one of that id)
+# < 25 it becomes gname[12], hostile, a 188 (so the next pass finds the next one) and hunts. The alarm goes from one to the
+# next, each measured from the last (task gap-assign-request-gname-range). (chunk, WHILE) -> (ids, cells, what each is ordered)
+ALARMS = {(5, 0x0019): (range(200, 213), 25, ['ChangeEnemyAlly([@],255)', 'ChangeSpecifics([@],7)', ATTACK])}
+SHARED = 3         # copies of one id made by scripts (all named DS<id>) that an alarm looks at
 CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
 
 def translate(ch, k, env, chunk, ctx):
     """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
-    if C.GAME != 'ds1':
-        return None
+    if C.GAME == 'ds2':
+        return alarm(ch, k, env, chunk, ctx)
     from translate import actions as A
     at = (chunk, ch.ins[k].addr)
     if at in WHOLE:
@@ -52,7 +73,13 @@ def translate(ch, k, env, chunk, ctx):
             out += [A._stamp(new, name), f'ActionOverride({name},Attack(Player1))', f'SetScriptName({name},"DS{oid}_P{n}")']
         out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, most + 1)]
         placed = ctx.times_placed(ctx.region, oid)
-        if placed:                                  # instances.name_created_copies numbers the clones behind the placed ones
+        if placed and '_owner' not in env and '_geom' not in env:
+            # a dialog's own clones get no numbers: all are named DS<oid>, the newest answers first (GPL 11@0x012d, Chaero 41)
+            # An order to DS<oid> would go to the placed ones too, so each is renamed before it gets its own
+            out = [a for n in range(1, CLONES + 1) for a in (
+                f'SetScriptName({name},"DS{oid}_P{n}")', A._stamp(new, f'"DS{oid}_P{n}"'), f'ActionOverride("DS{oid}_P{n}",Attack(Player1))')]
+            out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, CLONES + 1)]
+        elif placed:                                # instances.name_created_copies numbers the clones behind the placed ones
             out = [a for n in range(placed + 1, placed + CLONES + 1)
                    for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
         return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
@@ -62,7 +89,7 @@ def translate(ch, k, env, chunk, ctx):
     enc = R._Encoder(env, chunk, ctx)
     try:
         geo = enc.geometry()
-        me = enc.spoke_at() if at in SPEAKER else enc.point('Myself')
+        me = enc.spoke_at() if at in SPEAKER else enc.point('Player1' if at in CHAIN else 'Myself')
         near = {f'p{o}': enc.point(f'"DS{o}"') for o in (1358, 1359) if any(f'{{p{o}}}' in c for c, _a in orders)}
         placed = ctx.times_placed(ctx.region, old)
         if placed or not ctx.copies(old)[1]:
@@ -79,10 +106,52 @@ def translate(ch, k, env, chunk, ctx):
     out = []
     for i, (cond, acts) in enumerate(orders):
         cond = cond.format(me=me, geo=geo, **near)
-        text = f'each({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
+        text = f'{"chain" if at in CHAIN else "each"}({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
         stamp = [A._stamp(new, '[@]')] if i == 0 else []
         out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
     return out + _end(ch, k, env, chunk)
+
+
+def alarm(ch, k, env, chunk, ctx):
+    """The actions of a loop of ALARMS, or None."""
+    at = (chunk, ch.ins[k].addr)
+    if at not in ALARMS:
+        return None
+    oids, reach, acts = ALARMS[at]
+    enc, copies = R._Encoder(env, chunk, ctx), []
+    try:
+        geo, me = enc.geometry(), enc.point('Myself')
+        for oid in oids:
+            placed, made = ctx.times_placed(ctx.region, oid), ctx.is_made(oid)
+            if placed or made:
+                copies.append(enc.copies(oid, placed, SHARED if made else 1, True)[3:-1])
+    except R._No:
+        return None
+    if not copies:
+        return None
+    enc.post = []                               # DSExpr gives the names back, behind the orders
+    from translate import loops
+    counter = C.var_key(('var', 'lnum', 0), chunk)
+    loops._computed(env, [C.var_key(('var', 'lnum', 1), chunk), C.var_key(('var', 'lflag', 0), chunk), counter], C.STALE)
+    env[counter] = oids[-1] + 1
+    C.set_register(env, C.REG_OTHER, None)
+    C.set_register(env, C.REG_OTHER1, None)
+    return R._call(enc, '|'.join([f'alarm({reach},of({me}),of({",".join(copies)}),{geo})', *acts]), ctx)
+
+
+def orders(ins, chunk, ctx):
+    """The actions of a statement of BEHIND or LATER, or None for any other."""
+    at = (chunk, ins.addr)
+    if C.GAME != 'ds1' or at in BEHIND:
+        return list(BEHIND[at]) if C.GAME == 'ds1' else None
+    if at not in LATER:
+        return None
+    old, new, acts = LATER[at]
+    names = [f'DS{old}' if n == 1 else f'DS{old}_{n}' for n in range(1, ctx.times_placed(ctx.region, old) + 1)]
+    if not names:
+        return None
+    text = f'called({new},of({",".join(f"o(0,{n})" for n in names)}))'
+    return R._call([], '|'.join([text, *acts]), ctx) + [C.order_set(new, 'HUNT')]
 
 
 def _end(ch, k, env, chunk):

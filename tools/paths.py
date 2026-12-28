@@ -9,8 +9,8 @@ ROOT      the workspace root, the folder above MAIN (D:\Downloads\gemrb): games\
 GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/; or a Linux prefix or macOS
           gemrb.app, split by gemrb_layout into GEMRB_BIN, GEMRB_PLUGINS, GEMRB_DATA, each overridable by
           $DS_GEMRB_BIN / $DS_GEMRB_PLUGINS / $DS_GEMRB_DATA)
-          $DS_GEMRB, default: ROOT\gemrb-build\ship-install (our build of the ship branch: the shipped
-          commit plus our pending fixes; end users run a released GemRB instead)
+          $DS_GEMRB, default: ROOT\gemrb-build\ship-096-install (our build of the ship-0.9.6 branch: the v0.9.6
+          tag plus our pending fixes; end users run a released GemRB instead)
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
           OUT/ds2 the DS2 game, with cache-ds2, saves-ds2, gui-ds2 and darksun-ds2[-test].cfg (Layout below)
@@ -69,7 +69,7 @@ MAIN = _main_checkout(CHECKOUT)
 VENV = os.path.join(MAIN, '.venv', 'Scripts', 'python.exe')
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
 ROOT = os.path.dirname(MAIN)
-GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.join(ROOT, 'gemrb-build', 'ship-install'))
+GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.join(ROOT, 'gemrb-build', 'ship-096-install'))
 
 
 def _ci(d, name):
@@ -166,7 +166,7 @@ GEMRB_CFG_PLUGINS = sandbox_path(GEMRB_PLUGINS, GEMRB) if GEMRB_FLATPAK else GEM
 # the same GemRB source built without OpenGL (-DOPENGL_BACKEND=None): harness.py runs window-free scenarios on it
 # with SDL's dummy video driver, no window and no GPU (harness-dummy-video). Used only while its SOURCE.txt names
 # the same commit as GEMRB's (gemrb_build.source_commit). Override: DS_GEMRB_NOGL ("" turns the mode off)
-GEMRB_NOGL = os.environ.get('DS_GEMRB_NOGL', os.path.join(ROOT, 'gemrb-build', 'ship-nogl-install'))
+GEMRB_NOGL = os.environ.get('DS_GEMRB_NOGL', os.path.join(ROOT, 'gemrb-build', 'ship-096-nogl-install'))
 GEMRB_NOGL = os.path.abspath(GEMRB_NOGL) if GEMRB_NOGL else ''
 # a CPython 3.10 DLLs folder (_ctypes.pyd + libffi): GemRB's embedded python310 ships no _ctypes, and DSHarness
 # needs ctypes to push SDL input events itself on a window-free run (harness-input-in-game). Test-only, never

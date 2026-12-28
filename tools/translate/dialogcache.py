@@ -378,7 +378,7 @@ def selftest():
     ctx = types.SimpleNamespace(owner=None, creatures={5}, _pics=({5, 6}, set()))
     ctx.toggle_sets = lambda: ctx._pics
     snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores',
-                          'shop_talkers'), {}) \
+                          'shop_talkers', 'clicks'), {}) \
         | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
     for oid, ok, change in ((5, True, set()), (6, False, {5, 6})):      # a hit and a miss of toggle_actor
         rc = driver._RecordCtx(ctx, snap, 1)
@@ -387,6 +387,11 @@ def selftest():
         ctx.creatures = {5}; assert driver._holds(ctx, res)
         ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
         ctx.creatures = {5}
+    ctx.speakers, ctx.shop_talkers = {}, {'G0010002': {7}}         # stores.merchant: a dialog without speakers
+    rc = driver._RecordCtx(ctx, snap | {'shop_talkers': ctx.shop_talkers}, 1)
+    assert rc.shop_talkers.get('G0010002', ()) == {7} and reads_hold(ctx, rc._reads.seen)
+    ctx.shop_talkers = {}
+    assert not reads_hold(ctx, rc._reads.seen), 'a changed merchant was accepted'
     ctx.areas = {50: types.SimpleNamespace(name='D2RG32')}
     ctx.has_region = lambda r: r in ctx.areas
     ctx.point = lambda r, x, y: (ctx.areas[r].name, x, y)

@@ -16,7 +16,7 @@ Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, re
 (dropped, task drop-test-voice-pack; never shipped or fetched) and any Dark
 Sun data; check_contents() refuses the zip if one slips in.
 A test bundle (--test-gemrb DIR, version label such as 0.0.0-launchertest): its README opens with the install
-command that names DIR (our ship build, gemrb-build/ship-install, until GemRB 0.9.6 is out), and VERSION records
+command that names DIR (for example our ship build, gemrb-build/ship-install), and VERSION records
 DIR. The GemRB itself is never in the zip.
 PyInstaller does not cross-compile: run this on each platform for its zip (multi-platform-builds).
 """

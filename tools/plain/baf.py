@@ -339,6 +339,9 @@ class Compiler:
             if inner.startswith('['):
                 self.specifier(inner, o)
                 break
+            if re.fullmatch(r'"[^"]*"', inner):            # LastHitter("DS5"): GemRB filters the actor of that name
+                o['name'] = inner[1:-1][:32]
+                break
             rest = inner
         if len(chain) > NESTING:
             raise BafError(f'object nesting deeper than {NESTING}: {a}')
@@ -651,10 +654,8 @@ def decompile(blocks, ids=None):
             return (base if base != '""' else '[0]') + '[%d.%d.%d.%d]' % x['rect']
         if is_null(x):
             return '""'
-        if x['name']:
-            return f'"{x["name"]}"'
         f = [objn.get(v, str(v)) for v in x['filters'] if v]
-        s = ''
+        s = f'"{x["name"]}"' if x['name'] else ''
         for fn in f:                    # filters run innermost first (Compiler.obj): [Myself, NearestEnemyOf]
             s = f'{fn}({s})' if s else fn
         if any(x['fields']):

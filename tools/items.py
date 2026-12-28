@@ -21,6 +21,7 @@ import json, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import missilerange
 import paths
 import rules
 import spells
@@ -154,6 +155,22 @@ USE_TEXT = {
     'Protection from Lightning': 'half damage from electricity for 6 turns',
     'Iron Skin': 'stops the next 21 physical blows',
 }
+# Charged items (task charged-magic-items): wands, rods, one-use scrolls, a necklace, three weapons. USE casts the spell
+# whose id is the instance's effect byte (DS1 +0x0F `flags`, DS2 word +0x10 `mirror`; mostly the quantity too) at caster
+# level 6 and takes a charge: DS1 91F7:03D0, DS2 file 0x99C0C-0x99DE7: target 0 or 7 lands on the user, any other is
+# aimed; the item goes at 0. The exe offers USE (DS1 91F7:0000, DS2 0x99760-0x99834) for RDFF 30000-30999 (DS1
+# 30029-30999) always, else for an id in the power table (DS1 <= 196, DS2 <= 328) and not on an item worn in the hands
+# or as ammo or missile weapon (placement 5, 11, 12), nor on a worn one whose power helps. A weapon stays as a plain
+# weapon at 0 charges (the port's choice: players report its loss as a bug, OpenDS known-bugs 2.3).
+# CHARGE_TABLE tells GUIINV.py's Use the header: rows ITM -> HEADER (its index), KEEP (the charges it cannot use):
+# 1 for a weapon, since GemRB refills a header found at 0 charges when a save loads (Interface::SanitizeItem), so a
+# weapon's header has one charge more than it can cast. DS2 317-320 are innate powers without a port (320, one past the
+# catalogue, is the last record); the records of 321-328 are text behind the table; 329 gets no USE.
+CHARGE_TABLE = 'dscharge'
+CHARGE_ALWAYS = {False: range(30029, 31000), True: range(30000, 31000)}   # by "is DS2"
+CHARGE_LAST = {False: 196, True: 328}
+CHARGE_NOT_PLACED = (5, 11, 12)
+FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit points become the maximum
 # Weapon effect ids (task missile-item-effect-ids). After each hit DSUN.EXE's hit routine casts the attack item's
 # effect id - 1 (a castable: spell, psionic or innate power) at the creature hit, caster level 6, through the
 # castable router: DS1 file 0x58B63 reads instance byte +0x0F (0x598:0x89, ids < 0xC4), DS2 file 0x5D20D the word
@@ -328,7 +345,7 @@ def item_type(bt, name):
         if bt.dmg_bits & DS_BLUNT:
             return MACE
         return BGSWORD if bt.dice * bt.sides >= LONG_SWORD_DAMAGE else SMSWORD
-    if 'wand' in n:
+    if 'wand' in n or n == 'rod':
         return WAND
     if 'scroll' in n:
         return SCROLL
@@ -360,13 +377,23 @@ def quantity_counts(bt):
     return bt.placement != 12 or bool(bt.flags & 0x02)
 
 
+def made_count(types, rec):
+    """The first charge word of an item made from record `rec` (carried, laid on the ground, or by CreateItem): how many
+    of a stack (ammunition, darts and thrown daggers: row flag 0x02), else its charges. The quantity of anything else is
+    its effect id: a DS2 one-use scroll with quantity 70 and 1 charge works once."""
+    i = rec.get('item_index', -1)
+    if 0 <= i < len(types) and types[i].placement in (11, 12) and types[i].flags & 0x02 and rec.get('quantity', 0) > 1:
+        return rec['quantity']
+    return rec.get('charges', 0)
+
+
 def weapon_effect(bt, rec, ds2):
     """(name, packed on-hit features) of a hand weapon (melee, thrown or self-contained missile weapon, gloves) that
     carries a ported effect id (WEAPON_EFFECTS), or None: never ammo (the exe reads the attack item only) or a bow
     (task weapon-effect-ids-bows). The features target the creature hit (preset target)."""
     if bt.placement == 11 or uses_ammo(bt) or not (bt.is_weapon or bt.placement == 12):
         return None
-    hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(rec.get('mirror' if ds2 else 'flags') or 0)
+    hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(effect_id(rec, ds2))
     if hit is None:
         return None
     name, effects, level = hit
@@ -479,6 +506,60 @@ def fruit_text(sid, ds2):
         return heal_text(sid, ds2)
     name = (spells.ITEM_SPELLS[game].get(sid) or spells.GAMES[game][0][sid])[0]
     return f'Use: {USE_TEXT[name]} ({name}); used up'
+
+
+def effect_id(rec, ds2):
+    """The spell or power id of an item instance (what USE and a weapon's hit cast), 0 for none."""
+    return rec.get('mirror' if ds2 else 'flags') or 0
+
+
+def charged_id(bt, rec):
+    """The spell id that USE on a charged item casts in the exe, or None (no charges, no USE, or a kind with its own
+    rule: DS1's learnt scrolls and power items, fruit and potions)."""
+    ds2 = isinstance(bt, DS2BaseType)
+    if bt is None or bt.scenery or rec['charges'] <= 0 or rec['item_index'] == FRUIT_ROW[ds2]:
+        return None
+    if not ds2 and rec['item_index'] in (WIZARD_SCROLL, POWER_ITEM):
+        return None
+    sid = effect_id(rec, ds2)
+    if rec['rdff'] not in CHARGE_ALWAYS[ds2] and (sid > CHARGE_LAST[ds2] or bt.placement in CHARGE_NOT_PLACED):
+        return None
+    return sid or None
+
+
+def stays_empty(bt):
+    """A charged weapon stays, as a plain weapon, when its charges are gone."""
+    return bt.is_weapon or bt.placement == 12
+
+
+def charged_header(bt, rec, icon):
+    """(extended header, [effects]) of a charged item's Use, or None: not one, or the port has no such spell."""
+    sid, ds2 = charged_id(bt, rec), isinstance(bt, DS2BaseType)
+    if sid is None:
+        return None
+    keep = stays_empty(bt)
+    charges, depletion = rec['charges'] + keep, 0 if keep else 1      # 1: the item vanishes with its last charge
+    if sid == FULL_HEAL[ds2]:
+        head, fx = fruit_header(sid, ds2, icon)
+        return head[:0x22] + struct.pack('<HH', charges, depletion) + head[0x26:], fx
+    spell = spells.castable(sid, 'ds2' if ds2 else 'ds1')
+    if spell is None:
+        return None
+    res, target, rng = spell
+    if target == 5 and bt.placement:                                  # worn, and its spell helps: no USE
+        return None
+    head = bytearray(ext_header(3, 3, rng, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1, charges=charges,
+                                depletion=depletion))
+    head[0x0C] = target
+    # opcode 146 (148 at a point), mode 2: at once, at caster level param1 (mode 1 would take GemRB's item level, 10)
+    return bytes(head), [effect(148 if target == 4 else 146, spells.ITEM_LEVEL, 2, timing=1, target=2, res=res)]
+
+
+def charged_text(sid, ds2):
+    """The description line of a charged item."""
+    if sid == FULL_HEAL[ds2]:
+        return 'Use: heals all hit points'
+    return f'Use: casts {spells.castable_name(sid, "ds2" if ds2 else "ds1")} (caster level {spells.ITEM_LEVEL})'
 
 
 def heal_text(sid, ds2):
@@ -645,7 +726,7 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None, on_hit=No
         if bt.attacks:
             lines.append(f'Attacks per round: {bt.attacks / 2:g}')
         if bt.placement in (11, 12) or bt.equip & 0x10:
-            lines.append(f'Range: {bt.range}')
+            lines.append(missilerange.text(rec['base_name']))
         if bt.flags & 0x40:
             lines.append('Two-handed')
     if ac:
@@ -657,6 +738,9 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None, on_hit=No
 
 
 WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
+# A creature's missile weapon, unequipped until DSCOMBAT shoots (dscombat.missile_blocks tests these slots): a launcher in
+# the second weapon slot, a self-contained one (sling, chatkcha, thrown dagger) in the third; arrows in the quiver.
+LAUNCHER_WORD, THROWN_WORD, QUIVER_WORDS = 10, 11, (13, 14, 15)     # slottype.2da rows 11, 12, 14-16
 
 METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
 MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489, by material & 0x0F
@@ -747,6 +831,18 @@ def melee_score(bt, rec):
             + 3 * material_damage(bt, rec))
 
 
+def is_missile(bt):
+    """A missile weapon DS's AI shoots with (6466:0AE8 finds it in slot 2, 612E:0350 wants range > 1): not DS2's Net (no
+    dice) and Javelin (range 1)."""
+    return bt.is_weapon and bt.placement == 12 and bt.range > 1
+
+
+def missile_score(bt, rec):
+    """melee_score's missile side (612E:0350): no material penalty, times the base type's rate (IT1R +0x0B)."""
+    magic = rec.get('bonus', 0) > 0 or rec.get('special') == 6 or bt.material == METAL
+    return (bt.dice * bt.sides + 2 * bt.mod + 4 * rec.get('bonus', 0) + (10 if magic else 0)) * max(1, bt.attacks)
+
+
 def armour_ac(bt, rec):
     """The AC a worn piece takes off (612E:2113): armour (IT1R flag 0x80) or a shield (equip bit 4)."""
     return (bt.base_ac + rec.get('bonus', 0)) if (bt.flags & 0x80 or bt.equip & 0x04) else 0
@@ -793,8 +889,10 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     ds2 = bool(getattr(game, 'ds2', False))
     renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    ranged = {}                                              # thrown or launcher resref -> base name
     weights = {}                                             # item resref -> ITM weight (lb)
     powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
+    charged, unported = {}, []                               # resref -> (header, KEEP); no such spell in the port
     shot = launcher_dice(types, records)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
@@ -858,15 +956,19 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
             sides, dice = bt.sides, bt.dice
             qualifier = 0
+            if bt.placement in (11, 12) or bt.equip & 0x10:  # the 2e rules' range, not the DS row's
+                reach = missilerange.itm_range(rec['base_name'])
+                if not ammo:
+                    ranged[itm_name(rdff)] = rec['base_name']
             if ammo:                                         # fired from a launcher
                 sides, dice, bits = shot[launcher]
                 dmg_type = IE_DAMAGE.get(bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
-                kind, rng, eflags, qualifier = 2, bt.range, 0, launcher
+                kind, rng, eflags, qualifier = 2, reach, 0, launcher
             elif uses_ammo(bt):                              # launcher: its qualifier finds the quivered ammo
-                kind, rng, eflags, qualifier = 4, bt.range, 0, launcher
+                kind, rng, eflags, qualifier = 4, reach, 0, launcher
                 launcher = 0
             elif bt.placement == 12:                         # thrown or self-contained missile weapon
-                kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
+                kind, rng, eflags = 2, reach, (1 if bt.equip & 0x10 else 0)
                 launcher = 0                                 # needs no launcher (a sling without the ammo bit)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
@@ -881,7 +983,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             if brk:
                 breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
-                exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, dmg, dmg_type,
+                exts.append((ext_header(2, 1, reach, bt.sides, bt.dice, bonus, dmg, dmg_type,
                                         0, 1, icon=F.resref(icon)), list(on_hit[1]) if on_hit else []))
         usability = 0
         if sid is not None:
@@ -893,6 +995,12 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             powers[itm_name(rdff)] = f'DSPS{pid}'
         if fruit is not None:
             exts.append(fruit_header(fruit, ds2, F.resref(icon)))
+        cast_id, use = charged_id(bt, rec), charged_header(bt, rec, F.resref(icon))
+        if use is not None:
+            charged[itm_name(rdff)] = len(exts), int(stays_empty(bt))
+            exts.append(use)
+        elif cast_id is not None:
+            unported.append({'itm': itm_name(rdff), 'name': name, 'spell': cast_id, 'charges': rec['charges']})
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
@@ -901,6 +1009,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                     + text)
         if fruit is not None:
             text = fruit_text(fruit, ds2) + '\n' + text
+        if use is not None:
+            text = charged_text(cast_id, ds2) + '\n' + text
         stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
         stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
@@ -928,13 +1038,18 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
+    missilerange.write_table(out_dir, ranged)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
         open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'HEADER     KEEP']
+    lines += [f'{res:<10}{head:<11}{keep}' for res, (head, keep) in sorted(charged.items())]
+    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept}, f, indent=1)
+            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
+                       'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
 
 

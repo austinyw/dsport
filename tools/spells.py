@@ -1152,6 +1152,32 @@ def item_spl(sid, game):
     return resref(sid) if sid in GAMES[game][0] else None
 
 
+def _castable_table(sid, game):
+    """the GAMES table that holds castable `sid` of `game` with an effect in the port, or None: the spells, DS1's
+    psionic powers, DS2's monster powers (27 Dispel Magic among them)."""
+    for t in (game, 'psi' if game == 'ds1' else 'mons'):
+        if sid in GAMES[t][0]:
+            return t if GAMES[t][0][sid][5] is not NONE else None
+    return None
+
+
+def castable_name(sid, game):
+    """the name of castable `sid`, or None (see _castable_table)."""
+    t = _castable_table(sid, game)
+    return GAMES[t][0][sid][0] if t else None
+
+
+def castable(sid, game):
+    """(SPL resref, IE target type, IE range) of castable `sid` at ITEM_LEVEL, for an item that casts it, or None (the
+    port has no such spell, or it does nothing). The target type is the SPL's own: 1 a creature, 3 a dead one, 4 a
+    point, 5 the caster."""
+    t = _castable_table(sid, game)
+    if t is None:
+        return None
+    res = {'psi': f'DSPS{sid}', 'mons': mons_resref(sid)}.get(t, resref(sid))
+    return res, spl(sid, -1, -1, t, game)[0x72 + 0x0C], ie_range(sid, ITEM_LEVEL, t)
+
+
 def item_subs(game):
     """{resref: [effect]} of the ITEM_SPELLS."""
     return {f'DSIT{sid:03d}': hit_effects(sid, game) + fx(ITEM_LEVEL) for sid, (_, fx) in ITEM_SPELLS[game].items()}
@@ -1351,6 +1377,37 @@ def write_mons(ovr, strref):
     for pid in MONS_PSI:     # the effects the psionic defence lets through (psi_defence_fx's hit)
         open(os.path.join(ovr, mons_resref(pid) + 'H.SPL'), 'wb').write(sub_spl(-1, MONS[pid][5](1), 1))
     return len(MONS)
+
+
+SPEC_SILENCE, SPEC_AREA = 2, 32     # splspec.2da flags (GemRB docs/en/Tables/splspec.txt)
+
+
+def splspec_flags(b):
+    """the splspec.2da flags of SPL bytes `b`. SPEC_SILENCE: an innate (psionic or monster power) works for a silenced
+    creature: DS's Can't Cast stops spells only (DS2 DSUN.EXE file 0x84E94 kind 4, asked for ids below 235; a power
+    has its own check, 0x580:0x2A). SPEC_AREA: for a spell with a single target the engine then drops a click on bare
+    ground; without it the cast is spent on nothing (GameControl::PerformSelectedAction)."""
+    heads = struct.unpack_from('<I', b, 0x64)[0]
+    targets = {b[heads + 0x28 * i + 0x0c] for i in range(struct.unpack_from('<H', b, 0x68)[0])}
+    return ((SPEC_SILENCE if struct.unpack_from('<H', b, 0x1c)[0] == INNATE else 0) |
+            (SPEC_AREA if targets == {1} else 0))
+
+
+def write_splspec(ovr):
+    """splspec.2da from the port's SPLs (DS*.SPL) in `ovr`; run it after every SPL is written. Without the table GemRB
+    takes every flag as set for every spell: no cast at bare ground, and Silence stops nothing. Returns its rows."""
+    rows = []
+    for f in sorted(os.listdir(ovr)):
+        name, ext = os.path.splitext(f.upper())
+        if ext == '.SPL' and name.startswith('DS'):
+            with open(os.path.join(ovr, f), 'rb') as fh:
+                flags = splspec_flags(fh.read())
+            if flags:
+                rows.append(f'{name:<8} {flags:<6} 0       0')
+    assert rows, 'splspec.2da without a row is loaded again at every lookup'
+    with open(os.path.join(ovr, 'splspec.2da'), 'w', newline='\n') as fh:
+        fh.write('\n'.join(['2DA V1.0', '0', '         FLAGS  AMOUNT  BONUS_LIMIT', *rows]) + '\n')
+    return len(rows)
 
 
 def describe(sid, game='ds1'):
@@ -1796,6 +1853,10 @@ def selftest():
         b = spl(sid, 100, 101)
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
               sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
+    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate (area) and Disintegrate '
+          'work silenced',
+          [splspec_flags(b) for b in (spl(9, 1, 2), spl(28, 1, 2), spl(139, 1, 2, 'psi'), spl(140, 1, 2, 'psi'))] ==
+          [SPEC_AREA, 0, SPEC_SILENCE, SPEC_SILENCE | SPEC_AREA])
     kind, level, heads = parse(spl(9, 1, 2))
     check('MM wizard level 1', (kind, level) == (WIZARD, 1))
     check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))

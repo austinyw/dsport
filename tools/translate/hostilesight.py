@@ -15,6 +15,10 @@ import gplir
 from translate.core import unwrap
 
 STARTS_FIGHT_ONLY = {'CLEAR_LOS', 'FIGHT', 'WAIT', 'CLEAR_PIC', 'HUNT'}
+# Scenes armed just before the same script makes the creature hostile and sends it to HUNT, with no FIGHT, so DS still
+# plays them: {(game, object id, handler chunk, handler address): its HUNT sites}. DS1 GPL 93@0x145e: the guards 59 One-Eye
+# tricked come back for the party, and say "Hey, you there! Stop right now!" as they see it (task ds1-untranslated-sites-rest)
+ARMED_FIRST = {('ds1', 59, 93, 0x1476): (('GPL ', 93, 0x1471),)}
 ENDS = {'END_FUNCTION', 'EXIT_GPL', 'LOCAL_RET', 'GLOBAL_RET', 'FIGHT'}
 # objects that (may, must) be hostile here, the id last CLONEd, (object, HUNT site) given and handlers armed so far
 EMPTY = (frozenset(), frozenset(), None, frozenset(), frozenset())
@@ -193,6 +197,10 @@ def armed_hostile(gpldata, field_types, game):
     who = {o for o, _, _ in out}
     sites = {(o, site) for o, ch, off in out for site in s.found[o, ch, off]['hunts']} | \
             {(o, site) for (o, site), hostile in s.hunts.items() if hostile and o in who}
+    for (g, o, ch, off), hunts in ARMED_FIRST.items():
+        if g == game:
+            out.add((o, ch, off))
+            sites |= {(o, site) for site in hunts}
     return out, {(o, num, addr) for o, (tag, num, addr) in sites if tag == 'GPL '}
 
 

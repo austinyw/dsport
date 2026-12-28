@@ -128,6 +128,11 @@ _FLOWS = {}
 # handlers of 29, 90, 293, 317 and 326, and the talks of 29 (GPL 141) and 37 (GPL 145); each does SET_OTHER of its own
 # creature or of 29, 37 or 88 first.
 FROM_CALLERS = {('ds1', 137, 0x0fa5, 0x115b): frozenset({29, 37, 88, 90, 293, 317, 326})}
+# Who can be the attacker (gname[6]) that a handler gives triggers to, when no party member is: {(chunk, first, last
+# address): ids}. The party's attacks take another branch or do nothing here (actions._party_register), so it is a
+# creature a spell turned on its own side: the arena's guards (137), the temple's 9 hit by its two companions (114)
+ATTACKERS = {('ds1', 137, 0x0fa5, 0x11bb): FROM_CALLERS['ds1', 137, 0x0fa5, 0x115b],
+             ('ds1', 114, 0x0b94, 0x0c4d): frozenset({64, 142}), ('ds1', 18, 0x0293, 0x02ca): frozenset({58})}
 # The levers and doors whose USE starts a talk that orders gname[6], the party member who clicked: he has no sight
 # trigger for CLEAR_LOS to remove (GPL 137@0x11b2, from GPL 138@0x0300, 0x0331 and 0x0393)
 USED = {2141, 2142, 2143, 2144, 2155, 2156}
@@ -159,6 +164,14 @@ def creatures(ctx):
     """The creatures region ctx.region places, or None when it isn't known."""
     got = ctx.placed_creatures(ctx.region) if getattr(ctx, 'areas', None) and hasattr(ctx, 'region') else None
     return None if got is None else set(got)
+
+
+def in_variable(var, chunk, ctx):
+    """The objects whose id the variable can hold: the ids the scripts put into it (idvars.scan), else, as when a loop
+    counts it, any creature of the region (None: not known). (_cases drops a statement that has too many.)"""
+    from translate import idvars
+    known = idvars.VALUES.get(C.var_key(var, chunk))
+    return creatures(ctx) if known is None or C.var_key(var, chunk) in idvars.LOOSE else {o for o in known if o > 0}
 
 
 def on_actor(ins):
@@ -196,16 +209,21 @@ def actions(ins, env, chunk, ctx, plain):
     if C.obj_ref(C.unwrap(ins.args[k]), env, chunk) == 'Myself' and 1 < len(C.DIALOG_SPEAKERS) <= MOST:
         # a talk of several creatures (GPL 14@0x0004 `CLEAR_LOS(gname[6])`: 190 and 191): whoever speaks
         return _cases(ins, k, C.DIALOG_SPEAKERS, 'Myself', env, chunk, ctx, plain)
+    if env.get('_reg6') == C.ATTACKER and on_actor(ins):
+        for (game, ch, first, last), ids in ATTACKERS.items():
+            if (game, ch) == (C.GAME, chunk) and first <= ins.addr <= last:
+                return _cases(ins, k, ids, C.ATTACKER, env, chunk, ctx, plain)
     u = C.unwrap(ins.args[k])
-    if u[0] == 'call' and u[1].name == 'NUMTONAME' and ins.name not in HANDLERS:
+    if u[0] == 'call' and u[1].name == 'NUMTONAME':
         v = _named(u)
-        return _cases(ins, k, creatures(ctx), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
+        return _cases(ins, k, in_variable(v, chunk, ctx), v, env, chunk, ctx, plain) if isinstance(v, tuple) else None
     reg = register(ins.args[k])
     if reg is None or env.get(f'_reg{reg}') or env.get(f'_reg{reg}_party'):
         return None
-    ids = held(chunk, ins.addr, reg, ctx)
-    if len(ids) == 1 and isinstance(next(iter(ids)), tuple):
-        return None if ins.name in HANDLERS else _cases(ins, k, creatures(ctx), next(iter(ids)), env, chunk, ctx, plain)
+    made = env.get(f'_reg{reg}_var')                  # the creature this path has just made
+    ids = frozenset([made]) if made else held(chunk, ins.addr, reg, ctx)
+    if len(ids) == 1 and isinstance(var := next(iter(ids)), tuple):
+        return _cases(ins, k, in_variable(var, chunk, ctx), var, env, chunk, ctx, plain)
     if len(ids) == 1 and ANY not in ids:
         acts, why = plain(_with(ins, k, *ids), env, chunk, ctx)
         return None if why else acts

@@ -252,6 +252,8 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 // DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
+// A creature with a missile weapon shoots while its nearest enemy is far and fights in melee up close
+// (tools/dscombat.py missile_blocks).
 // Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
 // tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
@@ -472,6 +474,53 @@ def fruit_blocks(game):
             block(base, ['SetGlobal("DSFRUIT","LOCALS",1)', 'Continue()'])]
 
 
+# Missile weapons (task creatures-use-missile-weapons; every difficulty). DS's AI (612E:0BAD) attacks a target in reach, then an
+# adjacent enemy (612E:1048), then moves; only when it can do none of these does it shoot the missile weapon in slot 2
+# at an enemy in sight and range (612E:11A7). Its turn's movement has no equal here, so distance decides, as DS's own
+# pointer does for the player (1587:29FA: the sword next to a creature, the missile farther): the missile weapon with
+# the nearest enemy beyond MISSILE_FAR, the melee one within MISSILE_NEAR, the last one between them. actors.
+# carried_items puts a launcher in slot 36 with its ammo in the quiver (11-13), a self-contained weapon in slot 37.
+# LOCALS DSMISS = 1 while shooting, not IsWeaponRanged: that is false for slings and thrown weapons, and an equip that
+# fails would match again on every pass and stall the script (picked_targets). Out of ammo, the engine itself goes
+# back to melee.
+MISSILE_NEAR, MISSILE_FAR = TOUCH_RANGE, 6
+LAUNCHER_SLOT, THROWN_SLOT, QUIVER_SLOTS = 36, 37, (11, 12, 13)     # slottype.2da row names; items.LAUNCHER_WORD...
+
+# Every launcher (--selftest compares the item records). GemRB 0.9.5 crashes when a script equips a two-handed launcher
+# (AddressSanitizer, 2026-12-26): Actor::SetUsedWeapon rebuilds the stance's animations and then sets the weapon type
+# from two- to one-handed, which frees them, and Actor::UpdateActorState reads them in the same tick (master keeps
+# shared pointers). With the slot's two-handed flag off while EquipRanged runs, the type does not change after the rebuild.
+# The flag goes back on at once: a looted bow stays two-handed. SetItemFlags reaches the first copy (the pack before the
+# weapon slots), so actors.carried_items gives no creature a launcher in hand with another one in its pack.
+LAUNCHERS = {'ds1': ('DI01017', 'DI01039', 'DI01604', 'DI30007'), 'ds2': ('DI00700', 'DI00760', 'DI00776')}
+# Ammo (--selftest too). In GemRB 0.9.5 the last shot of a stack frees the cached item while other actors still hold it
+# (Inventory::BreakItemSlot; issue 2656, fixed upstream), so a creature goes over to melee for good (DSMISS 2) with
+# AMMO_KEEP or fewer left. carried_items gives it one stack of one kind.
+AMMO = {'ds1': ('DI01070', 'DI02273', 'DI02274', 'DI02275'),
+        'ds2': ('DI00701', 'DI00730', 'DI00746', 'DI00761', 'DI06982', 'DI30024', 'DI30025')}
+AMMO_KEEP = 2
+TWOHANDED = 0x200                           # IE_INV_ITEM_TWOHANDED (Inventory.h)
+
+
+def missile_blocks(gate, game):
+    """Equip the missile weapon with every enemy far, the melee weapon with one near (both actions are instant,
+    gemrb/override/scrinst.ids, so the pass goes on with the new weapon)."""
+    enemy = 'NearestEnemyOf(Myself)'
+    two = lambda res, on: f'SetItemFlags(Myself,"{res}",{TWOHANDED},{on})'
+    can = [[f'HasItemSlot(Myself,{LAUNCHER_SLOT})', f'HasItem("{res}",Myself)', f'OR({len(QUIVER_SLOTS)})'] +
+           [f'  HasItemSlot(Myself,{q})' for q in QUIVER_SLOTS] for res in LAUNCHERS[game]]
+    can.append([f'HasItemSlot(Myself,{THROWN_SLOT})'])
+    equip = [[two(res, 0), 'EquipRanged()', two(res, 1)] for res in LAUNCHERS[game]] + [['EquipRanged()']]
+    return [block([*gate, 'Global("DSMISS","LOCALS",0)', *c, SEE_ENEMY, f'!Range({enemy},{MISSILE_FAR})'],
+                  ['SetGlobal("DSMISS","LOCALS",1)', *e, 'Continue()']) for c, e in zip(can, equip)] + \
+           [block(['Global("DSMISS","LOCALS",1)', SEE_ENEMY, f'Range({enemy},{MISSILE_NEAR})'],
+                  ['SetGlobal("DSMISS","LOCALS",0)', 'EquipMostDamagingMelee()', 'Continue()']),
+            block(['Global("DSMISS","LOCALS",1)', f'HasItemSlot(Myself,{LAUNCHER_SLOT})',
+                   f'OR({len(AMMO[game]) * AMMO_KEEP})'] +
+                  [f'  NumItems("{a}",Myself,{n})' for a in AMMO[game] for n in range(1, AMMO_KEEP + 1)],
+                  ['SetGlobal("DSMISS","LOCALS",2)', 'EquipMostDamagingMelee()', 'Continue()'])]
+
+
 def archer_blocks(gate):
     """Tactic 11: a ranged weapon equipped and an enemy close: run from it for STEP_TIME s, at most every
     STEP_TIME + ARCHER_WAIT s."""
@@ -536,6 +585,10 @@ def step_blocks(sids, game):
                   [f'RunAwayFrom(NearestEnemyOf(Myself),{STEP_TIME * 15})'])]
 
 
+CAN_CAST = '!StateCheck(Myself,4096)'       # STATE_SILENCED: DS2's Can't Cast takes spells from a creature's choices
+#                                            (DSUN.EXE file 0x8524C), not its powers; a refused SpellRES spends the copy
+
+
 def cast_actions(s, who, extra=()):
     """The cast; `extra` (tactic counters) runs first, the rest after the cast as before."""
     return [*extra, 'StopMoving()', f'SpellRES("{res(s)}",{who})', 'SetGlobal("DSPICK","LOCALS",0)',
@@ -574,11 +627,13 @@ def heal_blocks():
         for side, spec in sides:
             for who in ['Myself'] + [f'{f}({spec})' if f else spec for f in nth]:
                 for sid, lost in DS2_HEALS:
-                    out.append(block([f'HaveSpellRES("{res(sid)}")', side, SEE_ENEMY,
+                    out.append(block([CAN_CAST, f'HaveSpellRES("{res(sid)}")', side, SEE_ENEMY,
                                       f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HPGT({who},0)',
                                       f'HPPercentLT({who},{pct})', f'HPLostGT({who},{lost - 1})'],
-                                     [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
-                                      'StopMoving()', f'SpellRES("{res(sid)}",{who})',
+                                     # the timer after the cast: a heal is a touch spell, and with the timer
+                                     # running its block fails while the healer walks up, so it attacked instead
+                                     ['StopMoving()', f'SpellRES("{res(sid)}",{who})',
+                                      f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
                                       f'IncrementGlobal("DSH{sid:03d}","GLOBAL",1)']))
     return out
 
@@ -772,7 +827,7 @@ def baf(game='ds1'):
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
     # to roll and reset the cast timer the psionic draw needs (dscombat-haveanyspells)
-    out.append(block(gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
+    out.append(block(gate + [CAN_CAST, SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]
@@ -811,7 +866,7 @@ def baf(game='ds1'):
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids)
-    out += archer_blocks(gate) + guard_blocks(gate)
+    out += missile_blocks(gate, game) + archer_blocks(gate) + guard_blocks(gate)
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)
@@ -902,6 +957,7 @@ def selftest():
     import items      # here: it needs numpy and the 3D modules, the generator does not
     import json
     import paths
+    from region import Game
     rng = random.Random(1)
     # Celgor's set 1 (Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) in the script's order
     compare('ds1', ([28, 46, 59, 9, 19], [9, 19], [73, 96, 98], [98], [87, 79]), rng)
@@ -915,7 +971,8 @@ def selftest():
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
         powers = mons_blocks(PARTY_GATE) if game == 'ds2' else []
         assert game == 'ds1' or all(f'SpellRES("{spells.mons_resref(p)}"' in text for p in spells.MONS_OWN.values())
-        for b in powers:    # the spell checks below count the spell blocks only
+        shots = missile_blocks(PARTY_GATE if game == 'ds2' else [], game)
+        for b in powers + shots:    # the spell checks below count the spell blocks only
             assert b in text
             text = text.replace(b, '')
         # each psionic touch power has a use block and a failed-check block
@@ -974,6 +1031,13 @@ def selftest():
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
+        # missile weapons: the slots tested are where actors.carried_items puts them (CRE word i = slottype.2da row i + 1)
+        rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da')).read().splitlines()[3:]]
+        slot = lambda w: int(rows[w + 1][0])
+        assert (slot(items.LAUNCHER_WORD), slot(items.THROWN_WORD)) == (LAUNCHER_SLOT, THROWN_SLOT) and \
+            tuple(map(slot, items.QUIVER_WORDS)) == QUIVER_SLOTS
+        assert [b.count('EquipRanged()') for b in shots] == [1] * (len(LAUNCHERS[game]) + 1) + [0, 0] and \
+            'EquipMostDamagingMelee()' in shots[-1]
         # tactic 13: each wasted spell is castable; tactic 9: one gated block per healing item, the use before the flag,
         # and HEAL_ITEMS is every record items.heal_item makes usable
         assert all(s in castable(game) for s in WASTED[game]), WASTED[game]
@@ -992,6 +1056,13 @@ def selftest():
             assert set(heals) == set(HEAL_ITEMS[game]), heals
             lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
             assert lv == sorted(lv, reverse=True), lv
+            types = items.base_types(Game(paths.DS2_DATA if game == 'ds2' else paths.DS1_DATA))
+            bows = {items.itm_name(r['rdff']) for r in json.load(open(recs))
+                    if 0 <= r['item_index'] < len(types) and items.uses_ammo(types[r['item_index']])}
+            assert bows == set(LAUNCHERS[game]), bows
+            ammo = {items.itm_name(r['rdff']) for r in json.load(open(recs))
+                    if 0 <= r['item_index'] < len(types) and types[r['item_index']].placement == 11}
+            assert ammo == set(AMMO[game]), ammo
             # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
             assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)
             print(f'  {game}: HEAL_ITEMS match the item records ({len(heals)})')

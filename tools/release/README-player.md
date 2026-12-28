@@ -8,7 +8,7 @@ converts the files of your own copy of the games on your PC.
 - Your own copy of *Dark Sun: Shattered Lands* and/or *Dark Sun: Wake of the Ravager* (the GOG release is the one
   checked; other releases install with a warning).
 - [GemRB](https://gemrb.org/) 0.9.6 or newer. The installer looks for it in the usual places (Program Files, your
-  Downloads, Desktop, Documents and Games folders); if it finds none, it stops and tells you where to get it. For a
+  Downloads, Desktop, Documents and Games folders); if it finds none, it downloads the official 0.9.6 release. For a
   GemRB kept elsewhere, add `--gemrb "<GemRB folder>"` to the command.
 - Nothing else on Windows: no Python is needed, and FluidSynth for the General MIDI music is downloaded for you.
 

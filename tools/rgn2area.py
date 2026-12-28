@@ -893,11 +893,82 @@ DIM = 0.4               # light left in a house's rooms seen from the street (us
 WAY_CURSOR = 30         # the exits' cursor
 
 
-def way_script(name, here, there, x, y):
+WAY_GAP = (40, 32, 24)  # px between the spots of a doorway's arrivals and from a resident, the widest that has room
+
+
+def way_spots(area, box, at):
+    """Where Players 1-6 stand after a doorway: `at` (px) or the nearest ground to it, each on a spot of their own and
+    clear of the area's creatures. Nobody stands between Player1 and the middle of the doorway (`box`, px rect): in a
+    fight GemRB pushes nobody aside (GA_CAN_BUMP), and the villager 39 px from the arrival kept him in the house for
+    good (doorway-arrival-crowd-stuck). Distances count y as 4/3, as GemRB's circles do."""
+    far = lambda x, y, q: np.hypot(x - q[0], (y - q[1]) * 4 / 3)
+    walk = (area.sr == 1) | (area.sr == 3)
+    ys, xs = np.mgrid[:walk.shape[0], :walk.shape[1]]
+    X, Y = xs * 16 + 8, ys * 12 + 6
+    rect = lambda pts: (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+    within = lambda r, m=0: (X >= r[0] - m) & (X < r[2] + m) & (Y >= r[1] - m) & (Y < r[3] + m)
+    for d in area.doors:                                  # not behind a door that may be shut
+        if d['closed']:
+            walk = walk & ~within(rect(d['closed']), 8)
+    ok = np.zeros_like(walk)                              # ground joined to the arrival, off the triggers near it
+    first = np.where(walk, far(X, Y, at), np.inf)
+    todo = [np.unravel_index(np.argmin(first), walk.shape)]
+    ok[todo[0]] = True
+    while todo:
+        r, c = todo.pop()
+        for q in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+            if 0 <= q[0] < walk.shape[0] and 0 <= q[1] < walk.shape[1] and walk[q] and not ok[q]:
+                ok[q] = True
+                todo.append(q)
+    ok &= ~within(box, 40)
+    for q in area.regions:
+        r = rect(q['poly'])
+        if not (r[0] <= at[0] < r[2] and r[1] <= at[1] < r[3]):
+            ok &= ~within(r, 8)
+    door = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+    def aside(q, p, x, y):
+        """How far q is from the line p - door (px arrays or numbers)."""
+        p, d, q = (p[0], p[1] * 4 / 3), (door[0], door[1] * 4 / 3), (q[0], q[1] * 4 / 3)
+        vx, vy = d[0] - p[0], d[1] - p[1]
+        t = np.clip(((q[0] - p[0]) * vx + (q[1] - p[1]) * vy) / np.maximum(vx * vx + vy * vy, 1), 0, 1)
+        return np.hypot(q[0] - p[0] - t * vx, q[1] - p[1] - t * vy)
+
+    who = [(a['x'], a['y']) for a in area.actors]
+    for gap in WAY_GAP:
+        free = ok.copy()
+        for q in who:
+            free &= far(X, Y, q) >= gap
+        spots = []
+        for k in range(6):
+            can = free.copy()
+            if k:
+                can &= aside((X, Y), spots[0], X, Y) >= gap
+                for q in spots:
+                    can &= far(X, Y, q) >= gap
+            else:
+                for q in who:
+                    can &= aside(q, (X, Y), X, Y) >= gap
+            if not can.any():
+                break
+            c = np.unravel_index(np.argmin(np.where(can, far(X, Y, at), np.inf)), can.shape)
+            spots.append((int(X[c]), int(Y[c])))
+        if len(spots) == 6:
+            return spots
+    raise ValueError(f'{area.name}: no room for the party at the doorway {box}')
+
+
+def way_script(name, here, there, spots):
     """Both regions of a doorway run this: the party goes through together, as DS1's leader takes it. The exit region
-    fires for whoever clicked it, the trap for Player1 walking in (gemrb-facts: walking into an exit never travels)."""
-    block = lambda who: (f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\nTHEN\n  RESPONSE #100\n'
-                         + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{there}","",[{x}.{y}],0))\n' for k in range(1, 7)) + 'END\n')
+    fires for whoever clicked it, the trap for Player1 walking in (gemrb-facts: walking into an exit never travels).
+    First the orders of everyone busy are cleared: ActionOverride ends only the action that runs, and one queued behind
+    it (DSAttackRepeat's second attack) would come before the move. ClearActions also ends hiding, so not for who hides
+    (3 = MS_STEALTH; an attack has ended it)."""
+    block = lambda who: (''.join(f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\n  AreaCheckObject("{here}",Player{k})\n'
+                                 f'  !ObjectActionListEmpty(Player{k})\n  !ModalStateObject(Player{k},3)\nTHEN\n  RESPONSE #100\n'
+                                 f'    ClearActions(Player{k})\n    Continue()\nEND\n\n' for k in range(1, 7))
+                         + f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\nTHEN\n  RESPONSE #100\n'
+                         + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{there}","",[{x}.{y}],0))\n' for k, (x, y) in enumerate(spots, 1)) + 'END\n')
     return f'// {name}: the doorway between {here} and {there} (rgn2area.add_ways, submaps.PARTS)\n\n' + block(
         '[ANYONE]' if name[6] == 'X' else 'Player1')
 
@@ -930,7 +1001,8 @@ def add_ways(street, house, part, first):
     for k, way in enumerate(part.ways):
         for here, there, to in ((street, house, way.inside), (house, street, way.outside)):
             at = lambda a, c: [(c[j] - a.crop[j] // T) * T * SCALE for j in (0, 1)]
-            x, y = (v + T * SCALE // 2 for v in at(there, to))
+            far_end = (way.box[0] + way.box[2], way.box[1] + way.box[3])
+            spots = way_spots(there, (*at(there, way.box), *at(there, far_end)), [v + T * SCALE // 2 for v in at(there, to)])
             (x0, y0), (x1, y1) = at(here, way.box), at(here, (way.box[0] + way.box[2], way.box[1] + way.box[3]))
             poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
             for kind, more in (('X', {'type': 2, 'cursor': WAY_CURSOR, 'dest_area': '', 'dest_entrance': ''}),
@@ -938,7 +1010,7 @@ def add_ways(street, house, part, first):
                 name = f'{here.name}{kind}{np.base_repr(k + (first if here is street else 0), 36)}'     # 8 characters
                 assert name not in {q.get('script') for q in here.regions}, f'{name}: another region runs a script of that name'
                 here.regions.append({'name': f'Way{name[6:]}', 'poly': [list(p) for p in poly], 'script': name, **more})
-                scripts[name] = way_script(name, here.name, there.name, x, y)
+                scripts[name] = way_script(name, here.name, there.name, spots)
     return scripts
 
 

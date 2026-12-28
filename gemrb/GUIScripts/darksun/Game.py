@@ -85,6 +85,10 @@ def EnterGame():
 	import DSRearAttack
 	DSRearAttack.Install()
 
+	# -2 to hit at medium range, for the weapons whose short range ends within sight (ds1-missile-range-cells)
+	import DSMissileRange
+	DSMissileRange.Install()
+
 	# party to-hit by difficulty level: Easy +1, Hard and Hideous -1 (difficulty-player-accuracy)
 	import DSDiffParty
 	DSDiffParty.Install()
@@ -100,6 +104,10 @@ def EnterGame():
 	# jog is faster than walk out of combat: a movement-rate bonus on the party (jog-faster-than-walk)
 	import DSJog
 	DSJog.Install()
+
+	# an attack GemRB drops short of the target is repeated (attack-dropped-at-walk-speed)
+	import DSAttackRepeat
+	DSAttackRepeat.Install()
 
 	# DS2's palette tints: the whole screen turns red or blue (gpl-sites-ds2-requests)
 	import DSTint

@@ -15,6 +15,8 @@
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 // DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
+// A creature with a missile weapon shoots while its nearest enemy is far and fights in melee up close
+// (tools/dscombat.py missile_blocks).
 // Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
 // tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
@@ -196,6 +198,7 @@ THEN
 END
 
 IF
+  !StateCheck(Myself,4096)
   Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   OR(17)
@@ -10546,6 +10549,124 @@ IF
 THEN
   RESPONSE #100
     SetGlobal("DSPSI","LOCALS",0)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI01017",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI01017",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI01017",512,1)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI01039",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI01039",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI01039",512,1)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI01604",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI01604",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI01604",512,1)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,36)
+  HasItem("DI30007",Myself)
+  OR(3)
+    HasItemSlot(Myself,11)
+    HasItemSlot(Myself,12)
+    HasItemSlot(Myself,13)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    SetItemFlags(Myself,"DI30007",512,0)
+    EquipRanged()
+    SetItemFlags(Myself,"DI30007",512,1)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",0)
+  HasItemSlot(Myself,37)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),6)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",1)
+    EquipRanged()
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",0)
+    EquipMostDamagingMelee()
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",1)
+  HasItemSlot(Myself,36)
+  OR(8)
+    NumItems("DI01070",Myself,1)
+    NumItems("DI01070",Myself,2)
+    NumItems("DI02273",Myself,1)
+    NumItems("DI02273",Myself,2)
+    NumItems("DI02274",Myself,1)
+    NumItems("DI02274",Myself,2)
+    NumItems("DI02275",Myself,1)
+    NumItems("DI02275",Myself,2)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMISS","LOCALS",2)
+    EquipMostDamagingMelee()
     Continue()
 END
 

@@ -524,10 +524,12 @@ JOIN = {
     0x45: {1: (2,)},              # the ruins: GPL 327 shows the corner behind the rubble first
 }
 # Cells two rooms' borders share that belong to the larger one, {region: ((rect, index), ...)}: elsewhere the smallest
-# room owns them. Read off the regions' pictures; what stands there is the larger room's.
+# room owns them. A move box is owned with its cells, so one that leads out of a room must stay that room's. Read off the regions' pictures; what stands there is the larger room's.
 CLAIMS = {
-    0x33: (((64, 17, 65, 3), 2),),                              # the north wall of the burnt ground floor, with its door
+    # the north wall of the burnt ground floor, with its door; the box in front of the door (Move3) is the vault's way out
+    0x33: (((64, 17, 7, 3), 2), ((74, 17, 55, 3), 2), ((71, 18, 3, 2), 2)),
     0x36: (((84, 25, 42, 1), 1),),                              # the last row of ground of room 1
+    0x3B: (((30, 30, 4, 1), 4),),                               # the foot of room 4's way south, with its box (Move9)
     0x3C: (((27, 46, 4, 51), 4),),                              # the west bulges of the winding path
     0x41: (((65, 29, 7, 11), 1), ((65, 40, 12, 7), 1)),         # two capes of the main island, one with a cave mouth
 }
@@ -546,27 +548,29 @@ PICTURE_SLIPS = {(0x3C, 6): (4,), (0x3E, 1): (0,), (0x3E, 2): (1,)}
 # Borders that are no room: one screen (20 x 13 cells) round the party. Nothing holds the view there yet.
 WINDOWS = {'GPL 189@0x0369': "a one-screen view round the party's landing after the eruption",
            'GPL 268@0x0b59': "a one-screen view computed from the party's cell"}
-# Do the region areas show and hold their main room alone? Not before ds2-main-rooms-own-crop is in: until then the
-# view and the party can leave the main room for the copy of another room's ground.
-MAIN_CUT = False
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
-# what tools/submap_rooms.py found fit on the full build of 2026-12-24 and scenarios played. A region's main room
-# (main_room) is the region area; the other rooms are walked there too. The tool finds 30 more fit when ground that goes
-# on past a border does not count (DS2's border keeps the view, and so every click to walk, inside the room), but 32 of
-# 55 scenarios failed with them open: .okf/tasks/gpl-sites-ds2-rooms.md lists them.
+# every room tools/submap_rooms.py finds fit. A region's main room (main_room) is the region area. Ground that goes on past
+# a border does not count: it is black space or water between the pictures, and DS2's border keeps the view, and so every
+# click to walk, inside the room (ds2-rooms-joined-ground).
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
-    0x01: (0, 1, 2, 3, 4, 5, 7, 10),
-    0x33: (0,),
+    0x01: (0, 1, 2, 3, 4, 5, 7, 9, 10),
+    0x33: (0, 1),
     0x34: (1,),
-    0x36: (4, 5, 6),
+    0x36: (1, 2, 4, 5, 6, 7),
     0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),
-    0x39: (3, 4, 5, 6, 7, 8, 9, 10, 11),
+    0x39: (1, 3, 4, 5, 6, 7, 8, 9, 10, 11),
     0x3A: (0, 1, 2, 3, 4, 6, 7, 8, 10, 12),
-    0x3B: (0, 2, 3),
+    0x3B: (0, 1, 2, 3, 4, 5, 6),
+    0x3C: (0, 1, 2, 5),
+    0x3D: (0,),
+    0x3E: (0,),
+    0x41: (0, 3, 4, 5, 6, 7, 8, 9),
     0x42: (1, 2, 3, 4),
     0x43: (0, 2, 3, 4, 5, 6, 7, 8),
+    0x44: (1,),
+    0x45: (1,),
 }.items() for i in rooms)
 
 
@@ -603,6 +607,23 @@ PARTS = {
              (Way((44, 85, 3, 2), (49, 86), (42, 86)),)),
         Part('house by the gate', ((86, 80, 20, 13),), False, ((88, 81, 16, 9),), (Way((86, 86, 3, 2), (83, 87), (91, 87)),)),
     ),
+    0x0B: (                                               # Teaquetzl
+        Part('house with the porch', ((6, 10, 33, 21), (20, 31, 5, 1)), False, ((8, 11, 29, 17),),
+             (Way((21, 28, 3, 4), (22, 34), (22, 25)), Way((36, 18, 3, 3), (41, 19), (33, 21)))),
+        Part('council hall', ((44, 10, 37, 23), (57, 33, 11, 1)), False, ((46, 11, 33, 19),),
+             (Way((61, 30, 3, 4), (62, 36), (62, 27)), Way((52, 11, 3, 2), (53, 8), (53, 15)),
+              Way((61, 11, 3, 2), (62, 8), (62, 15)), Way((71, 11, 3, 2), (72, 8), (72, 15)))),
+        Part('north-east house', ((86, 12, 33, 21),), False, ((88, 13, 29, 17),),
+             (Way((100, 30, 3, 3), (101, 35), (101, 27)), Way((94, 13, 3, 2), (95, 10), (94, 17)))),
+        Part('east house', ((98, 40, 19, 11),), False, ((100, 41, 15, 7),), (Way((102, 48, 3, 3), (103, 53), (103, 46)),)),
+        Part("Father Garyn's house", ((6, 50, 23, 23),), False, ((8, 51, 19, 19),), (Way((26, 59, 3, 4), (31, 60), (23, 60)),)),
+        Part('house with the corner door', ((80, 53, 14, 20), (93, 56, 6, 17)), False,
+             ((82, 54, 10, 16), (92, 59, 5, 11), (95, 57, 2, 2)), (Way((92, 57, 3, 2), (94, 54), (92, 62)),)),
+        Part('house of the banners', ((102, 56, 19, 17),), False, ((104, 57, 15, 13),), (Way((102, 63, 3, 2), (99, 64), (107, 63)),)),
+        Part("the armourer's", ((6, 76, 19, 11),), False, ((8, 77, 15, 7),), (Way((10, 84, 3, 3), (11, 89), (14, 83)),)),
+        Part("the Visionary's house", ((78, 76, 19, 13),), False, ((80, 77, 15, 9),), (Way((82, 77, 3, 2), (83, 74), (83, 81)),)),
+        Part('south-east house', ((100, 76, 19, 11),), False, ((102, 77, 15, 7),), (Way((104, 84, 3, 3), (105, 89), (105, 81)),)),
+    ),
     # The castle keeps DS1's move triggers in the three openings (GPL 17@0x0916 cells 79..82,38; 11@0x0001 67,62..65;
     # 17@0x0964 69,76..79): DS fires them on every crossing, so the party coming in arrives on them. The fourth link is
     # the secret passage from the terrace's south end up into the hidden rooms, open once the wall 1354/1355 is gone.
@@ -614,8 +635,18 @@ PARTS = {
                        Link((69, 62, 1, 5), (71, 64), (67, 62, 2, 5), (67, 64)),
                        Link((71, 76, 1, 4), (73, 78), (67, 77, 2, 3), (69, 78)),
                        Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
+    # Over the sewer wall, which one climbs (GPL 120@0x0b00: a TELEPORT, so no links); both areas show its rows 13 and 14.
+    0x28: (Part("the Red Slaad's room", ((0, 0, 42, 14),), False, walls=((0, 13, 42, 2),)),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
+    # Tynan's room below Teaquetzl; his heart (item 30030) works the circles at 120,12 and 67,49 (GPL 163@0x06d2)
+    0x2D: (Part('circle room', ((108, 2, 18, 15),), False),),
 }
+
+
+# Creatures a region's scripts make all round a town and send at the party ({region: object ids}): the Drajian soldiers
+# at Teaquetzl (GPL 177), at round cells like 20,20 and 100,80, two of which lie in the walls of houses. They start in
+# front of the house's doorway; in the house they would wait in a room nobody fights in (submap_rooms.made_at).
+BESIEGERS = {0x0B: {214}}
 
 
 def _bounds(rects):
@@ -658,6 +689,14 @@ def main_room(region):
     """The room the region area stands for: the largest; of two halves the lower (D2RG3D); or None."""
     size = lambda i: (table('ds2')[region][i].rect[2] * table('ds2')[region][i].rect[3], i)
     return max(rooms(region), key=size, default=None)
+
+
+def main_alone(region):
+    """Does the region area show and hold its main room alone, so that the area's edge is the room's border?
+    submap_rooms.room_cut takes the open rooms, and the ground in no room, out of a region that has open rooms
+    (ds2-main-rooms-own-crop); a room that is not open stays there, for the party walks it there."""
+    here = [i for i in rooms(region) if (region, i) not in OPEN_ROOMS and table('ds2')[region][i].rect not in DROP.get(region, ())]
+    return here == [main_room(region)] and any(r == region for r, _ in OPEN_ROOMS)
 
 
 def claimed(region, x, y):
@@ -719,8 +758,9 @@ def closed_reason(region, code, a, b, site=None):
     if len(main) < len(shut):
         return (f'the party walks room {names(k for k in shut if k not in main)} in the region area: not in '
                 'submaps.OPEN_ROOMS (tools/submap_rooms.py says why; ds2-submap-cross-area-refs)')
-    if main and code == 33 and not MAIN_CUT:           # its picture is there: build_ds2.split_submaps
-        return f'room {names(main)} is the region area, which also shows the other rooms (ds2-main-rooms-own-crop)'
+    whole = [k for k in main if not main_alone(k[0])]
+    if whole and code == 33:                           # its picture is there: build_ds2.split_submaps
+        return f'room {names(whole)} is the region area, which also shows ground outside it (submaps.main_alone)'
     return None
 
 
@@ -820,12 +860,13 @@ def selftest():
            [s.rect for s in t[0x3D]] == [(0, 0, 128, 49), (0, 49, 128, 49)], 'the volcano temple: GPL 210 and 218'),
           (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
-          (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
+          (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 18) == 2 and room_at(0x33, 72, 17) == 1 and
+           room_at(0x3B, 32, 30) == 4, 'CLAIMS'),
           (all((r, i) in OPEN_ROOMS and room_at(r, x + a, y + b) == i and not any(_inside(s.rect, (x + a, y + b)) for s in t[r])
                for r, edges in EDGE.items() for i, cells in edges.items() for x, y, w, h in cells for a in range(w) for b in range(h)),
            'EDGE: cells of no other room, beside an open one'),
-          ('D23E00' in closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)), 'GPL 218 leads into region 62'),
-          ('D23601' in closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)), 'GPL 38: every case is D23601'),
+          (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62: D23E00, an area of its own'),
+          (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601, an area of its own'),
           (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
           (closed_reason(0x39, 33, None, 20013, ('GPL ', 268, 0x0B59)) == WINDOWS['GPL 268@0x0b59'], 'a window is no room'),
           (closed_reason(0x36, 33, None, None) == 'the room is not known at build time', 'no site, no room')]
