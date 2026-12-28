@@ -229,7 +229,19 @@ def request_subs():
     # FIRST_STRIKE: +30 on d100-like initiative for a side means it acts first. GemRB: an attack round starts after
     # weapon speed - IE_PHYSICALSPEED + (d6 - 4), clamped to 0-10 (Actor::PerformAttack): +13 / -13 gives 0 / 10
     return {'DSFSTR0': [buff(190, R.FIRST_STRIKE_SECS, 13)], 'DSFSTR1': [buff(190, R.FIRST_STRIKE_SECS, -13)],
-            R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)]}      # 0: nothing dispels it
+            R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)],      # 0: nothing dispels it
+            **{record_res(n): fx() for n, fx in DS2_RECORD_CASTS.items()}}
+
+
+# Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
+# the script gives. 11 Shocking Grasp: GPL 184@0x039d, the tome's jolt, level 10: 1d8 + 1 a level, no save
+# 173 Dehydrate: GPL 137@0x01d9, the ward's water jet, level 15: 2d6 + 1 a level, no save
+DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 15)]}
+
+
+def record_res(sid):
+    """the SPL of DS2_RECORD_CASTS[sid]."""
+    return f'DSMR{sid:03d}'
 
 
 def sub_spl(name_ref, effects, level):
