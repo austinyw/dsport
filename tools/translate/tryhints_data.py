@@ -3,13 +3,13 @@ JOINS {game: {tryhints._join_key: (joins, estimated size)}}"""
 HINTS = {
     'ds1': {
         'G0120064': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 9572),
-        'G0270001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 6252),
+        'G0270001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 6685),
         'G0290001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 8621),
-        'G0690001': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 8322),
+        'G0690001': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 8782),
         'G0840001': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 4659),
         'G1160025': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 9593),
-        'G146000C': (True, (3, False, True, (True, True), True, True, True, 'near', True, False, True, (), False, True, True, False, True), 4421),
-        'G1570001': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 11941),
+        'G146000C': (True, (3, False, True, (True, True), True, True, True, 'near', True, False, True, (), False, True, True, False, True), 4202),
+        'G1570001': (True, (0, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 11965),
         'G1680001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 4546),
         'G1900001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 4347),
         'G2010001': (True, (1, False, True, (True, True), True, True, True, True, True, False, True, (), False, True, True, True, True), 44508),
@@ -274,7 +274,7 @@ HINTS = {
 }
 JOINS = {
     'ds1': {
-        'GPL143@01BF-3C09CBAE': (((('GPL ', 141), 306, ((('GPL ', 143), 792),)), (('GPL ', 143), 5521), (('GPL ', 143), 793, ())), 227768),
+        'GPL143@01BF-3C09CBAE': (((('GPL ', 141), 306, ((('GPL ', 143), 792),)), (('GPL ', 141), 365, ((('GPL ', 143), 792),)), (('GPL ', 143), 5521), (('GPL ', 143), 793, ())), 381037),
         'GPL177@0001-8E8A147C': (((('GPL ', 177), 182, ((('GPL ', 177), 175),)), (('GPL ', 177), 222)), 261859),
         'GPL21@01A6-703083F6': (((('GPL ', 21), 1009), (('GPL ', 21), 1158), (('GPL ', 21), 1188), (('GPL ', 21), 759, ((('GPL ', 21), 610),)), (('GPL ', 21), 859, ((('GPL ', 21), 610),)), (('GPL ', 21), 919, ((('GPL ', 21), 610),)), (('GPL ', 21), 979, ((('GPL ', 21), 610),))), 161054),
         'GPL28@0591-732CA546': (((('GPL ', 28), 1540, ()), (('GPL ', 28), 1560, ()), (('GPL ', 28), 1573, ()), (('GPL ', 28), 1586, ()), (('GPL ', 28), 1599, ()), (('GPL ', 28), 1722)), 172954),
@@ -282,12 +282,15 @@ JOINS = {
         'GPL2@1934-7FB133BE': (((('GPL ', 2), 6539, ()), (('GPL ', 2), 8598, ()), (('GPL ', 2), 9416), (('GPL ', 2), 9507)), 601581),
         'GPL2@1934-82E71044': (((('GPL ', 2), 6539, ()), (('GPL ', 2), 8598, ()), (('GPL ', 2), 9416), (('GPL ', 2), 9507)), 601581),
         'GPL2@1934-F3577087': (((('GPL ', 2), 6539, ()), (('GPL ', 2), 8598, ()), (('GPL ', 2), 9416), (('GPL ', 2), 9507)), 601581),
+        'GPL62@00EF-6BB60D9E': (((('GPL ', 62), 4955, ((('GPL ', 62), 352),)), (('GPL ', 62), 632), (('GPL ', 62), 655), (('GPL ', 62), 672)), 490135),
         'GPL62@00EF-E25462A5': (((('GPL ', 62), 4955, ((('GPL ', 62), 352),)), (('GPL ', 62), 632), (('GPL ', 62), 655), (('GPL ', 62), 672)), 551479),
-        'GPL99@0492-08312C72': (((('GPL ', 99), 1209, ()), (('GPL ', 99), 1227, ()), (('GPL ', 99), 1267, ()), (('GPL ', 99), 1289, ()), (('GPL ', 99), 1433)), 1423122),
-        'GPL99@0492-F26EBDDF': (((('GPL ', 99), 1209, ()), (('GPL ', 99), 1227, ()), (('GPL ', 99), 1267, ()), (('GPL ', 99), 1289, ()), (('GPL ', 99), 1433)), 1423122),
-        'MAS11@0000-E7786954': (((('GPL ', 177), 182), (('GPL ', 86), 106), (('GPL ', 86), 58), (('MAS ', 11), 16, ())), 116501),
-        'MAS29@0000-55327F7C': (((('GPL ', 17), 119, ((('MAS ', 29), 303),)), (('GPL ', 17), 168, ((('MAS ', 29), 303),)), (('GPL ', 17), 80, ((('MAS ', 29), 303),)), (('MAS ', 29), 303, ()), (('MAS ', 29), 37, ()), (('MAS ', 29), 443, ()), (('MAS ', 29), 458, ())), 692213),
-        'MAS41@0000-C770BF39': (((('GPL ', 137), 1813, ((('MAS ', 41), 318),)), (('GPL ', 137), 1900, ((('MAS ', 41), 318),)), (('GPL ', 137), 1929, ((('MAS ', 41), 318),)), (('MAS ', 41), 318, ())), 698707),
+        'GPL99@0492-08312C72': (((('GPL ', 99), 1209, ()), (('GPL ', 99), 1227, ()), (('GPL ', 99), 1267, ()), (('GPL ', 99), 1289, ()), (('GPL ', 99), 1433)), 1423570),
+        'GPL99@0492-19AC29A5': (((('GPL ', 99), 1209, ()), (('GPL ', 99), 1227, ()), (('GPL ', 99), 1267, ()), (('GPL ', 99), 1289, ()), (('GPL ', 99), 1433)), 1423570),
+        'GPL99@0492-F26EBDDF': (((('GPL ', 99), 1209, ()), (('GPL ', 99), 1227, ()), (('GPL ', 99), 1267, ()), (('GPL ', 99), 1289, ()), (('GPL ', 99), 1433)), 1423570),
+        'MAS11@0000-E7786954': (((('GPL ', 177), 182), (('GPL ', 86), 106), (('GPL ', 86), 58), (('MAS ', 11), 16, ())), 155485),
+        'MAS26@0000-14D99876': (((('GPL ', 28), 705, ((('MAS ', 26), 343),)), (('GPL ', 86), 106, ((('MAS ', 26), 343), (('GPL ', 28), 1015)))), 107379),
+        'MAS29@0000-55327F7C': (((('GPL ', 17), 119, ((('MAS ', 29), 303),)), (('MAS ', 29), 303, ())), 480454),
+        'MAS41@0000-C770BF39': (((('GPL ', 137), 1813, ((('MAS ', 41), 318),)), (('GPL ', 137), 1900, ((('MAS ', 41), 318),)), (('GPL ', 137), 1929, ((('MAS ', 41), 318),)), (('MAS ', 41), 318, ())), 698963),
     },
     'ds2': {
         'GPL109@0001-BA6FD9F2': (((('GPL ', 109), 1754, ((('GPL ', 109), 204), (('GPL ', 109), 869))), (('GPL ', 109), 765, ((('GPL ', 109), 204),)), (('GPL ', 109), 823, ((('GPL ', 109), 204),)), (('GPL ', 109), 865, ((('GPL ', 109), 204),))), 77487),
