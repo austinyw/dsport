@@ -30,9 +30,20 @@ END = 'END'
 BLANK = '...\0'      # the text of a page whose original prints only blank lines, until build() ends (blank_pages)
 # actions no player notices when nothing follows them: a chunk's own locals and the OTHER register
 _NO_EFFECT = re.compile(r'SetGlobal\("(?:L\d{3}[FNB]\d\d|DS_OTHER1)"')
+_ROLL = re.compile(r'RandomNum\([^)]*\)')
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
+
+
+def rolls_shadowed(alts):
+    """Does a page's exit with a roll stand before one that may hold with it? branch() leaves the fall-through of a roll
+    without the roll's negation: the earlier alternative is meant to win, but GemRB passes a page by its last true exit.
+    The fall-through that shares a condition with the roll (`c & RandomNum(4,4)`, then `c`) always won: GPL 49's beam
+    never came in a fight (task ds1-organ-cannot-be-played). The caller then puts them in reverse."""
+    rolls = [frozenset(_ROLL.findall(C.formula_text(a.cond))) for a in alts]
+    return any(r and any(q <= r and b.cond != ('const', True) for q, b in zip(rolls[i + 1:], alts[i + 1:]))
+               for i, r in enumerate(rolls))
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -658,12 +669,13 @@ class DialogBuilder:
             # each copy known or overwritten doubled the menu states (G1720001 -> TooBig)
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
+            # so is the mode the handler ran in (_mode, bafbuild.know_mode)
             # so is what the move box that fired answers (bafbuild.box_cells)
             # and the literals a tested string is known not to be (core.string_test_seed)
             # and the search a flag's global may stand for (core.search_flag_set), or the test of an IF (flag_cases)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch', '_strt', '_mark', C.BOX_CELLS))) or
+                                                                  '_owner', '_actor', '_mode', '_srch', '_strt', '_mark', C.BOX_CELLS))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
@@ -2832,6 +2844,8 @@ class DialogBuilder:
     @staticmethod
     def continue_trans(alts):
         alts = [a for a in alts if a.cond != ('const', False)]
+        if rolls_shadowed(alts):
+            alts.reverse()
         alts.sort(key=lambda a: a.cond != ('const', True))      # unconditional first (lowest priority)
         return [{'text': a.label, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
 
