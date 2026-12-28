@@ -1467,12 +1467,7 @@ class InitBuilder:
             ins = ch.ins[i]; n = ins.name
             if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     @staticmethod
@@ -1598,12 +1593,7 @@ class InitBuilder:
                     DialogBuilder._reads(ins.args[1:], cid, reads)
                     if var not in reads:
                         continue
-                if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                    todo.append(gplir.addr_of(ins.args[0]))
-                elif n == 'IFCOMPARE':
-                    todo.append(gplir.addr_of(ins.args[1]))
-                if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                    todo.append(a + ins.size)
+                todo.extend(self.next_code(ch, ins))
         self.cells[key, addr] = live
         return live
 
@@ -1639,12 +1629,7 @@ class InitBuilder:
             found = C.uses_register(ins, reg)
             if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
                 continue
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         self.reg_reads[at] = found
         return found
 
@@ -1663,12 +1648,7 @@ class InitBuilder:
                 continue
             if reads(ins):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     def loop_counter(self, key, addr, env, held):
@@ -3814,6 +3794,10 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                     acts.append(f'SetGlobal("{orders[0]}","LOCALS",{orders[1].index(given) + 1})')
                 acts.append(CONTINUE)
             elif go_on and acts[-1:] != [CONTINUE]:
+                acts = acts + [CONTINUE]
+            elif acts and all(a.startswith('//') for a in acts):
+                # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
+                # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
                 acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
