@@ -1044,9 +1044,12 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
-                rolled = self.rolled_text(chunk, k, env) if self.collapse else None
+                rolled = self.rolled_text(chunk, k, env) if self.collapse or A.rolled_page(ins, chunk) else None
                 if rolled:
                     return self.roll_page(chunk, ins, rolled, stack, env, actions)
+                if (ways := A.falls(ins, env, chunk)) is not None:
+                    return self.fork(chunk, stack, [(f, addr, {**env, **known}, actions) for f, known in ways]) or \
+                        [Alt(('const', True), actions, END)]
                 C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
@@ -1157,7 +1160,7 @@ class DialogBuilder:
         back edge goes) up to `stop`: the dialog sets the call variable and a script runs it (driver.dialog_call).
         What it writes is unknown to the rest of the dialog. The script starts from the static values it reads
         that it doesn't write; `seeded` False: it reads them from their globals, one script for every path here
-        (actions.SCRIPT_PARTS: 524 calls made the scripts of DS2 region 43 ten times as big)."""
+        (actions.SCRIPT_PARTS; else each combination of values is a script of its own)."""
         ch = self.chunk(chunk)
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':

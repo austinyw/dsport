@@ -1207,6 +1207,7 @@ class InitBuilder:
             env0['_usewith_point'] = self.owner         # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            env0['_click_here'] = self.click_owner         # not passed on to dialogs: Myself is the clicked copy here
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
                 env0['_click_point'] = self.click_owner
             if getattr(self, 'click_gname7', False):

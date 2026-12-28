@@ -1240,12 +1240,25 @@ VALUE_FORKS_DS1 = {(159, 0x029a): (('var', 'gnum', 101), (2,)), (159, 0x056d): (
 # party falls from (at its COMPARE: a page before it forgets what the call knew).
 # (chunk, address) -> (the variable, its bits set, its bits clear, the place the routine returns to).
 KNOWN_BITS = {(21, 0x008e): (('var', 'gnum', 13), 2, 13, (9, 0x15aa))}
-# The rest of the fall prints nothing: from lnum[8], the room below, gnum[13] gets its number and GPL 21@0x0315 shows
-# and fills that room. A dialog had to do all of it on one transition, lost gnum[13] and took every test of it as
-# true; a script can stop and look. So can it for the creatures of room 2 that GPL 21@0x0001 removes: their tests
-# multiplied the transition (22 MB). What sets gflag[34] between them (0x011c) stays in the dialog, as the first part
-# reads it. (chunk, address) -> (the end of the part that a script runs whole, the place its routine returns to or None).
-SCRIPT_PARTS = {(9, 0x15b3): (0x1689, None), (21, 0x00a0): (0x011c, (9, 0x15aa)), (21, 0x0143): (0x0184, (9, 0x15aa))}
+# What GPL 21@0x0001 does to the creatures of room 2 there prints nothing: a script runs it, as its tests multiplied the
+# transition (22 MB). What sets gflag[34] between the two parts (0x011c) stays in the dialog, whose later code reads it.
+# (chunk, address) -> (the end of the part that a script runs whole, the place its routine returns to or None).
+SCRIPT_PARTS = {(21, 0x00a0): (0x011c, (9, 0x15aa)), (21, 0x0143): (0x0184, (9, 0x15aa))}
+# lnum[8] at this COMPARE, the room below: the five grates that open (3090) lead to 1, 3, 4 and 7. Those over 2 and 255
+# (all 3091, "set solidly into the stone") never open: no fall.
+FALLS = {(9, 0x15b3): (('var', 'lnum', 8), (1, 3, 4, 7))}
+
+
+def falls(ins, env, chunk):
+    """[(formula, {key: value})] for a COMPARE of FALLS, one way per value it can have (the last one for any other); [] when
+    it has none of them; None: no such COMPARE, or the value is known."""
+    u, vals = FALLS.get((chunk, ins.addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    if u is None:
+        return None
+    key = C.var_key(u, chunk)
+    if key in env:
+        return None if type(env[key]) is not int or env[key] in vals else []
+    return [(f, {key: x}) for f, x in _value_cases(u, vals, env, chunk)]
 
 
 def know_bits(ins, env, chunk, stack):
@@ -1257,6 +1270,15 @@ def know_bits(ins, env, chunk, stack):
     if old is None or C.is_bits(old) and len(old) == 3:
         _, s, c = old or ('bits', 0, 0)
         env[C.var_key(v, chunk)] = ('bits', s & ~off | on, c & ~on | off)
+
+
+# GPL 9's noises at a grate and its disarmed trap: one page with the rolled text in a token (DialogBuilder.roll_page) in every
+# try, not only in a collapsed dialog: forked, "With a skillful twist of her wrist, .." came on three pages.
+ROLLED_PAGES = {(9, 0x089a), (9, 0x1127)}
+
+
+def rolled_page(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in ROLLED_PAGES
 
 
 def script_part(ins, chunk, stack):
