@@ -7135,7 +7135,17 @@ def case_test(value, case, env, chunk):
     if RAND_CMP and e[0] == 'var' and e[1] != 'gname' and env.get(var_key(e, chunk)) is OPAQUE:
         e = unwrap(env.get(f'_randx{var_key(e, chunk)}', e))
     n = _rand(e)
+    if (GAME, chunk) in COMPUTED_ROLL_SWITCH and e[0] == 'call' and e[1].name == 'RAND' and isinstance(c, int) and c > 0 \
+            and not isinstance(static(e[1].args[0], env, chunk), int):
+        left = ('call', gplir.Instr(e[1].addr, e[1].op, 'RAND', [('bin', (e[1].args[0], '-', ('num', c)))]))
+        return ('bin', (left, '==', ('num', 0)))
     return ('num', 1) if n and isinstance(c, int) and c >= n - 1 else ('bin', (value, '==', case))
+
+
+# A switch on RAND(v), v known only to the game, rolls anew for each case. Its cases are 0, 1, ..: once 0..c-1 have failed,
+# the roll is c with chance 1 in v-c+1, which is RAND(v-c) == 0. The only one in both games: what comes out of the grave
+# mouth (DS2 GPL 311@0x00be). Until 2026-12-28 nobody came in one of four first visits, where RAND(1) has to be 0 or 1.
+COMPUTED_ROLL_SWITCH = {('ds2', 311)}
 
 
 def rand_test(n, op, c):
