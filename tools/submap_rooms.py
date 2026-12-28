@@ -1444,7 +1444,7 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
-    woken_names(world, files, scripts)
+    named_cres(src, woken_names(world, files, scripts))
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
     for (r, i), why in sorted(world.problems.items(), key=str):
@@ -1499,13 +1499,14 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
 def woken_names(world, files, scripts):
     """The awake copies of a still object that is placed several times (doors.SLEEPERS) get names of their own in the
     texts of World.run, in place. A TRANSFORM gives them all the name of their CRE, DS260, and the one that turns them
-    back reached one of them (region 3A's slaves; task ds2-slaves-gone-after-elder-brain). Each names the newest actor
-    called DS260 as it wakes, and the newest DS6260 as it lies down again, so every copy has one name each time, though
-    perhaps another copy's. Only for creatures that turn back and that no trigger or other argument names: a test sees
-    the one actor of that name."""
+    back reached one of them (region 3A's slaves; task ds2-slaves-gone-after-elder-brain). Copy k is made from a CRE of
+    its own that carries the name (copy_cre): GemRB 0.9.6 stores an actor under the name of its CRE, so one renamed by
+    SetScriptName is DS260 again once the party has been in another area (task ds2-slaves-gone-0-9-6). Only for
+    creatures that turn back and that no trigger or other argument names: a test sees the one actor of that name.
+    Returns the (object id, copy) whose CREs named_cres has to write."""
     if world.game != 'ds2':
-        return
-    copies = collections.Counter()
+        return []
+    copies, made = collections.Counter(), []
     for r, still in doors.SLEEPERS.items():
         n = collections.Counter(x.get('oid') for x in world.areas[r]['actors']) if r in world.areas else {}
         for s in still:
@@ -1527,25 +1528,52 @@ def woken_names(world, files, scripts):
         for got in scripts.values():
             for name, t in got.items():
                 got[name] = name_woken(t, c, s, n)
+        made += [(oid, k) for oid in (c, s) for k in range(2, n + 1)]
+    return made
+
+
+def copy_cre(oid, k):
+    """The CRE resref of copy k (2-26) of object `oid`, script name DS<oid>_<k>: D1C06260 -> D1CB6260."""
+    assert 2 <= k <= 26 and oid < 10000, (oid, k)
+    return f'D1C{chr(ord("A") + k - 1)}{oid:04d}'
+
+
+def named_cres(src, made):
+    """Stage A: the CREs of woken_names' copies: the object's own with the script name (0x280) of the copy, and its line
+    in creatures/names.yaml."""
+    if not made:
+        return
+    folder, names = os.path.join(src, 'bin', 'override'), os.path.join(src, 'creatures', 'names.yaml')
+    with open(names, encoding='utf-8', newline='') as f:
+        text = f.read()
+    for oid, k in made:
+        with open(os.path.join(folder, f'D1C{oid:05d}.CRE'), 'rb') as f:
+            b = bytearray(f.read())
+        assert b[0x280:0x2A0].rstrip(b'\0') == f'DS{oid}'.encode(), oid
+        b[0x280:0x2A0] = f'DS{oid}_{k}'.encode().ljust(32, b'\0')
+        with open(os.path.join(folder, copy_cre(oid, k) + '.CRE'), 'wb') as f:
+            f.write(b)
+        ref = re.search(rf'^D1C{oid:05d}: (.*)$', text, re.M)
+        text += f'{copy_cre(oid, k)}: {ref[1]}\n'
+    with open(names, 'w', encoding='utf-8', newline='') as f:
+        f.write(text)
 
 
 def name_woken(text, c, s, n):
     """BAF or D `text` with the n copies of creature c, awake, and of its still object s named one by one."""
     if f'"DS{c}"' not in text and f'"D1C{c:05d}"' not in text:
         return text
-    wake = re.compile(rf'^( *)ActionOverride\("DS{s}(_\d+)",CreateCreatureObjectOffset\("D1C{c:05d}",Myself,')
+    wake = re.compile(rf'^( *ActionOverride\("DS{s}_(\d+)",CreateCreatureObjectOffset\(")D1C{c:05d}(",Myself,.*)$')
     order = re.compile(rf'^( *(?:ActionOverride|ChangeEnemyAlly|ChangeSpecifics)\("DS{c})(",.*)$')
-    down = f'CreateCreatureObjectOffset("D1C{s:05d}",Myself,'
     out = []
     for ln in text.split('\n'):
-        out.append(ln)
         if m := wake.match(ln):
-            out.append(f'{m[1]}ActionOverride("DS{s}{m[2]}",SetScriptName("DS{c}","DS{c}{m[2]}"))')
-        elif m := order.match(ln):
+            ln = f'{m[1]}{copy_cre(c, int(m[2]))}{m[3]}'
+        out.append(ln)
+        if m := order.match(ln):
             for k in range(2, n + 1):
-                out.append(f'{m[1]}_{k}{m[2]}')
-                if down in ln:
-                    out.append(f'{m[1]}_{k}",SetScriptName("DS{s}","DS{s}_{k}"))')
+                rest = m[2].replace(f'CreateCreatureObjectOffset("D1C{s:05d}",Myself,', f'CreateCreatureObjectOffset("{copy_cre(s, k)}",Myself,')
+                out.append(f'{m[1]}_{k}{rest}')
     return '\n'.join(out)
 
 
@@ -1909,11 +1937,12 @@ def selftest():
     up = '    ActionOverride("DS6540_2",CreateCreatureObjectOffset("D1C00540",Myself,[0.0]))\n'
     for more, named in (('', True), ('  InMyArea("DS540")\n', False)):
         texts = {'G0010001': more + down + up}
-        woken_names(w, texts, {})
+        made = woken_names(w, texts, {})
         got = texts['G0010001']
-        assert (got.count('"DS540_2"') == 4) == named and (got != more + down + up) == named, got
-        assert not named or '"DS540_2",SetScriptName("DS6540","DS6540_2")' in got and \
-            '"DS6540_2",SetScriptName("DS540","DS540_2")' in got, got
+        assert made == ([(540, 2), (6540, 2)] if named else []), made
+        assert (got.count('"DS540_2"') == 2) == named and (got != more + down + up) == named, got
+        assert not named or '"DS540_2",CreateCreatureObjectOffset("D1CB6540"' in got and \
+            '"DS6540_2",CreateCreatureObjectOffset("D1CB0540"' in got and 'SetScriptName' not in got, got
     # a creature that can stand in two places turns its own side at once, and by mail for a copy in the other place
     pair = dict(area, script='D2RG3A', actors=[actor(8, 1263, 267, ''), actor(8, 2600, 200, '')])
     w = World({0x3A: pair}, {'D2RG3A': init.replace('D2RG42', 'D2RG3A').replace('1066', '1058'),
