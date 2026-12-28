@@ -2,11 +2,12 @@ r"""Find the player's GemRB, or fetch GemRB's official release when none is new 
 
 The port never ships a GemRB of its own (.okf/decisions/port-decisions.md, "GemRB version"): the player runs a
 GemRB release, at least MIN_GEMRB, or a newer source build (new_enough). install.py asks find() for one; without
-one it downloads the RELEASE asset for this platform from GemRB's SourceForge release folder (GemRB's GitHub
-releases carry no binaries), checks its pinned name, size and SHA-256, and unpacks it, unchanged, into
-paths.user_data_dir()/gemrb/<version>. While RELEASE is None (no release is new enough yet: 0.9.6 is not out)
-nothing is fetched and the installer says to pass --gemrb <folder>. No GemRB folder is ever written to.
-When 0.9.6 is out: set RELEASE and add its ASSETS row (name, size, SHA-256 of each download).
+one it downloads the RELEASE asset for this platform from GemRB's GitHub release (macOS: from its SourceForge
+folder, GitHub has no Mac file for 0.9.6), checks its pinned name, size and SHA-256, and unpacks it, unchanged, into
+paths.user_data_dir()/gemrb/<version>. Where RELEASE has no asset for the platform (0.9.6: Intel Macs), or RELEASE is
+None (after raising MIN_GEMRB past the newest release), nothing is fetched and the installer says to pass --gemrb
+<folder>. No GemRB folder is ever written to.
+For a newer release: set RELEASE and add its ASSETS row (name, size, SHA-256 of each download).
 
   gemrb_fetch.py [--find] [--fetch] [--archive FILE] [--dest DIR]   (by hand; install.py calls the functions)
   gemrb_fetch.py --selftest
@@ -30,13 +31,24 @@ import download, paths
 
 MIN_GEMRB = (0, 9, 6)      # the oldest release the port runs on; raise it as upstream fixes are released
 LAST_OLD = (0, 9, 5)       # the release before it: a source build still called this can be new enough (new_enough)
-RELEASE = None             # the release fetched when the player has none (a key of ASSETS); None: fetch nothing
-SF = 'https://downloads.sourceforge.net/project/gemrb/Releases/{ver}/{name}'
-RELEASE_PAGE = 'https://sourceforge.net/projects/gemrb/files/Releases/'
+RELEASE = '0.9.6'          # the release fetched when the player has none (a key of ASSETS); None: fetch nothing
+GITHUB = 'https://github.com/gemrb/gemrb/releases/download/v{ver}/{name}'
+SF = 'https://downloads.sourceforge.net/project/gemrb/Releases/{ver}/{name}'    # the Mac builds are only here
+RELEASE_PAGE = ('https://sourceforge.net/projects/gemrb/files/Releases/' if sys.platform == 'darwin'
+                else 'https://github.com/gemrb/gemrb/releases')
 # {release: {platform_key(): (asset name, size, SHA-256)}}, platforms 'windows' (zip), 'macos-x86_64' (tar.bz2),
-# 'macos-arm64' (zip), 'linux' (the x86_64 AppImage). Empty until 0.9.6 is on SourceForge: never list a release
-# below MIN_GEMRB (installer-test-gemrb-ship, user 2026-12-12: an install on 0.9.5 tests bugs already fixed).
-ASSETS = {}
+# 'macos-arm64' (zip), 'linux' (the x86_64 AppImage). Never list a release below MIN_GEMRB
+# (installer-test-gemrb-ship, user 2026-12-12: an install on 0.9.5 tests bugs already fixed).
+# 0.9.6 has no Intel Mac download; its Windows and Linux files are the same on GitHub and SourceForge (2026-12-28).
+ASSETS = {
+    '0.9.6': {
+        'windows': ('gemrb-win32-v0.9.6.zip', 32424003,
+                    'b25bb0dbe61498691f7cca972c494b298517ad16dc44aae2cc2dd23e8cc8c0d7'),
+        'macos-arm64': ('gemrb-macos-arm64-v0.9.6.zip', 18430912,
+                        '45b8252ed1cbbb9805b876fed50a58fe7ddd427bcf131a258e7c38987370c76e'),
+        'linux': ('gemrb-linux-v0.9.6.AppImage', 29247992,
+                  '75377009174050490e2551e6b7a543b3fff8d5777776d2e9d980d3f9d216c176')},
+}
 SOURCE_STAMP = 'SOURCE.txt'    # written by gemrb_build.py into its installs: the source commit on the first line
 VERSION_RE = re.compile(rb'GemRB core version v(\d+)\.(\d+)\.(\d+)([0-9A-Za-z.+-]*)')   # Interface.cpp's log line
 
@@ -442,7 +454,7 @@ def fetch(version=None, archive=None, dest=None):
         sys.exit(f'gemrb: no GemRB {version} release this installer can unpack for {key}; ' + manual_hint())
     name, size, want = asset
     dest = dest or fetched_root(version)
-    url = SF.format(ver=version, name=name)
+    url = (SF if key.startswith('macos') else GITHUB).format(ver=version, name=name)
     parent = os.path.dirname(dest)
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as tmp:

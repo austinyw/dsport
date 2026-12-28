@@ -585,6 +585,10 @@ def step_blocks(sids, game):
                   [f'RunAwayFrom(NearestEnemyOf(Myself),{STEP_TIME * 15})'])]
 
 
+CAN_CAST = '!StateCheck(Myself,4096)'       # STATE_SILENCED: DS2's Can't Cast takes spells from a creature's choices
+#                                            (DSUN.EXE file 0x8524C), not its powers; a refused SpellRES spends the copy
+
+
 def cast_actions(s, who, extra=()):
     """The cast; `extra` (tactic counters) runs first, the rest after the cast as before."""
     return [*extra, 'StopMoving()', f'SpellRES("{res(s)}",{who})', 'SetGlobal("DSPICK","LOCALS",0)',
@@ -623,11 +627,13 @@ def heal_blocks():
         for side, spec in sides:
             for who in ['Myself'] + [f'{f}({spec})' if f else spec for f in nth]:
                 for sid, lost in DS2_HEALS:
-                    out.append(block([f'HaveSpellRES("{res(sid)}")', side, SEE_ENEMY,
+                    out.append(block([CAN_CAST, f'HaveSpellRES("{res(sid)}")', side, SEE_ENEMY,
                                       f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HPGT({who},0)',
                                       f'HPPercentLT({who},{pct})', f'HPLostGT({who},{lost - 1})'],
-                                     [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
-                                      'StopMoving()', f'SpellRES("{res(sid)}",{who})',
+                                     # the timer after the cast: a heal is a touch spell, and with the timer
+                                     # running its block fails while the healer walks up, so it attacked instead
+                                     ['StopMoving()', f'SpellRES("{res(sid)}",{who})',
+                                      f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
                                       f'IncrementGlobal("DSH{sid:03d}","GLOBAL",1)']))
     return out
 
@@ -821,7 +827,7 @@ def baf(game='ds1'):
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
     # to roll and reset the cast timer the psionic draw needs (dscombat-haveanyspells)
-    out.append(block(gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
+    out.append(block(gate + [CAN_CAST, SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]

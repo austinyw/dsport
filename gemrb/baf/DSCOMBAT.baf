@@ -198,6 +198,7 @@ THEN
 END
 
 IF
+  !StateCheck(Myself,4096)
   Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   OR(17)

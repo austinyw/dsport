@@ -30,8 +30,8 @@ which a failed install names. A git checkout prints them as they come.
            Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
            /Applications, a GemRB AppImage in ~/Applications or ~/Downloads, unpacked once), else the official release
            gemrb_fetch.RELEASE downloaded, checked against its pinned SHA-256 and unpacked into the per-user folder
-           (paths.user_data_dir()/gemrb/<version>). RELEASE is None until GemRB 0.9.6 is out: the install then stops
-           and says to pass --gemrb
+           (paths.user_data_dir()/gemrb/<version>). Without a download for the platform (Intel Macs) the install
+           stops and says to pass --gemrb
 --no-fetch never download GemRB: without one found, say where to get it
 --gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
 --ds2      with --game ds1: optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its
