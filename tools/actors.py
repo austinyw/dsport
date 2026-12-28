@@ -483,7 +483,14 @@ STAND_INS = {212: ('Alhena', rules.pc_figure(1, True), 206)}
 # NEUTRAL; the handler's SET_ALLEGIANCE (AL<oid>) makes them ENEMY. Their SPECIFIC keeps the record's faction.
 # 467, the yuan-ti temple's guard: GPL 251@0x0060 gives it the sight handler 245@0x0322 ("Go forward. Speak to the
 # great Tantris." or "Intruders!", allegiance 7, FIGHT), MAS 55 the attack handler 246@0x081e (allegiance 7).
-DS2_CALM = {467}
+# The others (task ds2-placed-hostiles-with-sight-scene; the creatures looked at and left out are listed there):
+# 404, umber hulks of D2RG39: 265@0x0214 sends them back to their hole at (43, 44), where they dig themselves away.
+# 405, umber hulks of the mine: 265@0x0380, one near a hole 5179 digs himself away there, the others HUNT
+#   (actions.CALM_HUNTS makes those ENEMY: the script counts on the record's 7).
+# 436, Solurnis: 252@0x0001 and @0x0e3d are his talk; he only comes by CLONE, with no allegiance given.
+# 523, shambling mounds of D2RG44: 123@0x0033 also wakes the skeletons and elementals around the party.
+# 525, the devourer at the flayers' game: 94@0x07bb "You disssturb our game?!" turns the table hostile, him too.
+DS2_CALM = {404, 405, 436, 467, 523, 525}
 
 
 def door_host_spots(area):

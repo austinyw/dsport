@@ -2705,6 +2705,8 @@ def _map_action(ins, env, chunk, ctx):
                 # the loop over the camp's creatures has come to its own host (Matthias in GPL 162@0x01e2): the rest of
                 # the loop is his script's too, and none of it runs while an ActionOverride's attack lasts
                 return order, None              # bafbuild.loop_hunt adds own_hunt_block
+            if (ctx.game, chunk, ins.addr) in CALM_HUNTS:
+                order = order + _who_actions(who, 'ChangeEnemyAlly(Myself,255)')
             return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
@@ -2905,10 +2907,17 @@ def loop_ids(who, chunk, addr, ctx):
     return range(C.unwrap(start.args[1])[1], C.unwrap(e[1][2])[1])
 
 
+# GOXY of a script's own creature to the scenery object its RANGE has just found (the nearest one): {(game, GPL chunk,
+# address): (the object, cells below it)}. GPL 265@0x039d: umber hulk 405 goes to the hole 5179 it digs through
+TO_SCENERY = {('ds2', 265, 0x039d): (5179, 3)}
+
+
 def _goxy_computed(ins, who, env, chunk, ctx):
     """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
     from translate import runtime
     oid = _order_oid(ins.args[2], env, chunk, ctx)
+    if (ctx.game, chunk, ins.addr) in TO_SCENERY and who == 'Myself':
+        return runtime.walk_beside(*TO_SCENERY[ctx.game, chunk, ins.addr], env, chunk, ctx)
     if getattr(ctx, 'in_dialog', False):
         if not isinstance(oid, int) or oid <= 0:
             return None
@@ -2962,6 +2971,12 @@ def door_actions(door, open_it):
 
 # DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
 # the party to 4 (a side of its own). -> GemRB EA (ea.ids): ALLY 4, ENEMY 255, NEUTRAL 128.
+# HUNTs of a creature that starts calm here though its record is hostile (actors.DS2_CALM), with no SET_ALLEGIANCE beside
+# them: DS counts on the record's 7, so the hunter turns ENEMY. (game, GPL chunk, HUNT address). GPL 265@0x0380: umber hulk
+# 405, too far from a hole 5179 to dig (task ds2-placed-hostiles-with-sight-scene)
+CALM_HUNTS = {('ds2', 265, 0x03ae)}
+
+
 def allegiance_var(oid):
     """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
     return f'AL{oid}'
