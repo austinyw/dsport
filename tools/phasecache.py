@@ -34,7 +34,7 @@ THREADS = 8
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 # repo folders where the UI tools use a file if it exists (portraits.py looks in the main checkout too)
 PROBES = [os.path.join(base, 'art', d) for base in dict.fromkeys((paths.CHECKOUT, paths.MAIN))
-          for d in ('ui3d', 'portraits', 'portraits-game')]
+          for d in ('ui3d', 'portraits', 'portraits-game', 'ui-kit')]
 ENV = re.compile(r"""environ(?:\.get\(|\[)\s*['"](\w+)""")
 _WRITE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 _LIBRARY = tuple(os.path.normcase(os.path.abspath(p)) + os.sep for p in {sys.prefix, sys.base_prefix})

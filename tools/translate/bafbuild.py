@@ -4161,6 +4161,14 @@ def _write(bdir, name, text):
 # themselves: (game, object, chunk, address). While the creature has the party in sight the first would run on every pass and
 # the second never. GPL 265@0x0380: umber hulk 405 walks to its hole and digs there (task ds2-placed-hostiles-with-sight-scene)
 WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
+# Sight handlers whose talk sends its speaker off (walk_blocks) and leaves the sight trigger set: (game, object, chunk,
+# address). DSUN.EXE (creature_check_los) runs such a handler again on every map update while the party is in sight, but the
+# walk order stays, so the speaker is a step further each time and soon out of range. Here the handler's next response stops
+# the walk, and it came before the first step: the talk began again for ever. So the handler waits WALK_SECS after the walk
+# began. GPL 261@0x0001: the leader of the beasthead giants takes the party's surrender
+# (task ds2-sight-talk-restarts-after-yield)
+WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)}
+WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks a DS cell (48 px) in 1.5 s
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
@@ -4270,9 +4278,15 @@ AFTER_FIGHT = {(94, 0x0fdf)}
 # No-orders handlers that run in the area script of every region that registers them, not only the first (second_hosts):
 # {game: {(object, chunk, offset)}}. DS1's object 1357 is the clock of the castle alarm: MAS 28 (region 1C) and MAS 29
 # (1D) both register GPL 10@0x012d, which brings Tara where the party is. Both area scripts can be running (GemRB keeps
-# an area going after the party left it), so its blocks run only where Player1 is. While the clock runs there is nothing
+# an area going while any party member is in it), so its blocks run only where Player1 is. While the clock runs there is nothing
 # to do: such a path gets no block, which without a Continue() would hold back the rest of the script for two minutes.
 REGION_CLOCKS = {'ds1': {(1357, 10, 0x012d)}}
+
+# No-orders handlers of one region each that make monsters where the party is, so they too run only where Player1 is.
+# Dark Sun drops a region's object triggers when the party changes region (DSUN.EXE 039D:0000), but GemRB runs an area's
+# script while any party member is in it, a dead one too, and the dead stay behind. DS1's wandering monsters of regions
+# 0F (object 2303) and 05 (1356): one handler, one clock and the same locals, registered on two objects.
+PARTY_CLOCKS = {'ds1': {(2303, 99, 0x0492), (1356, 99, 0x0492)}}
 
 
 def after_fight_latch(tv, i):
@@ -5270,6 +5284,8 @@ def walk_blocks(ctx, oid):
     MoveToPoint, not MoveToPointNoInterrupt: that sets IF_NOINT, and DialogHandler::InitDialog then keeps the
     walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
     v, out = C.walk_var(oid), ''
+    step = f'    SetGlobalTimer("{WALK_TIMER}","LOCALS",{WALK_SECS})\n' \
+        if any(h[:2] == (C.GAME, oid) for h in WALKS_BETWEEN_TALKS) else ''
     for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
         if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
             # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
@@ -5303,7 +5319,7 @@ def walk_blocks(ctx, oid):
                     f'    {walk}\nEND\n')
             continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
-                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n{step}'
                 f'    MoveToPoint([{px}.{py}])\nEND\n')
     return out
 
@@ -5311,7 +5327,10 @@ def walk_blocks(ctx, oid):
 # Dialogs that start with their chunk's flags known, (game, chunk, address). The junk piles of the pens (GPL 8@0x01e0): each
 # of the 15 finds sets one flag, and 13 IFs behind the switch lay what was found. With the flags unknown at the start that
 # was 2^13 ways, so the roll was fixed to its first case and every pile held dung (task ds1-untranslated-sites-rest)
-SEED_FLAGS = {('ds1', 8, 0x01e1)}
+# DS2's "Thrust your hand in a pile of treasure?" (GPL 63@0x02be): lflag[4], a theft that worked, is set only by the other
+# prompts' code. With it unknown each find went on to a second one, which could not tell how often the pile had been
+# robbed (0x06b7; task ds2-award-treasure-hook-tests)
+SEED_FLAGS = {('ds1', 8, 0x01e1), ('ds2', 63, 0x02be)}
 
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
 
@@ -6209,7 +6228,7 @@ def translate_inits(ctx, regions, src_dir):
             sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
-            tail, head = [], []
+            tail, head, with_party = [], [], []
             pair = False                          # USEWITH of two carried items (carried_pair)
             if talker_click:                     # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
@@ -6291,8 +6310,13 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
+                if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
+                    guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
+                if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
+                    with_party = ['InMyArea(Player1)']
+                    guard = guard + with_party
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
                     seen, latch = after_fight_latch(A.trig_var(letter, oid), i + 1)
                     add(blocks, ('area', rid), (-5, latch))
@@ -6419,7 +6443,7 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (order - 0.04, behind))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
-                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
+                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else with_party,
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',

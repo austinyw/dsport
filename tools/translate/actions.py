@@ -2117,20 +2117,6 @@ def _damage_amount(e, env, chunk):
     return None
 
 
-# The grappling hook that slips (GPL 16@0x09bf) smashes the first member but the thrower who has more than 10 hit points:
-# his name is printed, then DAMAGE(gname[12]) at 0x0ae1. A path per member makes the climbing dialogs (100 MB) too big to
-# build, so one call picks him in the game: his id and his name go to the variable and the token C.HOOK_HIT.
-HOOK_HITS, HOOK_HURTS = (16, 0x09e4), (16, 0x0ae1)
-THROWER = 100001                            # Player1 (DSExpr.PC + 1)
-
-
-def hook_hits(ctx):
-    from translate import runtime as R
-    test = f'if(and(ne(member(),{THROWER}),gt(mst(0),10)),let({C.HOOK_HIT},member()),0)'
-    return [f'SetToken("{C.HOOK_HIT}",{ctx.string_ref("...")})'] + \
-        R._call([], f'do(let({C.HOOK_HIT},0),name({C.HOOK_HIT},{test}))', ctx)
-
-
 def _damage_actions(ins, env, chunk, ctx):
     """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0). gname[6] of a door's
     USE handler is the member at the door (GPL 138@0x0249 'You hurt your shoulder', as in _award), not the door."""
@@ -2139,10 +2125,6 @@ def _damage_actions(ins, env, chunk, ctx):
         if oid is not None and abs(oid) not in C.MINDS:
             ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
     amt = _damage_amount(ins.args[1], env, chunk)
-    if C.GAME == 'ds2' and (chunk, ins.addr) == HOOK_HURTS and not _obj_ref(ins.args[0], env, chunk, ctx):
-        from translate import fields, runtime as R
-        acts = fields._run(ctx, env, chunk, lambda enc: f'dmg(g({C.HOOK_HIT}),{R._coord(enc, ins.args[1])})')
-        return (acts, None) if acts else ([], f'{ins.name} of a computed amount')
     if amt is None:
         from translate import fields
         acts = fields.damage_actions(ins, env, chunk, ctx)
@@ -2526,9 +2508,6 @@ def _map_action(ins, env, chunk, ctx):
         acts, why = _map_action(ins, env, chunk, ctx)
         env['_click_owner'] = src
         return [f'SaveObjectLocation("GLOBAL{clicked_at_var(src)}","",Myself)'] + acts, why
-    if n == 'SET_OTHER' and C.GAME == 'ds2' and (chunk, ins.addr) == HOOK_HITS:
-        C.set_register(env, C.REG_OTHER1, None)
-        return hook_hits(ctx), None
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)

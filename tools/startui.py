@@ -7,15 +7,14 @@ plus a full-screen BUTN 2099 (its ICON 2099 is not in RESOURCE.GFF). The title c
 (palette CINE PAL 3, stored upside down): the stone tablet "DARK SUN / SHATTERED LANDS".
 
 Our START window (800x600, centred by Start.py) keeps that look with BG-style buttons (idea startup-menu):
-the title card at 2x on top, the four DS1 menu entries below as stone buttons (BMP 5016 nine-sliced, as the
-store's DSSTBTN) carrying the original lettering at 2x. `art()` (build_game.extract, Stage A; the art is the
+the title card at 2x on top, the four DS1 menu entries below as hide buttons (ui_kit.py) carrying the original lettering at 2x. `art()` (build_game.extract, Stage A; the art is the
 game's, so it is built, not committed) writes into the build's override:
-  dstitle.png   the window background: black, the title card at 2x at (80, 0)
+  dstitle.png   the window background: a hide panel, the title card at 2x at TITLE_POS
   dsstart.bam   the menu buttons: cycle k = menu entry k (START, CREATE, LOAD, EXIT); frames per cycle:
                 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
 The party picker (START GAME) reuses the window: labels for the party below the title card and three
 DSSTBTN text buttons (Next party, Begin, Back). DS1's menu has no options entry, so the display options
-(task options-menu-start-screen) are a DSSTBTN text button "Options" at the bottom right, beside the stone
+(task options-menu-start-screen) are a DSSTBTN text button "Options" at the bottom right, beside the
 buttons; its view reuses the picker controls.
 
 Control ids (Start.py): 0 START GAME, 5 CREATE CHARACTERS, 2 LOAD SAVED GAME (disabled without saves),
@@ -39,7 +38,7 @@ OUT = os.path.join(os.path.dirname(HERE), 'gemrb', 'override')
 
 W, H = 800, 600
 LBL = 0x10000000
-TITLE_POS = (80, 0)                 # the 2x title card (640x400)
+TITLE_POS = (80, 6)                 # the 2x title card (640x400)
 MENU = ((0, 2048), (5, 2049), (2, 2050), (1, 2051))   # (control id, DS1 ICON) in screen order
 # DS2 (ds2-ui-art-rules): no CINE.GFF and no menu ICONs. Its title card is RESOURCE.GFF BMP 11011 (palette PAL
 # 11011, upside down, "DARK SUN / WAKE OF THE RAVAGER"); the entries are written in FONT 100 in DS orange.
@@ -49,7 +48,7 @@ ORANGE, SHADOW = (255, 166, 0, 255), (40, 16, 0, 255)
 MENU_X, MENU_Y, MENU_STEP = 165, 408, 47
 MENU_W, MENU_H = 470, 40
 BAM = 'DSSTART'
-PICK_BTN = 'DSSTBTN'                # the store's 117x25 stone text button (storeui.art)
+PICK_BTN = 'DSSTBTN'                # the store's 117x25 text button (ui_kit.py)
 PICK_W, PICK_H = 117, 25
 PICKER = ((4, 150), (6, 341), (7, 533))   # Next party, Begin, Back (x); y = PICK_Y
 PICK_Y = 556
@@ -115,10 +114,9 @@ def art(game_dir, out_dir):
     import numpy as np
     from PIL import Image, ImageEnhance
     import dsimg
-    from dialogui import nine_slice
+    import ui_kit
     from gff import GFF
     from ie import formats as F
-    from dialogui import button_bmp
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     ds2 = not os.path.exists(game_file(game_dir, 'CINE.GFF'))
@@ -128,14 +126,13 @@ def art(game_dir, out_dir):
     else:
         cine = GFF(game_file(game_dir, 'CINE.GFF'))
         card = _flipped(cine, 'BMP ', 3, dsimg.palette(cine.get('PAL ', 3)))
-    bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+    bg = ui_kit.window(W, H, bright=0.85)
+    x, y = TITLE_POS
+    ui_kit.well(bg, (x - 4, y - 4, x + 2 * card.width + 4, y + 2 * card.height + 4))
     bg.alpha_composite(card.resize((card.width * 2, card.height * 2), Image.NEAREST), TITLE_POS)
     bg.convert('RGB').save(os.path.join(out_dir, 'dstitle.png'))
 
-    import ui3d                                     # the 3D-rendered button if art/ui3d has one (ui3d-panels)
-    btn = dsimg.decode_upright(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA')
-    face = nine_slice(ui3d.swap(res, button_bmp(res), btn), MENU_W, MENU_H,
-                      scale=1, rim=8)
+    face = ui_kit.button_face(MENU_W, MENU_H)
     sheet = Image.new('RGBA', (MENU_W, MENU_H * 3 * len(MENU)))
     for k, (_cid, icon) in enumerate(MENU):
         text = _font_text(res, DS2_LABELS[icon]) if ds2 else _flipped(res, 'ICON', icon, pal)

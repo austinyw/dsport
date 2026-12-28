@@ -308,6 +308,13 @@ LC_BUILD_VERSION, LC_VERSION_MIN_MACOSX = 0x32, 0x24
 CPU_ARM64, CPU_X86_64 = 0x0100000c, 0x01000007
 BREW_PREFIXES = ('/opt/homebrew/', '/usr/local/')          # Apple Silicon, Intel
 BREW_FORMULA_RE = re.compile(r'^(?:/opt/homebrew|/usr/local)/(?:opt|Cellar)/([^/]+)/')
+# The 0.9.6 release keeps paths of the machine it was built on (installer-mac-096-library-paths): its only LC_RPATH is
+# /Users/distiller/project/..., and GUIScript.so links /Users/distiller/.pyenv/versions/3.14.6/lib/libpython3.14.dylib.
+# Its libSDL2 is a copy of Homebrew's sdl2-compat, which opens libSDL3 when it is loaded (no load command names it) and
+# stops the game with a message box when it finds none.
+# The launcher's DYLD_FALLBACK_LIBRARY_PATH (mac_library_dirs) lets dyld find all three by file name.
+MAC_SYSTEM = ('/usr/lib/', '/System/')                     # in dyld's shared cache: no files on disk
+LIBPYTHON_RE = re.compile(r'/libpython(\d+\.\d+)\.dylib$')
 
 
 def _macho_slice(data, off):
@@ -373,20 +380,83 @@ def bundle_binaries(root):
     return found
 
 
+def brew_libpython(path, cpu):
+    """Where Homebrew keeps the libpython<X.Y>.dylib that `path` names, for a binary of this cpu; None: another library."""
+    m = LIBPYTHON_RE.search(path)
+    return m and (f'{BREW_PREFIXES[cpu == CPU_X86_64]}opt/python@{m[1]}/Frameworks/Python.framework/Versions/{m[1]}'
+                  f'/lib/libpython{m[1]}.dylib')
+
+
+def brew_sdl3(path, cpu):
+    """Homebrew's libSDL3 when `path` is a bundle's own copy of sdl2-compat and no libSDL3 lies beside it, else None."""
+    folder, name = os.path.split(path)
+    if os.path.basename(folder) != 'Frameworks' or not name.startswith('libSDL2-') \
+            or glob.glob(os.path.join(glob.escape(folder), 'libSDL3*.dylib')):
+        return None
+    with open(path, 'rb') as f:
+        return f'{BREW_PREFIXES[cpu == CPU_X86_64]}opt/sdl3/lib/libSDL3.0.dylib' if b'sdl2-compat' in f.read() else None
+
+
+def mac_library_dirs(binary, cpu=None, exists=os.path.exists):
+    """The folders dyld must also search for the libraries of the GemRB bundle whose program is `binary`: its own
+    Frameworks, Homebrew's Python where a file links a libpython at a path this Mac does not have, and Homebrew's
+    SDL3 for a bundled sdl2-compat."""
+    contents = os.path.dirname(os.path.dirname(binary))
+    dirs, cpu = [f'{contents}/Frameworks'], cpu or _host_cpu()
+    for b in sorted(p for d in ('PlugIns/*.so', 'Frameworks/*.dylib') for p in glob.glob(f'{glob.escape(contents)}/{d}')):
+        slices = macho_info(b)
+        for c, dylibs, _ in [s for s in slices if s[0] == cpu] or slices:
+            libs = [brew_libpython(d, c) for d in dylibs if d.startswith('/') and not exists(d)] + [brew_sdl3(b, c)]
+            for lib in filter(None, libs):
+                if os.path.dirname(lib) not in dirs:
+                    dirs.append(os.path.dirname(lib))
+    return dirs
+
+
+def fonts_without_ttf(plugins, override):
+    """GemRB stops while loading when a fonts.2da row names a .ttf font and it was built without FreeType (no TTFImporter
+    plugin: the 0.9.6 Mac release). Give such rows of the installed game its own BAM font, DSFONT; returns their
+    names. Stage B writes the file anew, so an install for a complete GemRB has the .ttf font again."""
+    import fsnames
+    if not os.path.isdir(plugins) or glob.glob(os.path.join(glob.escape(plugins), '*TTFImporter*')):
+        return []
+    path, changed = fsnames.ci_path(override, 'fonts.2da'), []
+    with open(path, encoding='utf-8', newline='') as f:
+        lines = f.read().splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        row = line.split()                                 # number, RESREF, FONT_NAME, PX_SIZE, STYLE, BACKGRND, FLAGS
+        if len(row) == 7 and row[0].isdigit() and not int(row[6]) & 1:        # 1 = the BAM font of that name
+            lines[i] = f'{row[0]:<4}{row[1]:<12}{"DSFONT":<12}{0:<12}{0:<8}{0:<10}1' + line[len(line.rstrip('\r\n')):]
+            changed.append(row[1])
+    if changed:
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.writelines(lines)
+    return changed
+
+
 def brew_needs(binaries, cpu=None, exists=os.path.exists):
     """What the binaries need from the host: (missing {formula: [paths]}, [other missing Homebrew paths],
     newest minos, formulas present but lacking a linked file). Only the slice for cpu is read when a fat file
-    has one (all slices otherwise). Paths outside the Homebrew prefixes are the system's or @rpath: not checked."""
+    has one (all slices otherwise). A library at a path of the build machine is fine when the bundle's Frameworks has
+    it, is Homebrew's Python when it is a libpython (mac_library_dirs), and is reported in the second list otherwise.
+    The system's libraries and @rpath, @loader_path ones are not checked."""
     missing, other, stale, minos = {}, [], {}, None
+    bundled = {os.path.basename(b) for b in binaries if os.path.basename(os.path.dirname(b)) == 'Frameworks'}
     for b in binaries:
         slices = macho_info(b)
         mine = [s for s in slices if s[0] == cpu] or slices
-        for _, dylibs, mo in mine:
+        for c, dylibs, mo in mine:
             if mo and (minos is None or mo > minos):
                 minos = mo
-            for d in dylibs:
-                if not d.startswith(BREW_PREFIXES) or exists(d):
+            for d in dylibs + list(filter(None, [brew_sdl3(b, c)])):
+                if not d.startswith('/') or d.startswith(MAC_SYSTEM) or exists(d):
                     continue
+                if not d.startswith(BREW_PREFIXES):        # a path of the machine it was built on
+                    if os.path.basename(d) in bundled:
+                        continue
+                    d = brew_libpython(d, c) or d
+                    if exists(d):
+                        continue
                 m = BREW_FORMULA_RE.match(d)
                 if not m:
                     if d not in other:
@@ -423,7 +493,8 @@ def check_macos_deps(root, brew=None, run=subprocess.run, mac_ver=None, exists=o
         print(f'gemrb: Homebrew\'s {f} is installed but lacks {", ".join(ds)}; if GemRB fails to start, '
               f'run: brew upgrade {f}')
     for d in other:
-        print(f'gemrb: GemRB links {d}, which is missing (no Homebrew formula is named in the path)')
+        print(f'gemrb: GemRB links {d}, which is missing, and the installer knows no Homebrew '
+              f'formula for it; the game may not start')
     if not missing:
         return []
     formulas = sorted(missing)
@@ -666,6 +737,7 @@ def selftest():
             assert 'libjack-jackd2-0' in hint and 'jack2 or pipewire-jack' in hint and 'libfoo.so.1' in hint
             assert host_libs_hint([]) == '' and parse_ldd_missing('\tnot a dynamic executable\n') == []
             _selftest_macho(tmp)
+            _selftest_moved_libs(tmp)
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')
@@ -748,6 +820,57 @@ def _selftest_macho(tmp):
     assert not calls
     got = check_macos_deps(root, brew='/x/brew', mac_ver='26.1', **kw)
     assert got == ['python@3.14', 'sdl2_mixer'] and calls == [['/x/brew', 'install', 'python@3.14', 'sdl2_mixer']], calls
+
+
+def _selftest_moved_libs(tmp):
+    """A release that links paths of its build machine, as 0.9.6 does: what is reported, what is installed, and the
+    folders the launcher must name."""
+    app = os.path.join(tmp, 'moved', 'Contents')
+    gone = '/Users/distiller/.pyenv/versions/3.14.6/lib/libpython3.14.dylib'
+    lib = '/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/lib'
+    arm, x86 = '/opt/homebrew' + lib, '/usr/local' + lib
+    for d, name, dylibs in (('MacOS', 'gemrb', ['@rpath/libgemrb_core.0.9.6.dylib', '/usr/lib/libz.1.dylib']),
+                            ('PlugIns', 'GUIScript.so', [gone, '/System/Library/Frameworks/Cocoa.framework/Cocoa']),
+                            ('PlugIns', 'Odd.so', ['/Users/distiller/lib/libodd.dylib', '/Users/distiller/libSDL2.dylib']),
+                            ('Frameworks', 'libSDL2.dylib', [])):
+        os.makedirs(os.path.join(app, d), exist_ok=True)
+        with open(os.path.join(app, d, name), 'wb') as fh:
+            fh.write(_fake_macho(CPU_ARM64, dylibs, (15, 0, 0)))
+    bins = bundle_binaries(os.path.dirname(app))
+    want = arm + '/libpython3.14.dylib'
+    odd = ['/Users/distiller/lib/libodd.dylib']
+    for have, missing, stale in ((set(), {'python@3.14': [want]}, {}), ({want}, {}, {}),
+                                 ({'/opt/homebrew/opt/python@3.14'}, {}, {'python@3.14': [want]})):
+        got = brew_needs(bins, CPU_ARM64, exists=have.__contains__)
+        assert got == (missing, odd, (15, 0, 0), stale), got
+    binary = f'{app}/MacOS/gemrb'
+    assert mac_library_dirs(binary, CPU_ARM64, lambda p: False) == [f'{app}/Frameworks', arm]
+    assert mac_library_dirs(binary, CPU_ARM64, {gone}.__contains__) == [f'{app}/Frameworks']   # a build made here
+    sdl, sdl3 = os.path.join(app, 'Frameworks', 'libSDL2-2.0.0.dylib'), '/opt/homebrew/opt/sdl3/lib/libSDL3.0.dylib'
+    with open(sdl, 'wb') as fh:                            # sdl2-compat: SDL3 is needed though no load command says so
+        fh.write(_fake_macho(CPU_ARM64, [], (15, 0, 0)) + b'sdl2-compat.window.brightness')
+    bins = bundle_binaries(os.path.dirname(app))
+    assert brew_needs(bins, CPU_ARM64, exists={want}.__contains__)[0] == {'sdl3': [sdl3]}
+    assert brew_needs(bins, CPU_ARM64, exists={want, sdl3}.__contains__)[0] == {}
+    assert mac_library_dirs(binary, CPU_ARM64, lambda p: False) == [f'{app}/Frameworks', os.path.dirname(sdl3), arm]
+    open(os.path.join(app, 'Frameworks', 'libSDL3.0.dylib'), 'wb').close()                     # a bundle with its own
+    assert brew_sdl3(sdl, CPU_ARM64) is None
+    # the port's own fonts.2da for a GemRB without, then with the TTF plugin
+    plugins, ovr = os.path.join(app, 'PlugIns'), os.path.join(tmp, 'ovr')
+    os.makedirs(ovr)
+    table = os.path.join(ovr, 'fonts.2da')
+    shutil.copyfile(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'override',
+                                 'fonts.2da'), table)
+    rows = lambda: {r[1]: r[2:] for r in map(str.split, open(table, encoding='utf-8')) if len(r) == 7 and r[0].isdigit()}
+    old = rows()
+    assert old['INITIALS'][0] == 'Eadui' and fonts_without_ttf(plugins, ovr) == ['INITIALS']
+    assert rows() == {**old, 'INITIALS': ['DSFONT', '0', '0', '0', '1']}, rows()
+    assert fonts_without_ttf(plugins, ovr) == []
+    shutil.copyfile(os.path.join(plugins, 'Odd.so'), os.path.join(plugins, 'TTFImporter.so'))
+    with open(table, 'w') as fh:
+        fh.write('2   INITIALS    Eadui       36          0       0         0\n')
+    assert fonts_without_ttf(plugins, ovr) == [] and rows()['INITIALS'][0] == 'Eadui'
+    assert brew_libpython(gone, CPU_X86_64) == x86 + '/libpython3.14.dylib' and brew_libpython(odd[0], CPU_ARM64) is None
 
 
 def _no_brew(root, ver, **kw):

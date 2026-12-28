@@ -47,23 +47,11 @@ def InitInventoryWindow (Window):
 
 	Window.AddAlias("WIN_INV")
 	InventoryWindow = Window
-	# Leave a strip for feedback below the inventory, even at 720p.
-	msg = GemRB.GetView("MSGWIN")
-	if msg:
-		frame = Window.GetFrame()
-		top = msg.GetFrame()['y']
-		frame['y'] = max(0, min(frame['y'], top - frame['h']))
-		Window.SetFrame(frame)
-		# The action bar shares MSGWIN. Only shorten the log and its scrollbar.
-		for cid in (0, 1):
-			control = msg.GetControl(cid)
-			if control:
-				rect = control.GetFrame()
-				overlap = frame['y'] + frame['h'] - top - rect['y']
-				if 0 < overlap < rect['h']:
-					rect['y'] += overlap
-					rect['h'] -= overlap
-					control.SetFrame(rect)
+	# above the console; on a 720 px screen it covers the console's top 36 px, down to the message log, which goes on
+	# showing refusals ("Too heavy a load to carry")
+	import DSUIMix
+	frame = Window.GetFrame()
+	Window.SetFrame(DSUIMix.Above(frame['w'], frame['h']))
 
 	#ground items scrollbar
 	ScrollBar = Window.GetControl (66)
@@ -205,14 +193,8 @@ def ChangeWeaponPressed ():
 	return
 
 #complete update
-def _InventoryClosed (win):
-	import DSDialogUI
-	DSDialogUI._layout(False)
-	InventoryCommon.InventoryClosed(win)
-
-
 def UpdateInventoryWindow (Window):
-	Window.OnClose(_InventoryClosed)
+	Window.OnClose(InventoryCommon.InventoryClosed)
 	pc = GemRB.GameGetSelectedPCSingle ()
 	Container = GemRB.GetContainer (pc, 1)
 	ScrollBar = Window.GetControl (66)

@@ -2915,7 +2915,7 @@ def others_chain(e, ch, k, tgt, env):
 # owner carries it (GPL 149@0x03b1: an item in a pack is 999 away). GPL 8@0x10d6 was taken as true: the guard 89 said
 # "There it is!" with no pliers in sight (task ds1-untranslated-sites-rest)
 # (DS2: the kreen egg 3018, handed to the party. GPL 122@0x21ae taken as true: Traxiss never asked for it; the bust 3220
-# laid by hand on the pedestal's 3222, GPL 99@0x0079. The award for using one with the other, 101@0x053c, is behind 101@0x04fa, not translated)
+# laid by hand on the pedestal's 3222, GPL 99@0x0079. The award for using one with the other, 101@0x053c, needs no pile: DS3220.baf)
 DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}, 'ds2': {3018, 3220}}
 
 
@@ -8008,15 +8008,12 @@ def print_text(e, env, chunk):
     if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) and (
             e[1] == ('special', 0x25) or e[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'):
         return '<CHARNAME>'                    # the active member, or the member who set the handler off
-    if GAME == 'ds2' and chunk == 16 and e[0] == 'field' and e[1] == ('special', 0x28) and fpath(e) == (PLAYER_NAME_FIELD,):
-        return f'<{HOOK_HIT}>'                 # GPL 16@0x09f3, the only one there: actions.hook_hits
     slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
     if slot:
         return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
 
 
-HOOK_HIT = 'DSHOOK'                # the member the slipping hook hits: his id (0: none) and his name (actions.hook_hits)
 PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (dlginst.ids 248)
 
 

@@ -165,6 +165,20 @@ def counts_first(actions, reads, late=()):
     return head + first + [BREAK] + [a for a in rest if not names & named(a)]
 
 
+def counts_instant(actions):
+    """`actions` with every IncrementGlobal in its place written as two instant actions (counts_first), when the list is
+    then all instant; else None. For a counter only a runtime call among them reads (`lnum[4] += 2`, then `lnum[6] =
+    dexterity - lnum[4]`, a test of lnum[6]: the grappling hook, DS2 GPL 16@0x0827): the order stays, so the call sees
+    the new value."""
+    if C.GAME != 'ds2' or not R.read_names(actions) & set(pending_steps(actions)):
+        return None
+    out = []
+    for a in actions:
+        m = _INCREMENT.fullmatch(a)
+        out += [f'SetGlobal("{STEP_TMP}","GLOBAL",{m[2]})', f'AddGlobals("{m[1]}","{STEP_TMP}")'] if m else [a]
+    return out if immediate(out) else None
+
+
 def pending_steps(actions):
     """{variable: sum} of the IncrementGlobals in `actions` that no other write of the variable follows."""
     steps = {}
@@ -1565,6 +1579,8 @@ class DialogBuilder:
         acts = None if got is None else R.before_page(actions, got[0], got[2])
         if got is not None and acts is None and (first := counts_first(actions, got[2])) is not None:
             acts = R.before_page(first, got[0], got[2])    # `lnum[4] += 2` ahead of the test (GPL 210@0x06d6)
+        if got is not None and acts is None and (first := counts_instant(actions)) is not None:
+            acts = R.before_page(first, got[0], got[2])
         if got is not None and immediate(got[0]) and (acts is None or acts[:len(actions)] != actions):
             self.exact.add(self.depth)                     # what became of the call depends on every pending action
         waits = acts is None and got is not None and (C.GAME, chunk, ins.addr) in WAIT_FOR and immediate(got[0])

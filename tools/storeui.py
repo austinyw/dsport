@@ -6,24 +6,8 @@ here: a CHU V1 (layout as CHUImporter.cpp reads it) with BG2-style shopping cont
 the left, the selected character's items on the right, prices, buy/sell/done) and, under it, BG2's row of
 service buttons (buy/sell, identify, healing, drinks, rooms...; DSStore shows those the STO offers).
 
-Dark Sun look (task store-window-look): DS1 trades in its inventory screen (RESOURCE.GFF WIND 13500,
-title "SELL", BUTN 13300-13304 DROP/SPLIT/MORE/SELL) drawn over BMP 13001, a 320x200 stone backdrop
-with a ragged rim. `art()` (run by build_game.extract, Stage A; the art is the game's, so it is built,
-not committed) writes into the build's override:
-  storewin.png  the window background (GemRB reads PNG for MOS): BMP 13001 nine-sliced at scale 2, the
-                list panes from the dialog panel stone (BMP 3007, as tools/dialogui.py), the title bar
-                from BMP 10001 (stretched); BMP 13001's outermost ragged band is dark red (index 16) in PAL 1000
-  dsstbtn.bam   the Buy/Sell/Done button: BMP 5016 (a 98x32 stone button) nine-sliced to the button
-                size; frames: 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
-  dsslot.bam    the item slot (task store-window-ds-slots): BMP 13007, DS1's 18x18 inventory slot (the
-                cells of the 13008 grid), nine-sliced at scale 2 to 42x42; frame 1 (selected) adds a
-                gold rim (DS2's carry outline)
-  dsscrl.bam    the scrollbar: DS1 has none (its inventory pages with MORE), so the arrows and slider are
-                BMP 5016's stone with an orange triangle, the trough the 13007 slot's middle rows, tiled
-The DS2 build reads DS2's RESOURCE.GFF: the same ids except the panel stone (BMP 12003) and the button
-(BMP 19003), see dialogui.PANELS and BUTTONS (ds2-ui-art-rules).
-Every BMP here goes through ui3d.swap: the 3D render (art/ui3d/<game>/<id>.png, 3x) when there is one, brought
-down to each piece's own scale with Lanczos (ui3d-panels: 13001, the button; ui3d-raw-pieces: 13007, 10001).
+The art is ui_kit.py's: STOREWIN (this module's boxes as wells), DSSTBTN (Buy/Sell/Done), DSSLOT (the item slot),
+DSSCRL (the scroll bar). _write_bam, _pressed and _disabled serve every module that draws buttons.
 Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title;
 cost, value and party gold use DS2's gold (251,211,69), the colour of its prices and money.
 
@@ -128,54 +112,6 @@ def pane_boxes():
     return [(x - 6, ROW_Y - 6, x + 300, ROW_Y + ROWS * ROW_H) for x in (LEFT_X, RIGHT_X)]
 
 
-def _bmp(res, pal, n):
-    import dsimg
-    return dsimg.decode_upright(res.get('BMP ', n)).to_image(pal).convert('RGBA')
-
-
-def stretch_bar(bar, w, h, cap=8):
-    """A bar picture -> w x h: its end caps kept, the middle stretched (its highlight line is not tileable).
-    A 3D render (ui3d.swap, info['prescale']) is first brought to its DS width (Lanczos)."""
-    from PIL import Image
-    p = bar.info.get('prescale')
-    bar = bar.resize((bar.width // p if p else bar.width, h), Image.LANCZOS if p else Image.NEAREST)
-    out = Image.new('RGBA', (w, h))
-    out.paste(bar.crop((0, 0, cap, h)), (0, 0))
-    out.paste(bar.crop((cap, 0, bar.width - cap, h)).resize((w - 2 * cap, h), Image.NEAREST), (cap, 0))
-    out.paste(bar.crop((bar.width - cap, 0, bar.width, h)), (w - cap, 0))
-    return out
-
-
-def art(game_dir, out_dir):
-    """Build storewin.png, dsstbtn.bam, dsslot.bam and dsscrl.bam from the game's (DS1 or DS2) bitmaps into out_dir."""
-    from PIL import Image, ImageEnhance
-    import dsimg
-    from dialogui import button_bmp, nine_slice, panel_art
-    import ui3d
-    from gff import GFF
-    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
-    pal = dsimg.palette(res.get('PAL ', 1000))
-    button = _bmp(res, pal, button_bmp(res))                  # BMP 5016 (DS2: 19003)
-
-    bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
-    bg.alpha_composite(nine_slice(ui3d.swap(res, 13001, _bmp(res, pal, 13001)), W, H, scale=2, rim=12))
-    stone = panel_art(game_dir)                               # the dialog panel, BMP 3007 (DS2: 12003)
-    for x0, y0, x1, y1 in pane_boxes():
-        bg.alpha_composite(ImageEnhance.Brightness(nine_slice(stone, x1 - x0, y1 - y0, scale=2)).enhance(0.55),
-                           (x0, y0))
-    tx, ty, tw, th = TITLE_BOX
-    bar = ui3d.swap(res, 10001, _bmp(res, pal, 10001).crop((0, 10, 188, 28)))   # ui3d.ITEMS cuts it the same
-    bg.alpha_composite(stretch_bar(bar, tw, th), (tx, ty))
-    bg.convert('RGB').save(os.path.join(out_dir, 'storewin.png'))
-
-    up = nine_slice(ui3d.swap(res, button_bmp(res), button), BTN_W, BTN_H, scale=1, rim=8)   # 3D render if any
-    _write_bam(os.path.join(out_dir, BTN.lower() + '.bam'), [up, _pressed(up), _disabled(up)])
-    slot = ui3d.swap(res, 13007, _bmp(res, pal, 13007))
-    _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(slot))
-    _write_bam(os.path.join(out_dir, SCRL.lower() + '.bam'),
-               scroll_frames(ui3d.swap(res, button_bmp(res), button), slot))
-
-
 def _pressed(im):
     """Darker and shifted 1 px down-right, as a pressed button."""
     from PIL import Image, ImageEnhance
@@ -187,37 +123,6 @@ def _pressed(im):
 def _disabled(im):
     from PIL import ImageEnhance
     return ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(0.3)).enhance(0.6)
-
-
-def slot_frames(slot):
-    """BMP 13007 (DS1's 18x18 inventory slot) -> SLOT x SLOT: 0 normal, 1 selected (DS gold rim, as DS2
-    outlines the backpack grid while an item is carried)."""
-    from PIL import ImageDraw
-    from dialogui import nine_slice
-    up = nine_slice(slot, SLOT_W, SLOT_W, scale=2, rim=2)
-    sel = up.copy()
-    d = ImageDraw.Draw(sel)
-    for i in range(2):
-        d.rectangle((i, i, SLOT_W - 1 - i, SLOT_W - 1 - i), outline=GOLD)
-    return [up, sel]
-
-
-def scroll_frames(stone, slot):
-    """The scrollbar frames in SCRLBAR1's order (0 up, 1 up pressed, 2 down, 3 down pressed, 4 slider,
-    5 trough). DS1 has no scrollbar (it pages with MORE): the arrows and slider are BMP 5016's stone,
-    the arrows carved with a DS orange triangle; the trough is the middle of the 13007 slot, tiled."""
-    from PIL import Image, ImageDraw, ImageEnhance
-    from dialogui import nine_slice
-    w = SCRL_W
-    arrow = nine_slice(stone, w, w, scale=1, rim=4)
-    up = arrow.copy()
-    ImageDraw.Draw(up).polygon([(w // 2, 5), (w - 6, w - 7), (5, w - 7)], fill=TEXT, outline=(90, 40, 0, 255))
-    down = up.transpose(Image.FLIP_TOP_BOTTOM)
-    slider = ImageEnhance.Brightness(nine_slice(stone, w - 4, w, scale=1, rim=4)).enhance(1.15)
-    p = slot.info.get('prescale')        # a 3D render (ui3d.swap): its rows 6-12 at 3x, Lanczos to w x 6
-    trough = (slot.crop((0, 6 * p, slot.width, 12 * p)).resize((w, 6), Image.LANCZOS) if p
-              else slot.resize((w, slot.height), Image.NEAREST).crop((0, 6, w, 12)))
-    return [up, _pressed(up), down, _pressed(down), slider, trough]
 
 
 def _write_bam(path, ims, cycles=None):

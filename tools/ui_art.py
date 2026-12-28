@@ -1,13 +1,4 @@
-"""Fix-ups of the GemRB demo's placeholder UI art in a built game's override (Stage B, build_game.compile_game).
-
-btnhor.bam  the demo's text button (pause menu, journal tabs, save-name window, character creation): 279x50
-            frames whose stone face (x 25-255) has a pointed gold curl at each end. Dark Sun's buttons are plain
-            rectangles, and our controls are narrower than 279, so GemRB drew the left curl as a small triangle
-            beside every option box and clipped the right one away (user report, task ds-menu-option-triangle).
-            trim_btnhor() cuts every frame to the face, 231x50; the palette and frame order stay the demo's.
-
-python tools/ui_art.py IN.bam OUT.bam   trims one BAM (for a look at the result)
-"""
+"""Reads a BAM V1 into frames, cycles and palette."""
 import os
 import struct
 import sys
@@ -17,8 +8,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ie import formats as F
-
-BTNHOR_FACE = (25, 256)       # x range of BTNHOR's face (the gold rim included); the curls lie outside it
 
 
 def read_bam(data):
@@ -47,35 +36,3 @@ def read_bam(data):
                 px.append(v)
         frames.append((np.frombuffer(bytes(px[:w * h]), np.uint8).reshape(h, w), cx, cy))
     return frames, cycles, pal, key
-
-
-def btnhor_face(data):
-    """The demo's BTNHOR bytes -> BAM V1 bytes of its face only, 231x50. Where a curl joined the face (rows
-    BTNHOR_JOIN) its gold blends into the rim, so those rows of the edge columns get row BTNHOR_RIM_ROW's
-    (just under the top rim: light edge, gold rim, shadow), a straight rim from top to bottom. The anchor
-    stays (0, 0): a button draws its frame at the control's corner, where the face now starts."""
-    x0, x1 = BTNHOR_FACE
-    frames, cycles, pal, key = read_bam(data)
-    out = []
-    for img, cx, cy in frames:
-        img = img.copy()
-        for cols in (slice(x0, x0 + BTNHOR_RIM_W), slice(x1 - BTNHOR_RIM_W - 2, x1)):
-            img[BTNHOR_JOIN[0]:BTNHOR_JOIN[1], cols] = img[BTNHOR_RIM_ROW, cols]
-        out.append((np.ascontiguousarray(img[:, x0:x1]), cx, cy))
-    return F.write_bam(out, cycles, pal, transparent=key)
-
-
-BTNHOR_JOIN = (8, 42)         # rows where a curl meets the face's side
-BTNHOR_RIM_ROW = 4            # a row whose side columns show the plain rim
-BTNHOR_RIM_W = 4              # columns of the side rim (left: light, gold, gold, shadow; right: 2 more of shadow)
-
-
-def trim_btnhor(ovr):
-    """Rewrite ovr/btnhor.bam (the demo's, copied in before) without its end curls."""
-    path = os.path.join(ovr, 'btnhor.bam')
-    data = open(path, 'rb').read()
-    open(path, 'wb').write(btnhor_face(data))
-
-
-if __name__ == '__main__':
-    open(sys.argv[2], 'wb').write(btnhor_face(open(sys.argv[1], 'rb').read()))
