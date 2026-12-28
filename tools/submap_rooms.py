@@ -38,9 +38,6 @@ from walkers import IE_NPCBUMP
 
 CELL = 48                                                 # area pixels per DS cell
 BACK = 6                                                  # seconds until one made to be taken along is sent to his room (comes)
-# who a list recalls and makes anew in its own place, handled there (split_actions). Other regions have such lists too:
-# ds2-recall-takes-the-new-one looks at each before this becomes the rule for all
-REMADE = {('ds2', 0x01, 'DS140')}
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
 NO_POINT = re.compile(r'Fade|ScreenShake|ObjectOffset')   # colours, amplitudes, offsets
 POINT = re.compile(r'\[(\d+)\.(\d+)\]')
@@ -187,6 +184,12 @@ class World:
         if self.game == 'ds1' and int(oid) in submaps.BESIEGERS.get(r, ()) and self.way(r, p):
             return MAIN, self.cell(r, self.way(r, p).outside)
         return p, None
+
+    def makes(self, r, p, name, lines):
+        """Do these actions make a creature in place p that is then called `name` (DS5, or DS5_2: a copy renamed)?"""
+        o = base(name)
+        return any(f'DS{int(m[1])}' == o and self.made_at(r, *m.groups())[0] == p for m in map(CREATED.match, lines) if m) \
+            and (name == o or f'SetScriptName("{o}","{name}")' in lines)
 
     def cell(self, r, c):
         """The middle of cell c as a script point of region r's area."""
@@ -584,10 +587,13 @@ class World:
                             # party is not in. Before the recall: a new copy's mail, posted after it, notes 1 again
                             out += [f'SetGlobal("{self.flag(r, p, o, "AL")}","GLOBAL",2)' for p in sorted(hs - {only}, key=str)]
                         out.append(f'IncrementGlobal("DSK{r:02X}_{obj}","GLOBAL",1)')
-                        if (self.game, r, obj) in REMADE and only in hs and any(
-                                f'DS{int(n)}' == obj and self.place(r, x, y) == only for n, x, y in CREATED.findall('\n'.join(lines[pos:]))):
-                            # the list makes a new one here (Ptar's friends): the old one goes at once, and this place's
-                            # script has had its turn, or it would recall the new one
+                        remade = only in hs and self.makes(r, only, obj, lines[pos + 1:])
+                        if remade:
+                            # the list makes a new one here (Ptar's friends): the old one goes at once, out of the counts he
+                            # is in (LOCALS: 1, or 0), and this place's script has had its turn, or it would recall the new one
+                            for v in self.counts(o):
+                                out += [f'ActionOverride("{obj}",GlobalSubGlobal("{v}","MYAREA","{v}","LOCALS"))',
+                                        f'ActionOverride("{obj}",SetGlobal("{v}","LOCALS",0))']
                             out += [ln, f'IncrementGlobal("DSK{r:02X}{"M" if only is MAIN else f"{only:02d}"}_{obj}","GLOBAL",1)']
                         elif o in self.mobile:            # one made beside someone stands where the script runs
                             out.append(ln)
@@ -595,7 +601,8 @@ class World:
                         # doors take the Lord Warrior out). The rooms are not read yet, so who asks is not known
                         if who == f'{self.tag}RG{r:02X}' and (obj, 'AT') in self.watch[r] or \
                                 len(who) == 8 and who.startswith(f'{self.tag}RG{r:02X}') and o not in self.mobile:
-                            out += [f'SetGlobal("{self.flag(r, p, obj, "AT")}","GLOBAL",2)' for p in sorted(hs, key=str)]
+                            out += [f'SetGlobal("{self.flag(r, p, obj, "AT")}","GLOBAL",2)'
+                                    for p in sorted(hs - {only} if remade else hs, key=str)]
                     continue
                 stands = {p for p in hs if o in self.placed[r, p]} or hs
                 away = (o not in made or (r, obj) in self.copies) and only not in stands and NEEDS_BOTH.match(over[2] if over else ln)
@@ -1576,7 +1583,6 @@ def selftest():
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
     # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
     # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
-    REMADE.add(('ds2', 0x42, 'DS5'))
     fell = 'ActionOverride("DS5",DestroySelf())'
     w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', 'CreateCreature("D1C00005",[3864.2760],0)'),
               'G0020001': talk % ('True()', fell + '\n      CreateCreature("D1C00005",[5736.2136],0)')}, {(0x42, 2)})
@@ -1584,7 +1590,21 @@ def selftest():
     steps = [near.index(x) for x in ('IncrementGlobal("DSK42_DS5","GLOBAL",1)', fell, 'IncrementGlobal("DSK4202_DS5","GLOBAL",1)',
                                      'CreateCreature("D1C00005",[936.216],0)')]
     assert steps == sorted(steps), near
-    REMADE.discard(('ds2', 0x42, 'DS5'))
+    # so does a copy the list renames, and one that is counted leaves the counts first; one made elsewhere is only recalled
+    counted = 'IF\n  Global("DSAL5","LOCALS",0)\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL5","MYAREA",1)\nEND\n'
+    make = 'CreateCreature("D1C00005",[%s],0)'
+    again = '\n      '.join([fell, fell.replace('DS5', 'DS5_2'), make % '5736.2136', make % '5736.2136', 'SetScriptName("DS5","DS5_2")', make % '3864.2760'])
+    w = World({0x42: area}, {'D2RG42': init, 'DS5': counted}, {'G0010001': talk % ('True()', fell + '\n      ' + make % '5736.2136'),
+              'G0020001': talk % ('True()', again)}, {(0x42, 2)})
+    got = w.run()[0]
+    near = got['G0020001']
+    for n in ('DS5', 'DS5_2'):
+        steps = [near.index(x) for x in (f'ActionOverride("{n}",GlobalSubGlobal("DSAL5","MYAREA","DSAL5","LOCALS"))',
+                                         f'ActionOverride("{n}",SetGlobal("DSAL5","LOCALS",0))', f'ActionOverride("{n}",DestroySelf())',
+                                         f'IncrementGlobal("DSK4202_{n}","GLOBAL",1)', 'CreateCreature("D1C00005",[936.216],0)')]
+        assert steps == sorted(steps), near
+    far = got['G0010001']
+    assert '"DSK42_DS5"' in far and '"DSK42M_' not in far and fell not in far and 'DSQ4202_' in far, far
     # a walk by mail: his arrival handler goes on behind it, and is off before the mail is posted; not for one who
     # orders himself, nor for one who may stand here
     walk = '\n      '.join(['SetGlobal("OR9","GLOBAL",15)', 'ActionOverride("DS9",MoveToPoint([5736.2136]))', 'SetGlobal("TN9","GLOBAL",3)'])
