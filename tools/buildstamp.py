@@ -61,6 +61,9 @@ NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 
              'tools/partialstage.py',     # picks the regions of a partial Stage A, which its stamp names
              'tools/remote_hosts.json',   # where remote_build.py runs Stage A, not what it builds (linux-build-host)
              'tools/remote_build.py',     # runs the same snapshot's Stage A on a host, copies it back (remote-build-not-build-input)
+             # which try a dialog's build starts with: time only, a hint that no longer fits is searched again. finish
+             # commits new ones after a merge (try_hints.py), which must not make any build stale (gate-records-start-hints)
+             'tools/translate/tryhints_data.py',
              # data files only non-build tools read (buildstamp-tools-data-inputs): area_scene_parts.py (art tool),
              # gemrb_build.py (GemRB's own build), release/make_release.py, and a vendored licence text
              'tools/area_scene_parts_names.json', 'tools/gemrb_live_tests.cmake', 'tools/release/README-player.md',
@@ -844,6 +847,7 @@ def selftest():
                        ('tools/partialstage.py', {}), ('tools/remote_hosts.json', {}),
                        ('tools/area_scene_parts_names.json', {}), ('tools/gemrb_live_tests.cmake', {}),
                        ('tools/release/README-player.md', {}), ('tools/vendor/LICENSE.yuan-ti', {}),
+                       ('tools/translate/tryhints_data.py', {}), ('tools/translate/tryhints.py', a),
                        ('tools/ie/gsflags.json', b),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
