@@ -40,13 +40,13 @@ KEYMAP = (
 	("Toggle_Portrait_Column", "V", "Hide / show the portraits"),
 	("Center_Party", "H", "Centre on the party"),
 )
-ENGINE_KEYS = (("Space", "Pause"), ("1-6", "Select a character"), ("Esc", "Game menu, or cancel"))
+ENGINE_KEYS = (("Space", "Pause"), ("1-6", "Select a character"), ("Esc", "Close, cancel, game menu"))
 
 
 def BarKeys():
 	"""-> [(key, text)] of the action bar's F keys (DSActionBar's tooltips, without the PC's slot names)."""
 	import DSActionBar
-	return [("F%d" % (i + 1), DSActionBar.BUTTONS[i][2]) for i in sorted(DSActionBar.BUTTONS)]
+	return [("F%d" % (i + 1), DSActionBar.BUTTONS[i]) for i in sorted(DSActionBar.BUTTONS)]
 
 
 def KeyList():
@@ -98,6 +98,8 @@ def _book(spelltype):
 	if importlib.util.find_spec("DSSpellbook") is None:
 		return
 	import DSSpellbook
+	import DSWindows
+	DSWindows.CloseOthers("spells")
 	if GemRB.GetView(DSSpellbook.ALIAS) and DSSpellbook.S["type"] == spelltype:
 		DSSpellbook.Close()
 	else:

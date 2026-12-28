@@ -1,19 +1,16 @@
-"""Dark Sun options panel: writes gemrb/override/dsopts.chu (committed) and, in Stage A, its background
-DSOPTWIN.png (task options-menu-ds-panel).
+"""Dark Sun options panel: writes gemrb/override/dsopts.chu (committed; task options-menu-ds-panel).
 
-DS1's options panel (captures 020/021, ds1-captures) is a grey stone plate with one row per setting: a
-small icon, a bar or value in a dark slot, and a caption strip at the bottom ("GAME DIFFICULTY"). The port
-builds the same plate from the game's own stone (the dialog panel, dialogui.panel_art, nine-sliced at
-dialogui.SCALE) and draws a dark slot per row and the caption strip into it. One CHU window:
+DS1's options panel (captures 020/021, ds1-captures) is a plate with one row per setting: a small icon, a bar or value
+in a dark slot, and a caption strip at the bottom ("GAME DIFFICULTY"). ui_kit.options_window draws the same plate in
+hide (DSOPTWIN.png, Stage A), a well per row and one for the caption. One CHU window:
   window 0, W x H, background DSOPTWIN:
     LBL+0  title ("OPTIONS")                LBL+1  caption strip (hints)
     per row i (ROWS of them, top to bottom): LBL+0x10+i the setting's name, button i its value
-    BACK_ID  Back (DSDLGBTN, the dialog's stone button, dialogui.CONT_BAM / CONT_BTN)
+    BACK_ID  Back (DSDLGBTN, the dialog's button, ui_kit.py)
 DSOptionsPanel.py fills the rows; rows it has no setting for stay hidden, their empty slots in the plate
 (the planned settings: sound, music, difficulty, walk/jog).
 
 Run: .venv/Scripts/python.exe tools/optionsui.py   (writes the CHU; rerun after layout changes)
-Stage A (build_game / build_ds2): optionsui.art(game_dir, out_dir) writes the background.
 """
 import os
 import struct
@@ -26,7 +23,7 @@ W, H = 600, 574
 ROWS = 7
 ROW_Y, ROW_STEP, ROW_H = 76, 54, 44      # first row's top, distance between rows, row height
 NAME_X, NAME_W = 48, 262                  # the setting's name (left of the value button)
-BTN_W, BTN_H = 196, 44                    # dialogui.CONT_BTN: the value buttons and Back
+BTN_W, BTN_H = 196, 44                    # DSDLGBTN: the value buttons and Back
 BTN_X = W - 44 - BTN_W
 CAPTION = (40, ROW_Y + ROW_STEP * ROWS + 2, W - 80, 30)   # x, y, w, h of the caption strip
 BACK_ID = 20
@@ -67,33 +64,6 @@ def write_chu(path):
     return len(ctrls)
 
 
-def _slot(d, box, fill=(40, 38, 44, 255)):
-    """A dark inset slot (DS1's bar slots): fill, dark top/left and light bottom/right bevel."""
-    x0, y0, x1, y1 = box
-    d.rectangle(box, fill=fill)
-    d.line([(x0, y1), (x0, y0), (x1, y0)], fill=(8, 8, 8, 255), width=2)
-    d.line([(x0 + 1, y1), (x1, y1), (x1, y0 + 1)], fill=(150, 146, 140, 255), width=2)
-
-
-def background(stone):
-    """-> the W x H plate: `stone` (dialogui.panel_art) nine-sliced, a slot per row, the caption strip."""
-    from PIL import ImageDraw
-    import dialogui
-    img = dialogui.nine_slice(stone, W, H)
-    d = ImageDraw.Draw(img)
-    for i in range(ROWS):
-        y = row_y(i)
-        _slot(d, (NAME_X - 10, y - 2, BTN_X + BTN_W + 4, y + ROW_H + 1))
-    x, y, w, h = CAPTION
-    _slot(d, (x, y, x + w - 1, y + h - 1), fill=(24, 22, 22, 255))
-    return img
-
-
-def art(game_dir, out_dir):
-    import dialogui
-    background(dialogui.panel_art(game_dir)).save(os.path.join(out_dir, BG.lower() + '.png'))
-
-
 if __name__ == '__main__':
     n = write_chu(os.path.join(OUT, 'dsopts.chu'))
-    print(f'dsopts.chu: 1 window, {n} controls, {W}x{H}, background {BG} (Stage A)')
+    print(f'dsopts.chu: 1 window, {n} controls, {W}x{H}, background {BG} (ui_kit.py)')

@@ -1,14 +1,8 @@
-"""Dark Sun dialog window art -> GemRB message window backgrounds (task dialog-window-look).
+"""Dark Sun's own window art for GemRB: the paper, bone and scroll frames (frames(), Stage A) and the nine-slice helpers.
 
-Dark Sun draws its dialog in WIND 3007 over BMP 3007 (RESOURCE.GFF, palette PAL 1000): a 320x58
-stone panel with a dark bevelled rim and rounded corners at rows 142-199 of a 320x200 frame
-(index 0 = transparent). The original shows two such panels: the speaker's portrait and words at the
-top of the screen, "WHAT DO YOU SAY?" and the replies at the bottom.
-
-GemRB writes the speaker's words, the portrait and the replies into one TextArea (MsgSys), so we use
-one panel at the bottom of the screen: the panel is scaled by SCALE (nearest neighbour, like the font)
-and nine-sliced to each size the message window takes (DSDialogUI.py): corners and rim come from the
-art, edges and centre are tiled. GemRB reads PNG for MOS.
+The stone panel of the original's dialog (WIND/BMP 3007, a 320x58 plate with a dark bevelled rim; DS2's 12003) dressed
+the port's windows until ui-hide-and-clay (tools/ui_kit.py draws them now); panel_art and nine_slice are kept for
+tools/uimix_mockups.py. GemRB reads PNG for MOS.
 
 Called by build_game.extract (Stage A); standalone: dialogui.py <game dir> <out dir>
 """
@@ -35,13 +29,6 @@ RIM_ROWS = {12003: (26, 37)}
 BUTTONS = (5016, 19003)
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
 RIM = 8                             # unscaled corner/rim size kept as is by the nine-slice
-# The message window's heights (closed, dialog open), see DSDialogUI.SIZES. GemRB blits a window
-# background unscaled, so there is one panel per screen width: DSP<w> and DSPD<w> (task widescreen);
-# DSDialogUI takes the widest that fits the screen and centres it.
-HEIGHTS = {'DSP': 156, 'DSPD': 300}
-WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
-SIZES = {f'{p}{w}': (w, h) for p, h in HEIGHTS.items() for w in WIDTHS}
-CONT_BAM, CONT_BTN = 'DSDLGBTN', (196, 44)   # the continue/end button (DSDialogUI.CONT_BTN)
 
 
 def panel_art(game_dir):
@@ -269,23 +256,7 @@ def loot_window(bone, pieces, game):
 
 
 def main(game_dir, out_dir):
-    art = panel_art(game_dir)
-    for ref, (w, h) in SIZES.items():
-        nine_slice(art, w, h).save(os.path.join(out_dir, ref.lower() + '.png'))
     frames(game_dir, out_dir)          # paper/bone frame art for the loot and note windows
-    continue_button(game_dir, out_dir)
-
-
-def continue_button(game_dir, out_dir):
-    """The game's stone button face (BUTTONS) -> DSDLGBTN.bam, the dialog's continue/end button
-    (GUIW window 9, placed by DSDialogUI): nine-sliced to CONT_BTN at scale 2; frames up, pressed, disabled."""
-    import storeui
-    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
-    bmp = button_bmp(res)
-    face = ui3d.swap(res, bmp, storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), bmp))
-    up = nine_slice(face, *CONT_BTN, scale=2)
-    storeui._write_bam(os.path.join(out_dir, CONT_BAM.lower() + '.bam'),
-                       [up, storeui._pressed(up), storeui._disabled(up)])
 
 
 if __name__ == '__main__':

@@ -32,7 +32,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes, sprites
-import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, phasecache, portraits, rules, spawnpal, sidejob, startui, ui_kit, uimixui
 import buildstamp
 from translate import dialogcache, ds2req, hunters, journal, lostpass
 from build_game import AVATAR_ROWS, BUILD_WORKERS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -215,8 +215,9 @@ def art_files(src):
     bino = os.path.join(src, 'bin', 'override')
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
-    for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
+    for write in (dialogui.main, startui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
+    ui_kit.write(bino)                                     # after dialogui: it recolours DSLOOT
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
 
