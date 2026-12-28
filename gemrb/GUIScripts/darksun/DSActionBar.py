@@ -21,6 +21,7 @@ import GUICommonWindows
 import DSUIMix
 from GUIDefines import *
 from ie_stats import *
+from ie_spells import SP_SILENCE
 from ie_restype import RES_BAM
 
 BASE = 100                    # the bar's control ids in MSGWIN
@@ -93,8 +94,16 @@ def Weapon(which):
 
 def QuickSpell(which):
 	pc = _pc()
-	if pc:
-		GemRB.SpellCast(pc, -2, which)
+	if not pc:
+		return
+	ref = GemRB.GetPCStats(pc)["QuickSpells"][which]
+	if ref and GemRB.CheckSpecialSpell(pc, ref) & SP_SILENCE:
+		# DS2's refusal (DSUN.EXE file 0x5A182); the engine would spend the memorized spell on nothing
+		msg = GemRB.LoadTable("dspspool").GetValue("NO_CAST", "STRREF")
+		if msg >= 0:
+			GemRB.DisplayString(msg, 0xd7d7be, pc)
+		return
+	GemRB.SpellCast(pc, -2, which)
 
 
 def Stop(btn=None):
