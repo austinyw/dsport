@@ -265,6 +265,10 @@ def ds2_request(code, ins, env, chunk, ctx):
             return runtime.view_other1(ctx), None       # who it is, the game knows (core.OTHER1_GLOBAL)
         from translate import runtime
         acts = runtime.orders(ins.args[2], ins.args[3], ['MoveViewPoint([@],0)'], env, chunk, ctx)
+        if acts is None and (C.GAME, chunk, ins.addr) == ('ds2', 74, 0x03A0):
+            # leaving the tent (74@0x0551): lnum[6|7] are 9,14 in place 1 only and else 0, that is the cell of the party
+            # (GETXY at 0x037f), which has just been sent to another area. The travel puts the view on it by itself
+            return [], None
         return (acts, None) if acts else ([], 'VIEW_CELL at a computed cell')
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
@@ -399,6 +403,10 @@ def ds2_missile(ins, env, chunk, ctx):
     at_object = C.static(ins.args[1], env, chunk) != 9999
     tgt = getattr(ctx, 'missile_to', (None, None))
     tgt = _obj_ref(ins.args[1], env, chunk, ctx) if at_object else tgt[1] if tgt[0] == chunk else None
+    if (chunk, ins.addr) == (137, 0x01D9) and not isinstance(b, int):
+        # the ward's jet: lnum[3] is 2 ** RAND(3), and each of 1, 2, 4, 8 sets the spell. The page's branch for any other
+        # value is never taken
+        return [], None
     if not isinstance(b, int):
         why = NO_MISSILE.get((chunk, ins.addr))
         return [], 'MISSILE of a computed spell' + (f'; no effect: {why}' if why else '')
@@ -413,6 +421,8 @@ def ds2_missile(ins, env, chunk, ctx):
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
         acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
+    elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
     if cast:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
@@ -587,6 +597,18 @@ def owner_id(e, ctx, env=None):
 def click_next_var(point):
     """Set once the USE of placed object `point` made a creature that can be used too (ctx.click_next)."""
     return f'TF{point}'
+
+
+def _made_at_point(point, oid, ctx):
+    """Creature `oid` made on the spot of info point `point`, which runs this script. The point is switched off, unless
+    the creature can be used (a berry bush picked once, the switch 3314): then it keeps the point's clicks, as GemRB
+    takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks). An object placed twice
+    on one spot (the tapestry 1924) has a point for each, and TF<point> turns both over to the creature."""
+    done = 'TriggerActivation(Myself,0)'
+    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.on_one_spot(ctx.region, point):
+        ctx.click_next[point] = oid
+        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
+    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done]
 
 
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
@@ -1407,7 +1429,7 @@ PARTY_AWARDS = {
     'ds1': (1, 5, 10, 25, 50, 100, 200, 250, 350, 500, 750, 1000, 1500, 2000, 3000, 3500, 4000, 5000, 6000, 8000,
             12000, 20000),
     'ds2': (1, 5, 50, 100, 250, 400, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 11000, 12000, 13000,
-            14000, 15000, 20000, 25000, 30000, 32000, 40000, 70000, 100000, 170000, 200000)}
+            14000, 15000, 20000, 25000, 30000, 32000, 40000, 70000, 100000, 125000, 170000, 200000)}
 XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the PC marked with XP_MARK
 XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
 
@@ -2493,16 +2515,18 @@ def _map_action(ins, env, chunk, ctx):
                     oid in point_turns(src, chunk, ctx):
                 ctx.creature(oid)
                 return [f'SetGlobal("{turn_var(src)}","GLOBAL",{oid})'], None
-            if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
-                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
-                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
-                # this handler: the new object stands on its spot, and the point takes no more clicks
+            named = ins.args[1][0] == 'name'
+            if env.get('_usewith_point') is not None and env.get('_click_point') is None \
+                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] and \
+                    (named or _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER)
+                     and not env.get(f'_reg{C.REG_OTHER}_near')):
+                # the bust an item is used on (GPL 101@0x05f5), or the switch's place by its name (3312, GPL 1@0x0699): an
+                # info point, which no ActionOverride reaches. It runs this handler: the new object stands on its spot,
+                # and the point takes no more clicks, or hands them to a new object that can be used
                 if oid is None:
                     return [], 'TRANSFORM of an info point into a computed object'
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
-                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
-                        'TriggerActivation(Myself,0)'], None
+                return _made_at_point(env['_usewith_point'], oid, ctx), None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -2522,14 +2546,8 @@ def _map_action(ins, env, chunk, ctx):
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
-                    # placement, takes no more clicks; the new creature has its own handlers. One that can be used
-                    # again (a berry bush picked once) gets the point's clicks: GemRB takes a click on a creature
-                    # only at its feet, not on its picture (bafbuild.click_next_blocks)
-                    done = 'TriggerActivation(Myself,0)'
-                    if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.times_placed(ctx.region, point) == 1:
-                        ctx.click_next[point] = oid
-                        done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
-                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)', done], None
+                    # placement, takes no more clicks; the new creature has its own handlers
+                    return _made_at_point(point, oid, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2767,6 +2785,8 @@ def _map_action(ins, env, chunk, ctx):
                 # the loop over the camp's creatures has come to its own host (Matthias in GPL 162@0x01e2): the rest of
                 # the loop is his script's too, and none of it runs while an ActionOverride's attack lasts
                 return order, None              # bafbuild.loop_hunt adds own_hunt_block
+            if (ctx.game, chunk, ins.addr) in CALM_HUNTS:
+                order = order + _who_actions(who, 'ChangeEnemyAlly(Myself,255)')
             return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
@@ -2807,6 +2827,8 @@ def _map_action(ins, env, chunk, ctx):
                        'its only writer, turns round at 0 and at 6'
         return [], 'GOXY with a computed cell/object'
     if n == 'FETCH' and (acts := _fetch(ins, env, chunk, ctx)) is not None:
+        return acts, None
+    if n == 'FOLLOW' and (acts := _follow_nearest(ins, env, chunk, ctx)):
         return acts, None
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
@@ -2880,13 +2902,46 @@ def _map_action(ins, env, chunk, ctx):
         if env.get(f'_reg{C.REG_OTHER}') and isinstance(oid, int) and (
                 not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
             return [], None
-        return [], f'{n} picks the nearest of several'
+        return [], None if _nearest_follows(ins, chunk, env, ctx) else f'{n} picks the nearest of several'
     if n == 'PASS_TIME' and isinstance(v := C.static(ins.args[0], env, chunk), int) and v > 0:
         # n combat rounds of 60 DS seconds each (core.CLOCK): GPL 47@0x049a, a look into the sleeping giant's pockets
         return [f'AdvanceTime({v * 60 * C.CLOCK_TICKS // C.TICKS_PER_SEC})'], None
     if n == 'FETCH' and (chunk, ins.addr) in NO_SUCH_ITEM:
         return [], f'FETCH; no effect: {NO_SUCH_ITEM[chunk, ins.addr]}'
     return [], f'no mapping for {n}'
+
+
+def _nearest_follows(ins, chunk, env, ctx):
+    """Is the statement behind the RANGE at `ins` a FOLLOW by the match it found, which _follow_nearest translates?"""
+    ch = ctx.chunk(chunk)
+    k = ch.index(ins.addr + ins.size)
+    return k is not None and ch.ins[k].name == 'FOLLOW' and bool(_follow_nearest(ch.ins[k], dict(env), chunk, ctx, True))
+
+
+def _follow_nearest(ins, env, chunk, ctx, ask=False):
+    """FOLLOW(target, gname[8]) of the match a RANGE found nearest to `_reg8_near`, one of several placed copies (GPL
+    261@0x0c86: of the three giants the one next to their leader goes with him) -> actions, or None. The order is kept
+    for the kind (OR<oid>), so the copy the game finds nearest gets a mark, and only it walks (driver.ONE_FOLLOWS).
+    ask: only whether it can be done."""
+    who = C.unwrap(ins.args[1])
+    oid, near = env.get(f'_regid{C.REG_OTHER}'), env.get(f'_reg{C.REG_OTHER}_near')
+    if C.GAME != 'ds2' or who[:3] != ('var', 'gname', C.REG_OTHER) or not isinstance(oid, int) or not near or not ctx.placed_actor(oid):
+        return None
+    placed, made = ctx.copies(oid)
+    target = _obj_ref(ins.args[0], env, chunk, ctx)
+    if placed < 2 or made or not target:
+        return None
+    if ask:
+        return True
+    from translate import runtime
+    names = [C.obj_script_name(oid) + (f'_{k}' if k > 1 else '') for k in range(1, placed + 1)]
+    mark = lambda n, v: f'ActionOverride("{n}",SetGlobal("{C.FOLLOWS_ALONE}","LOCALS",{v}))'
+    acts = runtime.nearest(near, names, {k: [mark(n, int(n == me)) for n in names] for k, me in enumerate(names)},
+                           env, chunk, ctx)
+    if acts is None:
+        return None
+    k = ctx.follow(oid, C.ONE_FOLLOWS + target)
+    return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] + acts
 
 
 FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds
@@ -2967,10 +3022,17 @@ def loop_ids(who, chunk, addr, ctx):
     return range(C.unwrap(start.args[1])[1], C.unwrap(e[1][2])[1])
 
 
+# GOXY of a script's own creature to the scenery object its RANGE has just found (the nearest one): {(game, GPL chunk,
+# address): (the object, cells below it)}. GPL 265@0x039d: umber hulk 405 goes to the hole 5179 it digs through
+TO_SCENERY = {('ds2', 265, 0x039d): (5179, 3)}
+
+
 def _goxy_computed(ins, who, env, chunk, ctx):
     """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
     from translate import runtime
     oid = _order_oid(ins.args[2], env, chunk, ctx)
+    if (ctx.game, chunk, ins.addr) in TO_SCENERY and who == 'Myself':
+        return runtime.walk_beside(*TO_SCENERY[ctx.game, chunk, ins.addr], env, chunk, ctx)
     if getattr(ctx, 'in_dialog', False):
         if not isinstance(oid, int) or oid <= 0:
             return None
@@ -3024,6 +3086,12 @@ def door_actions(door, open_it):
 
 # DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
 # the party to 4 (a side of its own). -> GemRB EA (ea.ids): ALLY 4, ENEMY 255, NEUTRAL 128.
+# HUNTs of a creature that starts calm here though its record is hostile (actors.DS2_CALM), with no SET_ALLEGIANCE beside
+# them: DS counts on the record's 7, so the hunter turns ENEMY. (game, GPL chunk, HUNT address). GPL 265@0x0380: umber hulk
+# 405, too far from a hole 5179 to dig (task ds2-placed-hostiles-with-sight-scene)
+CALM_HUNTS = {('ds2', 265, 0x03ae)}
+
+
 def allegiance_var(oid):
     """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
     return f'AL{oid}'
