@@ -43,6 +43,7 @@ THEN
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -52,13 +53,14 @@ IF
   HPLostGT(Myself,29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -68,13 +70,14 @@ IF
   HPLostGT(Myself,15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -84,13 +87,14 @@ IF
   HPLostGT(Myself,9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -100,13 +104,14 @@ IF
   HPLostGT([EVILCUTOFF],29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -116,13 +121,14 @@ IF
   HPLostGT([EVILCUTOFF],15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -132,13 +138,14 @@ IF
   HPLostGT([EVILCUTOFF],9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -148,13 +155,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -164,13 +172,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -180,13 +189,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -196,13 +206,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -212,13 +223,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -228,13 +240,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -244,13 +257,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -260,13 +274,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -276,13 +291,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -292,13 +308,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -308,13 +325,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -324,13 +342,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -340,13 +359,14 @@ IF
   HPLostGT(Myself,29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -356,13 +376,14 @@ IF
   HPLostGT(Myself,15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -372,13 +393,14 @@ IF
   HPLostGT(Myself,9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -388,13 +410,14 @@ IF
   HPLostGT([GOODCUTOFF],29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -404,13 +427,14 @@ IF
   HPLostGT([GOODCUTOFF],15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -420,13 +444,14 @@ IF
   HPLostGT([GOODCUTOFF],9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -436,13 +461,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -452,13 +478,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -468,13 +495,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -484,13 +512,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -500,13 +529,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -516,13 +546,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -532,13 +563,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -548,13 +580,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -564,13 +597,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -580,13 +614,14 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -596,13 +631,14 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -612,13 +648,14 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -628,13 +665,14 @@ IF
   HPLostGT(Myself,29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -644,13 +682,14 @@ IF
   HPLostGT(Myself,15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -660,13 +699,14 @@ IF
   HPLostGT(Myself,9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -676,13 +716,14 @@ IF
   HPLostGT([EVILCUTOFF],29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -692,13 +733,14 @@ IF
   HPLostGT([EVILCUTOFF],15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -708,13 +750,14 @@ IF
   HPLostGT([EVILCUTOFF],9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -724,13 +767,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -740,13 +784,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -756,13 +801,14 @@ IF
   HPLostGT(SecondNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",SecondNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -772,13 +818,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -788,13 +835,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -804,13 +852,14 @@ IF
   HPLostGT(ThirdNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",ThirdNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -820,13 +869,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -836,13 +886,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -852,13 +903,14 @@ IF
   HPLostGT(FourthNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FourthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -868,13 +920,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -884,13 +937,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -900,13 +954,14 @@ IF
   HPLostGT(FifthNearest([EVILCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FifthNearest([EVILCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -916,13 +971,14 @@ IF
   HPLostGT(Myself,29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -932,13 +988,14 @@ IF
   HPLostGT(Myself,15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -948,13 +1005,14 @@ IF
   HPLostGT(Myself,9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",Myself)
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -964,13 +1022,14 @@ IF
   HPLostGT([GOODCUTOFF],29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -980,13 +1039,14 @@ IF
   HPLostGT([GOODCUTOFF],15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -996,13 +1056,14 @@ IF
   HPLostGT([GOODCUTOFF],9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",[GOODCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1012,13 +1073,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1028,13 +1090,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1044,13 +1107,14 @@ IF
   HPLostGT(SecondNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",SecondNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1060,13 +1124,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1076,13 +1141,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1092,13 +1158,14 @@ IF
   HPLostGT(ThirdNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",ThirdNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1108,13 +1175,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1124,13 +1192,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1140,13 +1209,14 @@ IF
   HPLostGT(FourthNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FourthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1156,13 +1226,14 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),29)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP211",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH211","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1172,13 +1243,14 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),15)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP195",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH195","GLOBAL",1)
 END
 
 IF
+  !StateCheck(Myself,4096)
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -1188,9 +1260,9 @@ IF
   HPLostGT(FifthNearest([GOODCUTOFF]),9)
 THEN
   RESPONSE #100
-    SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     SpellRES("DSSP171",FifthNearest([GOODCUTOFF]))
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
     IncrementGlobal("DSH171","GLOBAL",1)
 END
 
@@ -1759,6 +1831,7 @@ IF
   OR(2)
     CombatCounterGT(0)
     See([PC])
+  !StateCheck(Myself,4096)
   Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   OR(26)
