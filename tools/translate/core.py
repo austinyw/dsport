@@ -2747,6 +2747,12 @@ def disc_bounds(cell, r):
     return out
 
 
+# RANGE(gname[6], name(-X)) < n in creature gname[6]'s own handler, X scenery (no actor has its name): the creature stands
+# in the circle round one of X's places. (game, GPL chunk, address of the RANGE). GPL 265: umber hulk 405 and the holes
+# 5179 it digs through (task ds2-placed-hostiles-with-sight-scene)
+OWNER_BY_SCENERY = {('ds2', 265, 0x0383), ('ds2', 265, 0x03b6)}
+
+
 def scenery_range_formula(a, b, op, n, env):
     """RANGE(party, X) op n in the handler of an item used from the pack, X an object placed in its region as
     scenery (scenery_of: no actor has its name, so neither Range nor NextTriggerObject finds it) -> the party
@@ -2906,11 +2912,28 @@ def others_chain(e, ch, k, tgt, env):
 # ("Items on the ground", item-conversion.md). A test for one near somebody is then false, as in DS while the party or its
 # owner carries it (GPL 149@0x03b1: an item in a pack is 999 away). GPL 8@0x10d6 was taken as true: the guard 89 said
 # "There it is!" with no pliers in sight (task ds1-untranslated-sites-rest)
-DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}}
+# (DS2: the kreen egg 3018, handed to the party. GPL 122@0x21ae taken as true: Traxiss never asked for it; the bust 3220
+# laid by hand on the pedestal's 3222, GPL 99@0x0079. The award for using one with the other, 101@0x053c, is behind 101@0x04fa, not translated)
+DROPPED_ITEMS = {'ds1': {30029, 30032, 30039}, 'ds2': {3018, 3220}}
 
 
 def _dropped_item(ins):
     return any(x[0] == 'name' and x[1] in DROPPED_ITEMS.get(GAME, ()) for x in map(unwrap, ins.args[:2]))
+
+
+def talk_presence(ins, env):
+    """RANGE(gname[7|12], name(-X)) farther than any region is wide, in a DS2 talk: the creature of the talk is here, so the
+    question is whether X is (GPL 240@0x0cb1: is the patient 176 alive). Not measured at run time: the
+    presence triggers also find X in another room of the region (submap_rooms), a cell only in this one. None: not
+    such a test, or X is the register's own kind (another copy, GPL 297@0x019e)."""
+    if GAME != 'ds2' or ins.name != 'RANGE':
+        return None
+    reg, x = (unwrap(e) for e in ins.args[:2])
+    if reg[:3] not in (('var', 'gname', 7), ('var', 'gname', REG_OTHER1)) or x[0] != 'name' \
+            or env.get(f'_regid{reg[2]}') == x[1]:
+        return None
+    ref = f'"{obj_script_name(x[1])}"'
+    return ('const', True) if scenery_of(ref, env) or dialog_door(ref, env) else here_formula(ref)
 
 
 def range_formula(ins, op, n, env, chunk):
@@ -3029,6 +3052,9 @@ def range_formula(ins, op, n, env, chunk):
         # RANGE(copy of X, name(-X)) for a placed scenery object X (MAS 51@0x0103, 1002 in D2RG33): X is in the
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
+    if (GAME, chunk, ins.addr) in OWNER_BY_SCENERY and b == 'Myself' and op == '<' and env.get('_geom') and scenery_of(a, env):
+        cells = sorted(set(env['_placed'](int(a[3:-1]))))
+        return in_boxes('Myself', [bnd for c in cells for bnd in disc_bounds(c, n - 1)], env['_geom'])
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
         if mirror is None:
@@ -3041,6 +3067,10 @@ def range_formula(ins, op, n, env, chunk):
         refs = [obj_ref(unwrap(x), env, chunk) for x in ins.args[:2]] if speaker and regs else []
         other = next((refs[1 - i] for i, r in enumerate(refs) if r == speaker and regs[i] not in (None, 6, 7)), None)
         if other in (None, 'Myself'):
+            if not script and n >= REGION_REACH and op in _RANGE_OPS:
+                pres = talk_presence(ins, env)
+                if pres is not None:
+                    return pres if op in ('<', '<=', '!=') else ('not', pres)
             raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
         a, b = other, 'Myself'
     if area_host and n < RANGE_ABSENT:
@@ -6416,6 +6446,10 @@ def speaker_order(ins):
         if isinstance(oid, int) and oid > 0:
             return TRANSFORM_X, oid
     return None
+
+
+FOLLOWS_ALONE = 'DSALONE'       # LOCALS of the one copy that FOLLOW was given to (actions._follow_nearest)
+ONE_FOLLOWS = 'one:'            # ... in front of its target in Ctx.followers
 
 
 def follow_var(oid):

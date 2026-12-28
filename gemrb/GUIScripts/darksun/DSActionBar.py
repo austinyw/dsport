@@ -136,7 +136,9 @@ def Abilities(btn=None):
 	import Spellbook
 	GemRB.SpellCast(pc, -1, 0)   # reinit the GUI spell list, as the stock action bar does
 	stealth = IsThief(pc)
-	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)
+	# a fixed order: GemRB 0.9.6 sorts by memorized slot, and a power paid for again takes the last slot
+	spells = sorted(Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE),
+	                key=lambda spell: spell['SpellResRef'].upper())
 	# known psionic powers without a ready copy (the pool cannot pay them, DSPsionics): shown disabled
 	psp, unpaid = _psionics(pc, spells)
 	spells = (spells + unpaid)[:COLS * ROWS - stealth]

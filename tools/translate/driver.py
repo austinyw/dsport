@@ -416,6 +416,11 @@ class Ctx:
         area = self.areas.get(region)
         return 0 if area is None else placed_counts(area).get(oid, 0)
 
+    def on_one_spot(self, region, oid):
+        """Does `region` place object `oid` at one spot only, once or as several pictures of one thing (one_spot)?"""
+        area = self.areas.get(region)
+        return area is not None and oid in one_spot(area)
+
     def placed_creatures(self, region):
         """The creatures `region` places, sorted; None when there is no such region."""
         area = self.areas.get(region)
@@ -701,6 +706,17 @@ def placed_counts(a):
     return dict(sorted(collections.Counter(abs(e[4]) for e in a.region.etab).items()))
 
 
+def one_spot(a):
+    """The objects whose placements in area `a`'s region all lie within half a cell of each other: placed once, or DS2's
+    tapestry 1924, a picture and its frame 4 px apart."""
+    if isinstance(a, _AreaLite):
+        return a.one_spot
+    at = {}
+    for x, y, _z, _fl, o in a.region.etab:
+        at.setdefault(abs(o), []).append((x, y))
+    return frozenset(o for o, ps in at.items() if all(max(v) - min(v) <= 8 for v in zip(*ps)))
+
+
 def placed_creatures(a):
     if isinstance(a, _AreaLite):
         return a.creatures
@@ -713,6 +729,7 @@ class _AreaLite:
         self.name = a.name
         self.crop = a.crop
         self.placed_counts = placed_counts(a)
+        self.one_spot = one_spot(a)
         self.creatures = placed_creatures(a)
 
 
@@ -840,6 +857,9 @@ class _RecordCtx:
 
     def times_placed(self, region, oid):
         return self._lookup('times_placed', region, oid)
+
+    def on_one_spot(self, region, oid):
+        return self._lookup('on_one_spot', region, oid)
 
     def placed_creatures(self, region):
         return self._lookup('placed_creatures', region)
