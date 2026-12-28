@@ -369,6 +369,8 @@ def main(argv):
             build_ds2.extract(reason='install')
     if a.stage != 'a':
         build_game.compile_game(lay)
+        if gemrb_fetch.fonts_without_ttf(paths.GEMRB_PLUGINS, lay.ovr):
+            print('gemrb: this GemRB was built without TrueType fonts; the game uses its own font throughout')
         if sys.platform == 'darwin':                      # GemRB ignores -c there (shortcut.mac_settings)
             import shortcut
             installprogress.say('done: ' + shortcut.mac_command_line(paths.GEMRB_BIN, lay.cfg))
