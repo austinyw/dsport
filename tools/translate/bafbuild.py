@@ -4159,6 +4159,30 @@ def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
 
 
+OWN_WALK = re.compile(r'    MoveToPoint(?:NoInterrupt)?\(\[\d+\.\d+\]\)$')
+COUNT_UP = re.compile(r'    IncrementGlobal\("(\w+)","GLOBAL",1\)$')
+
+
+def count_before_walk(text):
+    """The copies of an object that take turns on a counter their handler tests (GPL 200@0x091b: 51's four become 254, 135,
+    254, and the last stays): GOXY is an order and the count behind it goes up at once, but MoveToPoint holds the rest of
+    the list until its walker is there, and by then all four had read the old count. So the count goes before the walk."""
+    out, test, walk = [], set(), None
+    for ln in text.split('\n'):
+        if ln == 'IF':
+            test, walk = set(), None
+        elif walk is None and (m := re.match(r'  !?Global\("(\w+)","GLOBAL",\d+\)$', ln)):
+            test.add(m[1])
+        elif walk is None and OWN_WALK.match(ln):
+            walk = len(out)
+        elif walk is not None and (m := COUNT_UP.match(ln)) and m[1] in test:
+            out.insert(walk, ln)
+            walk += 1
+            continue
+        out.append(ln)
+    return '\n'.join(out)
+
+
 def own_hunt_block(oid):
     """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
     script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
@@ -6364,6 +6388,8 @@ def translate_inits(ctx, regions, src_dir):
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
+            if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
+                text = count_before_walk(text)
             if own:                               # the other copies run this script too: its resume point is this one's
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
