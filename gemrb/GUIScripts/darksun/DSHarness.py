@@ -1457,6 +1457,7 @@ def TrackDialogOpen():
 	ago = round(time.time() - busy[pc][1], 2) if pc in busy else None
 	ordered = frames is not None and frames <= ORDER_KEEP
 	S["orders"] = {}   # a dialog a script starts right after this one ends was not ordered
+	S["old_orders"] = set(range(1, 7))   # nor by the order that led to this one (PollOrders)
 	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same, ordered=ordered, busy=ago,
 	     frames=frames)
 
@@ -1478,13 +1479,18 @@ def PollOrders():
 	at the start of a frame and handles input at its end, so a click's (or a harness step's) action is
 	seen here before the next GameLoop runs it, while a talk to an adjacent actor runs within one game
 	update, which Tick's 250 ms misses. A PC still walking on the player's order when a script starts a
-	dialog, or ordered within ORDER_KEEP before it, reads as ordered too."""
+	dialog, or ordered within ORDER_KEEP before it, reads as ordered too. A PC counts again only once it was
+	idle after the last dialog: in GemRB 0.9.6 the order that led to that dialog is still queued in the first
+	frame after it (record_dialog_starts)."""
 	S["frame"] = S.get("frame", 0) + 1
 	if not Recording() or InDialog():
 		return
 	busy, mark = S.setdefault("orders", {}), (S["frame"], time.time())
+	old = S.setdefault("old_orders", set())
 	for i in range(1, GemRB.GetPartySize() + 1):
-		if not GemRB.EvaluateString("ObjectActionListEmpty(Player%d)" % i, True):
+		if GemRB.EvaluateString("ObjectActionListEmpty(Player%d)" % i, True):
+			old.discard(i)
+		elif i not in old:
 			busy[i] = mark
 
 
