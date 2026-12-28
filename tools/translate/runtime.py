@@ -547,28 +547,29 @@ def store(target, e, env, chunk, ctx):
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
 _ACTING = re.compile(r'\b(?:put|turn|dup|snap|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr|acts|clone|lay|stand)\(')
+_TAKES = set()      # ... the ones among them that only take items away
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
 def reset_calls():
     """Forget the calls (call_scope): for a dialog job, and for each try of one (driver._start_try)."""
-    global _ACTS, _READS
-    _ACTS, _READS = set(), {}
+    global _ACTS, _TAKES, _READS
+    _ACTS, _TAKES, _READS = set(), set(), {}
 
 
 class call_scope:
-    """`with call_scope():` one dialog job runs on empty _ACTS and _READS, and the caller's are back afterwards. A job
+    """`with call_scope():` one dialog job runs on empty _ACTS, _TAKES and _READS, and the caller's are back afterwards. A job
     names its texts by their place in its own list (driver._TRA_BASE), so @900000005 is another text in the next job:
     kept over, a pool worker took its calls for those of whatever job it did before, and the dialog depended on which
     worker built it (GPL 164@0x03ed a TODO or not, G016005A's reset of L016N00; dialog-action-order-hash-seed)."""
     def __enter__(self):
-        self.saved = _ACTS, _READS
+        self.saved = _ACTS, _TAKES, _READS
         reset_calls()
         return self
 
     def __exit__(self, *exc):
-        global _ACTS, _READS
-        _ACTS, _READS = self.saved
+        global _ACTS, _TAKES, _READS
+        _ACTS, _TAKES, _READS = self.saved
         return False
 
 
@@ -577,6 +578,8 @@ def _call(enc, text, ctx):
     token = f'SetToken("DSOP",{ctx.string_ref(text)})'
     if '|' in text or _ACTING.search(text):
         _ACTS.add(token)
+        if C.GAME == 'ds2' and '|' not in text and set(_ACTING.findall(text)) == {'take('}:
+            _TAKES.add(token)
     _READS[token] = frozenset(re.findall(r'\bg\((\w+)\)', text))
     return CALL[1:] + pre + [token] + CALL + post
 
@@ -993,7 +996,9 @@ def before_page(actions, call, reads):
     if BREAK in actions:
         head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
     for a in rest:
-        if a in _ACTS:                                    # it moves or changes things (orders, items, fields)
+        # it moves or changes things (orders, items, fields); taking an item writes no variable, so a call that reads
+        # nothing but variables may run ahead of it (`gnum[19] > gnum[18]`, DS2 GPL 101@0x05af)
+        if a in _ACTS and ('@' in reads or a not in _TAKES):
             return None
         own, new = _OWN.fullmatch(a), _CREATES.fullmatch(a)
         if new and not any(f'"DS{new[1]}"' in c for c in call):
