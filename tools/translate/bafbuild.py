@@ -410,6 +410,17 @@ def _vars(x):
     return set().union(*map(_vars, x)) if isinstance(x, (tuple, list)) else set()
 
 
+def finds_other(x):
+    """Does instruction or expression `x` search for an object (core.REG_SETTING_CALLS), so that gname[8] is another one
+    after it (core._clobber_walk)? Not a search for gname[7]: a USEWITH handler's item in the pack leaves gname[8]."""
+    if isinstance(x, gplir.Instr):
+        n = C.REG_SETTING_CALLS.get(x.name)
+        if n is not None and len(x.args) > n and C.unwrap(x.args[n])[:3] != ('var', 'gname', 7):
+            return True
+        x = x.args
+    return isinstance(x, (list, tuple)) and any(map(finds_other, x))
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -1458,12 +1469,7 @@ class InitBuilder:
             ins = ch.ins[i]; n = ins.name
             if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     @staticmethod
@@ -1589,12 +1595,7 @@ class InitBuilder:
                     DialogBuilder._reads(ins.args[1:], cid, reads)
                     if var not in reads:
                         continue
-                if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                    todo.append(gplir.addr_of(ins.args[0]))
-                elif n == 'IFCOMPARE':
-                    todo.append(gplir.addr_of(ins.args[1]))
-                if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                    todo.append(a + ins.size)
+                todo.extend(self.next_code(ch, ins))
         self.cells[key, addr] = live
         return live
 
@@ -1628,14 +1629,9 @@ class InitBuilder:
             seen.add(a)
             ins = ch.ins[i]; n = ins.name
             found = C.uses_register(ins, reg)
-            if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
+            if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE') or reg == C.REG_OTHER and finds_other(ins):
                 continue
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         self.reg_reads[at] = found
         return found
 
@@ -1654,12 +1650,7 @@ class InitBuilder:
                 continue
             if reads(ins):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     def loop_counter(self, key, addr, env, held):
