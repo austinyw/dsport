@@ -505,6 +505,14 @@ def tables(grid, strref, level_cap=LEVEL_CAP, start_levels=None):
     # classes.2da's HP column; without it (unhardcoded/bg2 lacks the DS rows) FinalizePC fails. 0.9.5 ignores it.
     out['HPCLASS.2DA'] = _table(['TABLE'], [(r, [v[6]]) for r, v in rows], '*')
 
+    # clswpbon.2da: GemRB 0.9.6 reads here who gets the warriors' extra attacks (wspatck.2da by level) and the to-hit
+    # penalty without proficiency; 0.9.5 had them in its code and in clskills NO_PROF. A row it lacks reads 0.
+    warriors = {c['row'] for c in classes if set(c['members']) & {'fighter', 'ranger'}}
+    out['CLSWPBON.2DA'] = _table(['GETS_PROF_APR', 'UNARMED_DIVISOR', 'ZERO_SKILL_THAC0'], [
+        (c['row'], [int(c['row'] in warriors), 0,
+                    2 if c['row'] in warriors else 4 if set(c['members']) == {'preserver'} else 3])
+        for c in classes], '0')
+
     # clskills.2da: row i = class ID i
     ccols = ['DRUIDSPELL', 'CLERICSPELL', 'MAGESPELL', 'STARTXP', 'BARDSKILL', 'THIEFSKILL', 'LAYHANDS',
              'TURNLEVEL', 'BOOKTYPE', 'HATERACE', 'ABILITIES', 'NO_PROF', 'STARTXP2', 'RANGERSKILL', 'SAVEBONUS',
@@ -647,12 +655,13 @@ def tables(grid, strref, level_cap=LEVEL_CAP, start_levels=None):
     # GUIScripts load racetext as CommonTables.Races and racedata as CommonTables.RaceData (SAVE, CANDUAL,
     # USABILITY), so without them a dwarf loses its racial saves and the DS races have no names. racetext keeps
     # every races.2da column (same order) plus master's NAME/DESCSTR/UPPERCASE; 0.9.5 ignores both tables.
-    # HASINFRA 0: no DS race has GemRB infravision today (0.9.5 has no such table).
+    # HASINFRA: the races 0.9.5's shared racefeat.2da gave infravision (0.9.6 dropped that table).
+    infra = ('ELF', 'HALF_ELF', 'DWARF')
     out['RACETEXT.2DA'] = _table(['NAME_REF', 'CAP_REF', 'DESC_REF', 'ID', 'USABILITY', 'SKILL_COLUMN', 'SAVE',
                                   'CANDUAL', 'FAVCLASS', 'SEXES', 'ANIM_M', 'ANIM_F', 'NAME', 'DESCSTR',
                                   'UPPERCASE'], [(r, v + [v[0], v[2], v[1]]) for r, v in rrows], '0')
     out['RACEDATA.2DA'] = _table(['USABILITY', 'SAVE', 'CANDUAL', 'HASINFRA'],
-                                 [(r, [v[4], v[6], v[7], 0]) for r, v in rrows], '0')   # SAVE -1: none ('*' reads as '0')
+                                 [(r, [v[4], v[6], v[7], int(r in infra)]) for r, v in rrows], '0')   # SAVE -1: none ('*' reads as '0')
 
     # abilities
     out['ABILITY.2DA'] = _table(['NAME_REF', 'DESC_REF', 'CAP_REF', 'STAT_ID'], [

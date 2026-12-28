@@ -87,8 +87,9 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
                  party=False):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
-    G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
-    (played reversed). G2: 0 attack, 9 shoot, 18 (unused), 27 backslash, 36 jab, 45 conjure, 54 slash/cast.
+    G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 (unused), 45 sleep/twitch, 54 die, 63 get-up
+    (played reversed). G2: 0 attack/slash, 9 backslash, 18 jab, 27 shoot, 36 (unused), 45 cast, 54 conjure
+    (GemRB 0.9.6; 0.9.5 had die at 36 and G2 in another order, true-up-gemrb-0-9-6).
     combat: the combat BMP chunk (combat_chunk) and scmd_chunk the object's SCMD: attack and shoot follow the
     SCMD's action 4 / 5 slot of each facing; without them (or a slot) they show the stand frame.
     poses: the combat BMP is a DS1 party figure's 14-frame sheet, whose frame 12 (crouched) and 13 (a body
@@ -192,9 +193,9 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     if party:
         jog = nine([[f for i, f in enumerate(w) for _ in range(1 + i % 2)] for w in walk8])
         walk8 = [[f for f in w for _ in range(2)] for w in walk8]
-    g1 = nine(walk8) + stand + jog + nine(damage8) + nine(die8) + nine(sleep8) + stand + nine(die8)
+    g1 = nine(walk8) + stand + jog + nine(damage8) + nine(die8) + nine(sleep8) + nine(die8) + nine(die8)
     melee = nine(melee8)
-    g2 = melee + nine(shoot8) + melee + melee + melee + stand + melee
+    g2 = melee + melee + melee + nine(shoot8) + melee + melee + stand
     return F.write_bam(frames, g1, pal), F.write_bam(frames, g2, pal)
 
 

@@ -334,11 +334,6 @@ class TooDeep(TooBig):
     less path sensitivity fail the same way (DS2 region 37: 87 dialogs, 5 tries each, none passed)."""
 
 
-class NotDoomed(Exception):
-    """A doomed try (DialogBuilder.doom) met something its cheap rest cannot follow: the driver builds the try again
-    in full (may_doom = False)."""
-
-
 class _NoChoice(Exception):
     """string_switch: the region does more than pick constant reply texts."""
 
@@ -454,6 +449,7 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
+        self.passed_break = None    # the PAGE_BREAKS place this walk has just begun at (break_page)
         self.drop_dead = False      # every unread OTHER / GETXY value leaves the environment (live_registers)
         self.dropped = False        # ... and one did: without drop_dead the build may differ
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
@@ -461,14 +457,11 @@ class DialogBuilder:
         self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.num_calls = {}         # the ones the game computes as their page opens -> (actions, reads, chunk, ins)
-        self.may_doom = False       # stop the formula work once the try must end TooBig (doom; the driver sets it)
-        self.doomed = False
+        self.doomed = False         # doom() ended the build
         self.frames = []            # branch() calls in progress in this reply: [condition, side's condition, Alts so far,
                                     # their random ones (doom)]
         self.reply_nest = 0         # self.nest at this reply's start
         self.next_doom = 0          # self.runs before which doom() is not tried again
-        self.dry_memo = {}          # run_memo once doomed: key -> how many Alts at most
-        self.dry_len = {}           # once doomed: self.nest -> Alts its runs returned, at most
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
     # ---------------------------------------------------------------- helpers
@@ -754,15 +747,8 @@ class DialogBuilder:
             self.active.add(here)
         try:
             if self.nest > MAX_NEST:
-                raise NotDoomed(self.name) if self.doomed else TooDeep(self.name)
-            if self.doomed:
-                self.dry_len[self.nest] = 0
-            alts = self._memo_run(chunk, addr, stack, env, actions)
-            if self.doomed:                                # only how many there may be, not which (doom)
-                self.dry_len[self.nest - 1] = (self.dry_len.get(self.nest - 1, 0) + self.dry_len.pop(self.nest, 0)
-                                               + len(alts))
-                return []
-            return alts
+                raise TooDeep(self.name)
+            return self._memo_run(chunk, addr, stack, env, actions)
         finally:
             self.nest -= 1
             self.active.discard(here)
@@ -787,19 +773,10 @@ class DialogBuilder:
         hit = self.run_memo.get(key)
         if hit is None and (hit := self.run_memo.get(same)) is not None:
             self.exact.add(self.depth)
-        if hit is None and key in self.dry_memo:
-            self.copies += self.dry_memo[key]
-            self.dry_len[self.nest] = self.dry_memo[key]
-            if self.copies > MAX_COPIES:                   # an upper bound: the full walk may not get there
-                raise NotDoomed(self.name)
-            return []
         if hit is None:
             outer = self.depth in self.exact
             self.exact.discard(self.depth)
             alts = self._run(chunk, addr, stack, env, actions)
-            if self.doomed:
-                self.dry_memo[key] = self.dry_len.get(self.nest, 0) + len(alts)
-                return alts
             added = None if self.depth in self.exact else _added(alts, list(actions))
             self.run_memo[same if added is None else key] = (alts, added)
             if outer or added is None:
@@ -850,6 +827,16 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if A.page_break(ins, chunk) and not root:
+                if self.passed_break != (chunk, addr):
+                    return self.break_page(chunk, addr, stack, env, actions)
+                self.passed_break = None
+            A.know_bits(ins, env, chunk, stack)
+            if (stop := A.script_part(ins, chunk, stack)) is not None:
+                written, _, reads = self.silent_body(chunk, addr, stop, stop)
+                if written is not None:
+                    self.call_script(chunk, k, stop, env, actions, written, reads, seeded=False)
+                    addr = stop; continue
             if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
                 if len(ways) > 1:
                     return self.fork(chunk, stack, ways)
@@ -1059,9 +1046,12 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
-                rolled = self.rolled_text(chunk, k, env) if self.collapse else None
+                rolled = self.rolled_text(chunk, k, env) if self.collapse or A.rolled_page(ins, chunk) else None
                 if rolled:
                     return self.roll_page(chunk, ins, rolled, stack, env, actions)
+                if (ways := A.falls(ins, env, chunk)) is not None:
+                    return self.fork(chunk, stack, [(f, addr, {**env, **known}, actions) for f, known in ways]) or \
+                        [Alt(('const', True), actions, END)]
                 C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
@@ -1167,11 +1157,12 @@ class DialogBuilder:
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
               'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 
-    def call_script(self, chunk, k, stop, env, actions, written, reads):
+    def call_script(self, chunk, k, stop, env, actions, written, reads, seeded=True):
         """Text-free code at instruction k of `chunk` (a WHILE or IF; from the ACCUM before it, where a loop's
         back edge goes) up to `stop`: the dialog sets the call variable and a script runs it (driver.dialog_call).
         What it writes is unknown to the rest of the dialog. The script starts from the static values it reads
-        that it doesn't write."""
+        that it doesn't write; `seeded` False: it reads them from their globals, one script for every path here
+        (actions.SCRIPT_PARTS; else each combination of values is a script of its own)."""
         ch = self.chunk(chunk)
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':
@@ -1191,14 +1182,15 @@ class DialogBuilder:
                 self._reads(i.args, chunk, tested)
         self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
         seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
-                and f'_srch{v}' not in env}
+                and f'_srch{v}' not in env} if seeded else {}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
         if C.var_key(C.OBJECT_COUNTER, None) in reads:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
-        seed.update(self.cell_seed(env, chunk, entry, stop=stop))
+        if seeded:
+            seed.update(self.cell_seed(env, chunk, entry, stop=stop))
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
@@ -1674,15 +1666,14 @@ class DialogBuilder:
         f, _, out, _ = frame
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target, a.label))
-        if self.may_doom and not self.doomed and self.runs >= self.next_doom:
-            self.doomed = self.doom()
+        if not self.collapse and self.runs >= self.next_doom and self.doom():    # collapsed, the last tries: in full,
+            self.doomed = True                                                   # the TOO BIG line has their sizes
+            raise TooBig(self.name)
         # RandomNum re-rolls per evaluation, so a random switch is expressed by ordering:
         # cases carry RandomNum(n,k) only, the fall-through gets no condition (lowest priority).
         nf = frame[1] = ('const', True) if self.is_random(f) else C.negate(f)
         for a in self.run(chunk, else_addr, stack, e_env, actions):
             out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target, a.label))
-        if self.doomed:
-            return out
         return out if self.has_random(f) else self.merge_alts(out)
 
     def doom(self):
@@ -1690,11 +1681,9 @@ class DialogBuilder:
         Yes makes 80,736 alternatives, most of the time after the 256 it may have)? Alternatives already made count
         when no branch in progress can still merge them: merge_alts leaves a list with a RandomNum in it alone. So
         a few alternatives with a RandomNum (`ws`) are followed out through the conditions the branches will add to it.
-        A doomed try's alternatives do not matter any more, but its walk does: what it registers on the Ctx (scripts,
-        handlers, creatures) stays in the build. So the walk goes on to its end without the formula work (a quarter
-        of the time), then reply_run raises TooBig. Where the full walk could have ended or registered something
-        else it raises NotDoomed instead: a new state, cell tests (CellsTooBig, doubled limits), core.COMPLEMENT
-        (simplify results then depend on when they were made), MAX_COPIES, TooDeep (its TOO BIG line has the copies)."""
+        The try then ends at once: nothing it registered on the Ctx stays (driver._start_try). The driver picks the
+        next try from what this one met up to here. Not with cell tests met (the full walk may end in CellsTooBig) or
+        core.COMPLEMENT in use (simplify results then depend on when they were made)."""
         if not self.in_reply() or self.nest - self.reply_nest != len(self.frames) or C.CELL_TESTS or C.COMPLEMENT:
             return False
         total = sum(len(frame[2]) for frame in self.frames)
@@ -1999,12 +1988,8 @@ class DialogBuilder:
                 env.pop(k, None)
         names = [C.var_name(x[1], x[2], chunk) for x in (u, v)]
         stores = lambda n: [f'SetGlobal("{x}","GLOBAL",{n})' for x in names]
-        if self.doomed:
-            raise NotDoomed(self.name)                     # its exits multiply: dry_len would not know
         i, first = len(actions), stores(cases[0][1])
         exits = self.run(chunk, nxt, stack, env, actions + first)
-        if self.doomed:
-            raise NotDoomed(self.name)
         return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target,
                     a.label)
                 for f, n in cases for a in exits]
@@ -2223,8 +2208,6 @@ class DialogBuilder:
         return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
 
     def new_state(self, key, text):
-        if self.doomed:
-            raise NotDoomed(self.name)
         if len(self.states) >= (MAX_STATES_DS2 if C.GAME == 'ds2' else MAX_STATES) * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
@@ -2501,6 +2484,37 @@ class DialogBuilder:
             finally:
                 self.depth -= 1
         return [Alt(('const', True), acts, idx)]
+
+    def break_page(self, chunk, addr, stack, env, actions):
+        """The walk goes on at `addr` from a page of its own (dsrc.HELPER): actions.PAGE_BREAKS. Of the variables the code
+        ahead reads it knows this chunk's locals, gnum[13] (the room) and what `actions` may still have to write; the rest
+        is read in the game. So the paths to a room share the page, and WIDEN does not count them. gname[8] and GETXY's
+        cell go too: only REQUESTs that do not use them name them. Only the innermost caller does anything after a fall
+        (9@0x0328); the others end the script."""
+        stale = stale_writes(actions)
+        ahead = [self.reads_ahead(*at) for at in ((chunk, addr), *stack[-1:])]
+        read = None if None in ahead else set().union(*ahead)
+        calls = {(), (chunk,), *((c,) for c, _ in stack[-1:])}          # whose locals are still in use
+        known = {k for k in env if isinstance(k, tuple) and (
+            k[0] in ('cmp', 'cmpo') or k[2:] in calls and (read is None or k in read or C.scratch_name(k)) and (
+                k == ('gnum', 13) or k[0][0] == 'l' and k[2:] == (chunk,) or C.scratch_name(k) in stale or
+                C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in stale))}
+        names = [str(k) for k in known]                    # an entry `_sum(..)`, `_mask(..)` is about a variable
+        env = {k: v for k, v in env.items() if k in known or isinstance(k, str) and k != 'accum' and
+               k not in C.OTHER_KEYS + C.GETXY_KEYS and ('(' not in k or any(k.endswith(x) for x in names))}
+        limit, self.widen_limit = self.widen_limit, MAX_NEST
+        env, key = self.widen('break', chunk, addr, stack, env, actions)
+        self.widen_limit = limit
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.depth += 1
+            try:
+                self.passed_break = chunk, addr
+                self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, [])))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), actions, idx)]
 
     def roll_page(self, chunk, ins, rolled, stack, env, actions):
         """rolled_text in a dialog too big to fork at every roll: a page of its own (dsrc.HELPER) puts the text of the
@@ -2856,10 +2870,7 @@ class DialogBuilder:
         saved = self.reply_depth, self.reply_nest, self.frames
         self.reply_depth, self.reply_nest, self.frames = self.depth, self.nest, []
         try:
-            alts = self.run(*args)
-            if self.doomed:
-                raise NotDoomed(self.name) if C.CELL_TESTS or C.COMPLEMENT else TooBig(self.name)
-            return alts
+            return self.run(*args)
         finally:
             self.reply_depth, self.reply_nest, self.frames = saved
 
