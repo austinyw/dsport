@@ -214,6 +214,7 @@
 0x4117 HPLost(O:Object*,I:Hit Points*)
 0x4118 HPLostGT(O:Object*,I:Hit Points*)
 0x4119 HPLostLT(O:Object*,I:Hit Points*)
+0x4122 CheckSpellState(O:Object*,I:State*)
 0x40E3 LevelInClass(O:Object*,I:Level,I:Class*Class)
 0x40E4 LevelInClassGT(O:Object*,I:Level,I:Class*Class)
 0x40E5 LevelInClassLT(O:Object*,I:Level,I:Class*Class)
