@@ -4118,6 +4118,12 @@ def _write(bdir, name, text):
         f.write(text)
 
 
+# Sight handlers that send their creature somewhere and leave the rest to its no-orders handler, but do not clear
+# themselves: (game, object, chunk, address). While the creature has the party in sight the first would run on every pass and
+# the second never. GPL 265@0x0380: umber hulk 405 walks to its hole and digs there (task ds2-placed-hostiles-with-sight-scene)
+WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
+
+
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
 def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
@@ -6219,6 +6225,8 @@ def translate_inits(ctx, regions, src_dir):
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
+                if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
+                    guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:

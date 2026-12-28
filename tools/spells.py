@@ -487,6 +487,9 @@ DS2_PARTY_BOOK = set(range(116, 128)) | {
     128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142,
     145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
     170, 174, 187, 189}
+# Spells no creature set or book lists, that a script casts on who sets off a trap (MISSILE, actions.ds2_missile): the
+# door wards of air and water (GPL 137@0x01d9), the gate of air (GPL 125@0x010f); task ds2-ward-door-water-air
+DS2_TRAP_SPELLS = {144, 173}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -608,6 +611,11 @@ DS2_SPELLS = {
     159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(-4, L * TURN)),
     171: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),          # 3-17 (spell text)
     172: ('Cause Serious Wounds', PRIEST, 4, -2, False, lambda L: [dmg(2, 9)]),
+    # DS2_TRAP_SPELLS. Air Lens: the record has no dice (handler-defined); the spell text is "twice for 2d6". As a
+    # trap both rays hit at once. The priest's own casting (the lens in the hand, RDFF 6980) is not ported
+    144: ('Air Lens', PRIEST, 3, 0, False, lambda L: [dmg(2, 6), dmg(2, 6)]),
+    # 2d6 + 1 a level; the door's MISSILE is the only cast, and its digits (1115172) give level 15
+    173: ('Dehydrate', PRIEST, 4, -2, False, lambda L: [dmg(2, 6, 15)]),
     181: ('Produce Fire', PRIEST, 4, 120, False, lambda L: [dmg(1, 4, kind='fire')]),
     189: ('Thorns of Binding', PRIEST, 4, 30, True,   # bound (held) 1+2L rounds and 1d4 if the save fails
           lambda L: [dmg(1, 4, save='spells', half=False), cond(175, (1 + 2 * L) * ROUND)]),
@@ -1720,7 +1728,7 @@ def selftest_ds2():
         rules = None                                      # no DS2 install: the set check needs DS2.EXE
     if rules:
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
-        want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK
+        want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
