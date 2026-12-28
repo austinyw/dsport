@@ -658,6 +658,12 @@ class InitBuilder:
         except C.Untranslatable:
             return None                               # the dialog notes it
 
+    def know_mode(self, key, ins, env):
+        """Is `ins` the first of a click handler in core.MODE_CHUNKS to read gname[0], the mode? The script forks on
+        it: a dialog cannot tell, the fight's counter may run out while the text is open."""
+        return '_mode' not in env and self.handler and self.click_owner is not None and self.side_ret is None \
+            and (C.GAME, key[1]) in C.MODE_CHUNKS and C.reads_mode(ins)
+
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
         k = (key, addr, stack)
@@ -730,7 +736,8 @@ class InitBuilder:
         # identical dialog copy per clicked object (DS1: S137A2F8 became S137A2F9 and usewith_infopoint
         # failed; GPL 8@0x0b22 / 0x0b48 / 0x01e1 got a copy per wardrobe and chest info point).
         if '_click_owner' in env:
-            if any(i.name == 'NEXTTO' for i in ins) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
+            if C.reads_reg_from(self.ctx, key[1], addr, f"nextto_{env['_click_owner']}", [(k[1], a) for k, a in stack],
+                                hit=lambda i: C.has_call(i, lambda c: C.nextto_clicked(c, env['_click_owner']))) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
                     self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
                     hit=_transform_clicked_ins)):
                 regs['_click_owner'] = src = env['_click_owner']
@@ -779,6 +786,8 @@ class InitBuilder:
         if who in ('owner', 'pc') and C.reads_reg_from(
                 self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
             regs['_actor'] = who
+        if '_mode' in env:                           # know_mode
+            regs['_mode'] = env['_mode']
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
         if (C.GAME, key[1], addr) in SEED_FLAGS:
@@ -2441,6 +2450,15 @@ class InitBuilder:
                 return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
                 addr = nxt; continue
+            if self.know_mode(key, ins, env):
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                calm = ('lit', 'CombatCounter(0)')
+                actions = self.prefix(path, actions)
+                self.run(key, addr, stack, {**env, '_mode': 1}, C.simplify(('and', [path, C.negate(calm)])), actions,
+                         depth + 1)
+                env['_mode'] = 0
+                path = C.simplify(('and', [path, calm]))
             if env.get('_actor') in ('attacker', 'attacked'):
                 reads, names = self.actor_reads(key, addr, stack) if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU') \
                     and self.opens_dialog(key, ins, stack, env) else \
