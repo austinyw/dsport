@@ -224,8 +224,9 @@ party: "Templar's Bane"
 # (captures ref/captures/ds1-gog-2026-12-04 009-019, .okf/reference/ds1-captures.md). Values from SEGOBJEX.GFF's
 # party records 32000-32003 (extract/ds1/records/monsters.json; they match the captures' VIEW CHARACTER screens):
 # stats, race, alignment, classes and levels, xp (the record's xp_value), hp, saves, thac0. The records' attack halves
-# (+0x2A: 3 3 2 2, Gerakis's 1.5x) come from the port's wspatck.2da (ds1-pc-attacks-per-round): 2 stars (a
-# specialist) give +1/2 below level 7, so Gerakis (club 2) and K'Ratchek (chatkcha 2) get 3, Cermak and Cilla 2;
+# (+0x2A: 3 3 2 2, Gerakis's 1.5x) count in melee only and come from the port's wspatck.2da (ds1-pc-attacks-per-round):
+# 2 stars (a specialist) give +1/2 below level 7, so Gerakis (club 2) gets 3, Cermak and Cilla 2. K'Ratchek throws her
+# chatkcha at its item type's rate, 2, as DS1 does (ranged-extra-attack-0-9-6);
 # Cermak's 4 stars are spread at 1 each for that (DS1 shows him 1x). SetupGame.WieldCREWeapons makes the CRE's
 # weapons wielded (GemRB left them on the fist). Stored levels, as
 # parties_ds2.txt's keys: a dual's `levels` are its new class's (Cermak: preserver 1, gladiator 3 still inactive).
