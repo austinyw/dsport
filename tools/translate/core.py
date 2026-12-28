@@ -2747,6 +2747,12 @@ def disc_bounds(cell, r):
     return out
 
 
+# RANGE(gname[6], name(-X)) < n in creature gname[6]'s own handler, X scenery (no actor has its name): the creature stands
+# in the circle round one of X's places. (game, GPL chunk, address of the RANGE). GPL 265: umber hulk 405 and the holes
+# 5179 it digs through (task ds2-placed-hostiles-with-sight-scene)
+OWNER_BY_SCENERY = {('ds2', 265, 0x0383), ('ds2', 265, 0x03b6)}
+
+
 def scenery_range_formula(a, b, op, n, env):
     """RANGE(party, X) op n in the handler of an item used from the pack, X an object placed in its region as
     scenery (scenery_of: no actor has its name, so neither Range nor NextTriggerObject finds it) -> the party
@@ -3029,6 +3035,9 @@ def range_formula(ins, op, n, env, chunk):
         # RANGE(copy of X, name(-X)) for a placed scenery object X (MAS 51@0x0103, 1002 in D2RG33): X is in the
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
+    if (GAME, chunk, ins.addr) in OWNER_BY_SCENERY and b == 'Myself' and op == '<' and env.get('_geom') and scenery_of(a, env):
+        cells = sorted(set(env['_placed'](int(a[3:-1]))))
+        return in_boxes('Myself', [bnd for c in cells for bnd in disc_bounds(c, n - 1)], env['_geom'])
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
         if mirror is None:

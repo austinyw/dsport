@@ -1467,12 +1467,7 @@ class InitBuilder:
             ins = ch.ins[i]; n = ins.name
             if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     @staticmethod
@@ -1598,12 +1593,7 @@ class InitBuilder:
                     DialogBuilder._reads(ins.args[1:], cid, reads)
                     if var not in reads:
                         continue
-                if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                    todo.append(gplir.addr_of(ins.args[0]))
-                elif n == 'IFCOMPARE':
-                    todo.append(gplir.addr_of(ins.args[1]))
-                if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                    todo.append(a + ins.size)
+                todo.extend(self.next_code(ch, ins))
         self.cells[key, addr] = live
         return live
 
@@ -1639,12 +1629,7 @@ class InitBuilder:
             found = C.uses_register(ins, reg)
             if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
                 continue
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         self.reg_reads[at] = found
         return found
 
@@ -1663,12 +1648,7 @@ class InitBuilder:
                 continue
             if reads(ins):
                 return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
+            todo.extend(self.next_code(ch, ins))
         return False
 
     def loop_counter(self, key, addr, env, held):
@@ -3815,6 +3795,10 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts.append(CONTINUE)
             elif go_on and acts[-1:] != [CONTINUE]:
                 acts = acts + [CONTINUE]
+            elif acts and all(a.startswith('//') for a in acts):
+                # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
+                # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
+                acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
@@ -4116,6 +4100,12 @@ def one_copy(oid, text):
 def _write(bdir, name, text):
     with open(os.path.join(bdir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
+
+
+# Sight handlers that send their creature somewhere and leave the rest to its no-orders handler, but do not clear
+# themselves: (game, object, chunk, address). While the creature has the party in sight the first would run on every pass and
+# the second never. GPL 265@0x0380: umber hulk 405 walks to its hole and digs there (task ds2-placed-hostiles-with-sight-scene)
+WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
@@ -6216,6 +6206,8 @@ def translate_inits(ctx, regions, src_dir):
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
+                if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
+                    guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
