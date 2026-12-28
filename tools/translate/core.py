@@ -8008,15 +8008,12 @@ def print_text(e, env, chunk):
     if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) and (
             e[1] == ('special', 0x25) or e[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'):
         return '<CHARNAME>'                    # the active member, or the member who set the handler off
-    if GAME == 'ds2' and chunk == 16 and e[0] == 'field' and e[1] == ('special', 0x28) and fpath(e) == (PLAYER_NAME_FIELD,):
-        return f'<{HOOK_HIT}>'                 # GPL 16@0x09f3, the only one there: actions.hook_hits
     slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
     if slot:
         return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
 
 
-HOOK_HIT = 'DSHOOK'                # the member the slipping hook hits: his id (0: none) and his name (actions.hook_hits)
 PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (dlginst.ids 248)
 
 
