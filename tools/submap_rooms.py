@@ -645,11 +645,18 @@ class World:
                         out += [f'SetGlobal("DSW{r:02X}_{obj}","GLOBAL",1)',
                                 f'ActionOverride("{obj}",MoveToPoint({self.local(r, only, self.cell(r, self.way(r, only).inside))}))']
                     continue
-                if jump and only == 'many' and pts[0] in here and o in self.close and o not in made and (r, obj) not in self.copies:
-                    # he stands beside the party, which this talk takes to another place: he goes at once. By mail he
-                    # stayed behind, and the mail took him away when the party came back (the followers 166 and 167)
-                    out.append(f'MoveGlobal("{self.name(r, pts[0])}","{obj}",{self.local(r, pts[0], jump[1])})')
+                if jump and self.game == 'ds2' and o not in made and (r, obj) not in self.copies and hs | here != {only}:
+                    # he goes at once, from wherever he is: each of his places makes him global. By mail he stayed behind
+                    # when the talk took the party along, and the old mail took him away when it came back (the followers
+                    # 166 and 167). Mail is left for a place the party has never been in: nobody finds him there
+                    go = f'MoveGlobal("{self.name(r, pts[0])}","{obj}",{self.local(r, pts[0], jump[1])})'
+                    out.append(go)
                     self.refs[r] += 1
+                    near = o in self.close
+                    self.fetched[r] |= {(obj, p) for p in hs}
+                    for p in sorted((p for p in hs - {only} if o in self.placed[r, p] and not near), key=str):
+                        k = self.number(r, p, [f'Global("DSG{r:02X}_{obj}","GLOBAL",0)', go])
+                        out.append(f'SetGlobal("DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{k}","GLOBAL",1)')
                     continue
                 # orders to someone made in this list go where that copy was made
                 to = [made.get(o)] if m else [named[obj]] if obj in named else list(dict.fromkeys(fresh[o])) or [made.get(o)]
@@ -1639,12 +1646,15 @@ def selftest():
     w = World({0x42: area}, {'D2RG42': init, 'DS9': f'IF\n  True()\nTHEN\n  RESPONSE #100\n    {walk}\nEND\n'}, {}, {(0x42, 2)})
     w.run()
     assert not any(ARMED.match(a) for box in w.mail.values() for acts in box for a in acts), dict(w.mail)
-    # who is beside the party in a talk that takes it to a room is moved at once, not by mail; who may be anywhere by mail
+    # whom a talk sends to a room goes at once, and is global for that; mail only where the party may never have been,
+    # not for one the talk found beside it
     trip = talk % ('%s', 'ActionOverride("DS8",JumpToPoint([5736.2136]))\n      ActionOverride(Player1,LeaveAreaLUA("D2RG42","",[5736.2136],0))')
-    for test, now in (('Range("DS8",27)', True), ('InMyArea("DS8")', False)):
+    for test, mail in (('Range("DS8",27)', False), ('InMyArea("DS8")', True)):
         w = World({0x42: area}, {'D2RG42': init}, {'G0010001': trip % test}, {(0x42, 2)})
-        got = w.run()[0]['G0010001']
-        assert ('MoveGlobal("D24202","DS8",[936.216])' in got) == now and ('DSQ42' in got) != now, got
+        files, scripts = w.run()
+        got, whole = files['G0010001'], scripts[0x42, MAIN]['D2RG42']
+        assert 'MoveGlobal("D24202","DS8",[936.216])' in got and ('DSQ42M_' in got) == mail, got
+        assert 'ActionOverride("DS8",MakeGlobal())' in whole, whole
     # the names a copy wears for one call stay in the list that gives them back
     worn = [f'SetScriptName("{a}","{b}")' for a, b in (('DS9', 'DS9_P1'), ('DS9', 'DS9_P2'), ('DS9_P1', 'DS9'), ('DS9_P2', 'DS9'))]
     w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS8")', '\n      '.join(worn))}, {(0x42, 2)})
