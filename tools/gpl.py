@@ -85,16 +85,20 @@ _ALHENA = [(0x18, 'ACCUM', [('bin', (('bin', (_flag(138, 1), '&&', _flag(163, 0)
 # the Strength of who works at the grate, in a variable as GPL 138@0x0160 has it: only then does the port ask the game for it
 _STRENGTH = (0x16, 'SET', [('var', 'lnum', 2), ('field', ('special', 0x25), (23,))])
 # DS2 GPL 245 (the yuan-ti temple, D2RG37): "The party has vanquished the yuan-ti! They each gain 125,000 experience!"
-# (0x0713) has no AWARD behind it, as every other line that names an amount has, and nothing remembers that it was told: the
+# (0x0713) has no AWARD behind it, as the other pages that name an amount have, and nothing remembers that it was told: the
 # conche's way calls 0x04ed twice (GPL 256@0x04ab, 246@0x00d1), El's death (246@0x074f) and each later dying handler
-# once more. It pays now, and gflag[759], which no script uses, lets it come once. The rest still runs each time, for Surrakina's
-# warriors may come after the victory; lflag[2] ("the warriors disperse") starts at 0, or the second call tells that page
-# again (ds2-conche-victory-pages-xp).
-_VANQUISHED = [((0x70f, 'IF', None), [(0x18, 'ACCUM', [_flag(759, 0)]), (0x3e, 'IF', [('num', 0x760)])]),
-               ((0x75d, 'PRINT_STRING', [('num', 98), ('var', 'gstr', 3)]),
-                [(0x21, 'AWARD', [('num', 32766), ('num', 125000)]), (0x16, 'SET', [('var', 'gflag', 759), ('num', 1)]),
-                 (0x67, 'ENDIF', []), (0x16, 'SET', [('var', 'lflag', 2), ('num', 0)])])]
-ADDED = {('GPL ', 245): _VANQUISHED,
+# once more. It pays now, and gflag[759] lets it come once. "Surrakina's warriors disperse" has a flag of its own,
+# gflag[763], for they may come after the victory: it is cleared where they arrive (245@0x027a, 246@0x0033). No script
+# uses either flag (ds2-conche-victory-pages-xp).
+_set = lambda n, v: (0x16, 'SET', [('var', 'gflag', n), ('num', v)])
+_VANQUISHED = [((0x27a, 'TELEPORT', None), [_set(763, 0)]),
+               ((0x70f, 'IF', None), [(0x18, 'ACCUM', [_flag(759, 0)]), (0x3e, 'IF', [('num', 0x75f)])]),
+               ((0x713, 'PRINT_STRING', None), [_set(759, 1)]),
+               ((0x75d, 'PRINT_STRING', None), [(0x21, 'AWARD', [('num', 32766), ('num', 125000)]), (0x67, 'ENDIF', []),
+                                                (0x18, 'ACCUM', [_flag(763, 0)]), (0x3e, 'IF', [('num', 0x81f)])]),
+               # the page's own IF ends one ENDIF earlier (REWRITES), the old ENDIF closes the new IF
+               ((0x81a, 'PRINT_STRING', None), [_set(763, 1), (0x67, 'ENDIF', [])])]
+ADDED = {('GPL ', 245): _VANQUISHED, ('GPL ', 246): [((0x33, 'TELEPORT', None), [_set(763, 0)])],
          ('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
          ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
          ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)],
@@ -133,6 +137,7 @@ REWRITES = {('GPL ', 137): _GRATE,
             # DS2 GPL 129 (Acar's secrets, D2RG32): he asks "Is it worth 200$ to you?", turns away who has less
             # (0x16c0), and then ADDS the price; every other seller passes it times -1 (ds2-acar-price-pays-party)
             ('GPL ', 129): [(0x1732, 'CHANGE_MONEY', [('var', 'lbignum', 0)], [('bin', (('num', -1), '*', ('var', 'lbignum', 0)))])],
+            ('GPL ', 245): [(0x7ce, 'IF', [('num', 0x81f)], [('num', 0x81e)])],      # see ADDED
             # DS2 GPL 149 (the purse 900 laid down for the thief 60, D2RG32): "Hey, you filthy rat!" is for who takes it
             # while he is near. It hangs on LOOK, but both places that end it (GPL 147@0x01f4, GPL 133@0x0195) switch
             # PICKUP off (ds2-stolen-purse-pickup)
