@@ -38,7 +38,7 @@ def collect(ctx, actors):
         # and the region that hosts an info point's handler (the first to register it) are the full build's; in
         # registration order, which bafbuild translates them in (it numbers the hosts' <AREA><nn> scripts)
         'handlers': [[letter, oid, [list(h) for h in hs]] for (letter, oid), hs in ctx.handlers.items()],
-        # and every region that registers them: a click handler has an info point in each (bafbuild.second_clicks)
+        # and every region that registers them: a click handler has an info point in each (bafbuild.second_hosts)
         'handler_regions': [[list(k), rs] for k, rs in ctx.handler_regions.items() if len(rs) > 1],
         'cell_doors': cells(getattr(ctx, 'cell_doors', {})),
         'cell_sights': cells(getattr(ctx, 'cell_sights', {})),
