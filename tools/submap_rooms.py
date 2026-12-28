@@ -37,6 +37,10 @@ from translate import submaps
 from walkers import IE_NPCBUMP
 
 CELL = 48                                                 # area pixels per DS cell
+BACK = 6                                                  # seconds until one made to be taken along is sent to his room (comes)
+# who a list recalls and makes anew in its own place, handled there (split_actions). Other regions have such lists too:
+# ds2-recall-takes-the-new-one looks at each before this becomes the rule for all
+REMADE = {('ds2', 0x01, 'DS140')}
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
 NO_POINT = re.compile(r'Fade|ScreenShake|ObjectOffset')   # colours, amplitudes, offsets
 POINT = re.compile(r'\[(\d+)\.(\d+)\]')
@@ -68,6 +72,8 @@ COPIES = re.compile(r'(!?)GlobalGT\("DSAL(\d+)","MYAREA",\d+\)$')            # c
 COUNTED = re.compile(r'IncrementGlobal\("(DS(?:AL|RG)\w+)","MYAREA",1\)')   # a creature's script counts it in its area
 AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT', 'Entered')
 NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
+WALKS = re.compile(r'ActionOverride\("(DS\w+)",(?:Move|Run)To')
+ARMED = re.compile(r'SetGlobal\("TN(\d+)","GLOBAL",(\d+)\)')               # his NOORDERS handler: what he does once he is there
 WALK_TO = re.compile(r'MoveToObject\w*\((?:"(\w+)"|\w+)[,)]')
 # a test only one near the party passes, or one in the area of the script that runs (DS430 looks at DS3)
 BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)\w*",\d+\)|InMyArea\("(DS\d+)\w*"\))$')
@@ -136,6 +142,7 @@ class World:
         self.leaves = collections.defaultdict(set)        # (r, house) -> names that walk out to the street
         self.goes = collections.defaultdict(dict)         # (r, name) -> {(from place, x, y): number} of walks to another place
         self.fetched = collections.defaultdict(set)       # region -> who a room takes out of the region area
+        self.comers = collections.defaultdict(dict)       # region -> {who comes() makes there: (his room, the spot)}
         self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
@@ -201,9 +208,10 @@ class World:
         for r, a in self.areas.items():
             for x in a['actors']:
                 if x.get('oid') is not None:
-                    self.homes[r][f'DS{x["oid"]}'].add(self.place(r, x['x'], x['y']))
-                    self.placed[r, self.place(r, x['x'], x['y'])].add(f'DS{x["oid"]}')
-                    self.spot[r, f'DS{x["oid"]}'] = x['x'], x['y']
+                    n = f'DS{abs(x["oid"])}'              # below 0: the unseen host of a still object (bafbuild 'sensor')
+                    self.homes[r][n].add(self.place(r, x['x'], x['y']))
+                    self.placed[r, self.place(r, x['x'], x['y'])].add(n)
+                    self.spot[r, n] = x['x'], x['y']
                     if x.get('script_name'):
                         self.copies.add((r, x['script_name']))
             for k, poly in (('doors', lambda d: d['closed'] or d['open']), ('regions', lambda d: d['poly']),
@@ -252,6 +260,9 @@ class World:
             for x in a['actors']:
                 if x.get('dialog'):
                     talks[f'DS{x["oid"]}'].add(x['dialog'])
+                # the script of a host in an open room has its creature's name; what it starts runs in that room
+                if (x.get('oid') or 0) < 0 and x.get('cre') in self.bafs and self.place(r, x['x'], x['y']) is not MAIN:
+                    add(x['cre'], {(r, self.place(r, x['x'], x['y']))})
             script = a.get('script')
             for b in self.blocks(self.bafs.get(script, '')):
                 here = {(r, MAIN)} if self.of_init(r, b) else \
@@ -448,7 +459,7 @@ class World:
                 out.append(None)
             post[p].append(self.local(r, p, ln))
             self.refs[r] += 1
-        for ln in lines:
+        for pos, ln in enumerate(lines):
             if WORN.match(ln):
                 out.append(ln)
                 continue
@@ -535,6 +546,17 @@ class World:
                     out.append(f'SetGlobal("{self.flag(r, q, o, "AL")}","GLOBAL",1)')
                     self.refs[r] += 1
                 continue
+            new = TRANSFORM.match(ln)
+            if new and obj == o and o not in made and obj not in woken and self.comes(r, only, o, f'DS{int(new[2])}', who):
+                # he is made here, on the cell he has in the region (dark ground here): the script reads that cell before
+                # it moves him. Nobody of that name is left in the room, which notes it only when the party comes
+                out.append(f'CreateCreatureImpassableAllowOverlap("{ln.split(chr(34))[3]}",[%d.%d],0)' % self.spot[r, o])
+                out += [f'SetGlobal("{self.flag(r, p, o, "AT")}","GLOBAL",2)' for p in sorted(homes[o], key=str)]
+                y, p = f'DS{int(new[2])}', self.place(r, *self.spot[r, o])
+                out.append(f'SetGlobalTimer("DSV{r:02X}_{y}","GLOBAL",{BACK})')
+                self.comers[r][y] = p, self.spot[r, o]
+                self.refs[r] += 1
+                continue
             if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only} and obj not in woken:
                 if only == 'many' and homes[o] & here:
                     self.bad(r, MAIN, 'meets', who, ln)   # the new one is seen on the talk's next page: place by place
@@ -562,7 +584,12 @@ class World:
                             # party is not in. Before the recall: a new copy's mail, posted after it, notes 1 again
                             out += [f'SetGlobal("{self.flag(r, p, o, "AL")}","GLOBAL",2)' for p in sorted(hs - {only}, key=str)]
                         out.append(f'IncrementGlobal("DSK{r:02X}_{obj}","GLOBAL",1)')
-                        if o in self.mobile:              # one made beside someone stands where the script runs
+                        if (self.game, r, obj) in REMADE and only in hs and any(
+                                f'DS{int(n)}' == obj and self.place(r, x, y) == only for n, x, y in CREATED.findall('\n'.join(lines[pos:]))):
+                            # the list makes a new one here (Ptar's friends): the old one goes at once, and this place's
+                            # script has had its turn, or it would recall the new one
+                            out += [ln, f'IncrementGlobal("DSK{r:02X}{"M" if only is MAIN else f"{only:02d}"}_{obj}","GLOBAL",1)']
+                        elif o in self.mobile:            # one made beside someone stands where the script runs
                             out.append(ln)
                         # a move box's list ends with the party's leave: this area has no turn left to note it (D2RG44's
                         # doors take the Lord Warrior out). The rooms are not read yet, so who asks is not known
@@ -670,8 +697,11 @@ class World:
                     if out[j] and to(out[j], x) and 'DestroySelf' not in out[j] and not TRANSFORM.match(out[j]):
                         at[k].append(out[j])
                         out[j] = None
+        self.arm(r, who, here, made, out, post, first, recalls, at, taken)
         for q, x in dict.fromkeys((q, x) for _, a, x, _, _ in taken for q in post if a == self.name(r, q)):
             his = [a for a in post[q] if to(a, x)]
+            if any(map(WALKS.match, his)):                # and his arrival behind his walk (arm)
+                his += [a for a in post[q] if (ARMED.match(a) or [0, 0])[1] == base(x)[2:]]
             if his:
                 post[q] = [a for a in post[q] if a not in his]
                 k = self.number(r, q, [f'InMyArea("{x}")'] + his)
@@ -702,6 +732,29 @@ class World:
                 out[go:] = note + [ln for ln in out[go:] if ln not in note]
         return out
 
+    def arm(self, r, who, here, made, out, post, first, recalls, at, taken):
+        """A walk that goes by mail takes along what tells his handler to wait for its end (TN<oid>): set in the list, the
+        handler found him with no orders and noted him as arrived before his first step (Nortemus, DS2 object 64). Until
+        the mail is read no handler of his is on. Only for one who is where the mail goes: one who may stand here,
+        with no way there on foot, has no walk to wait for."""
+        for o in dict.fromkeys(f'DS{m[1]}' for m in map(ARMED.fullmatch, filter(None, out)) if m):
+            walks = lambda acts: any(m and base(m[1]) == o for m in map(WALKS.match, filter(None, acts)))
+            to = [p for p in post if walks(post[p])]
+            if len(to) != 1 or base(who) == o or walks(out):
+                continue
+            p, = to
+            if not (o in made and made[o] == p or any(base(x) == o and a == self.name(r, p) for _, a, x, _, _ in taken)
+                    or self.homes[r].get(o, set()).isdisjoint(here)):
+                continue
+            sets = [k for k, ln in enumerate(out) if ln and (ARMED.fullmatch(ln) or [0, 0])[1] == o[2:]]
+            last = out[sets[-1]]
+            if ARMED.fullmatch(last)[2] == '0':
+                continue
+            for k in sets:
+                out[k] = None
+            post[p].append(last)
+            at[max([first[p]] + recalls)].append(f'SetGlobal("TN{o[2:]}","GLOBAL",0)')      # before the mail is posted
+
     def opening(self, r, script, i):
         """Does the move box that runs `script` lie in an opening from the region area to part i (submaps.Link: it holds
         the cell the way back leads to)?"""
@@ -715,6 +768,14 @@ class World:
                 if box.get('script') == script and min(xs) <= x < max(xs) and min(ys) <= y < max(ys):
                     return True
         return False
+
+    def comes(self, r, only, x, y, who):
+        """X of a room becomes y (a TRANSFORM) and script `who`, run in the region area, then takes y to a point of that
+        area: Ptar, whose friend is attacked outside (GPL 29@0x02f2). A y made in the room by mail would not be there to
+        be taken along."""
+        homes = self.homes[r].get(x)                      # never homes[x]: that would give x a place in name only
+        return only is MAIN and y in self.mobile and homes and MAIN not in homes and (r, x) in self.spot \
+            and any(a == self.name(r, MAIN) and n == y for a, n, _, _ in MOVED.findall(self.bafs.get(who) or self.dlgs.get(who, '')))
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
@@ -736,8 +797,8 @@ class World:
     def apart(self, cls, ctx):
         """`X is not near Y` (NextTriggerObject(X), !Range(Y)) also holds where X stands in another room of the region.
         GemRB takes a trigger whose NextTriggerObject finds nobody for false, `!` or not: without a term of its own
-        neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5)."""
-        houses = any(self.way(r, i) for r, i in self.opened if r in {q for q, _ in ctx})    # Teaquetzl's alarm: DS283, DS285
+        neither the test nor its opposite held, and a cut script waited for ever (D2RG36's init: DS7, DS5; DS1:
+        Teaquetzl's alarm, DS283, DS285, and Tynan's heart on the centre circle of D1RG2D, DS225)."""
         out, k = [], 0
         while k < len(cls):
             cl = list(cls[k])
@@ -746,20 +807,21 @@ class World:
                 k += 1
                 cl = [cl[0] + '\n' + cls[k][0]]
             k += 1
-            for t in list(cl) if self.game == 'ds2' or houses else ():
+            for t in list(cl):
                 m = re.match(r'NextTriggerObject\("(\w+)"\)\n!', t)
                 if m and any(self.homes[r].get(base(m[1]), set()) - {p} for r, p in ctx if r in {q for q, _ in self.opened}):
                     cl.append(f'!InMyArea("{m[1]}") ')
             out.append(cl)
         return out
 
-    def triggers(self, lines, ctx, who):
-        """One condition for the places ctx."""
+    def triggers(self, lines, ctx, who, idle=False):
+        """One condition for the places ctx. idle: its block has nothing to do and no Continue(), so it only holds back
+        the blocks after it. It gets no apart(): the party may stay in the other room (1D's terrace, the guard DS281)."""
         rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
         if not rs:
             return lines
         todo = []
-        for cl in self.apart(clauses(lines), ctx):
+        for cl in clauses(lines) if idle else self.apart(clauses(lines), ctx):
             ways = [[]]                                    # AND of these ORs
             for t in cl:
                 if t.startswith('!InMyArea(') and t.endswith(' '):         # apart()'s own: this area, not the region
@@ -774,10 +836,9 @@ class World:
                     got = [f'{there[1]}AreaCheckObject("{self.name(*c)}",{there[3]}' for c in sorted(ctx, key=str) if c[0] == r]
                     more = [[g] for g in got] if there[1] else [got]
                 elif left:
-                    # who asks is in his own area's count: any copy in another place is another one. An area script
-                    # that puts its own count right (instances.lost_pass_blocks) means that count alone
+                    # who asks is in his own area's count: any copy in another place is another one.
                     asked = {r for r, p in ctx if r in rs and self.elsewhere(r, p, f'DS{left[2]}')}
-                    if asked and not any('"DSDK' in x for x in lines):
+                    if asked:
                         for r in asked:
                             self.watch[r].add((f'DS{left[2]}', 'AL'))
                             self.refs[r] += 1
@@ -793,7 +854,8 @@ class World:
                             continue
                         m = STATE.match(t)
                         box = BOX.search(t) if n[2] == 'Exists' else None
-                        if len(rs) > 1 or not m and not box:
+                        # it runs in another region too, with open rooms or without: place by place
+                        if len({q for q, _ in ctx}) > 1 or not m and not box:
                             for p in hs | here if len(rs) == 1 else hs:
                                 if p is not MAIN:
                                     self.bad(r, p, 'state', who, t)
@@ -875,9 +937,11 @@ class World:
 
             own = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
 
+            idle = not re.sub(r'(?m)^  RESPONSE #\d+$', '', m[2]).strip()
+
             def work(ps):
                 self.beside = self.near(own)
-                trig = self.triggers(own, ps, who)
+                trig = self.triggers(own, ps, who, idle)
                 acts = []
                 for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
                     if part.startswith('  RESPONSE') or not part.strip():
@@ -935,8 +999,16 @@ class World:
 
         def state(m):                                      # which state the talk starts in
             def work():
-                (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
-                return tilde(m[1], got)
+                """A state cannot be written once per place as an option is: its tests ask for the place themselves. Each
+                clause that some places do not have reads `in one of those, or ..`."""
+                got = self.each(lambda ps: self.triggers(split(m[1]), ps, name), ctx)
+                if len(got) == 1:
+                    return tilde(m[1], got[0][1])
+                ways, out = [(ps, clauses(lines)) for ps, lines in got], []
+                for cl in dict.fromkeys(tuple(c) for _, cls in ways for c in cls if c != ['True()']):
+                    rest = sorted((p for ps, cls in ways if list(cl) not in cls for p in ps), key=str)
+                    out.append([f'AreaCheckObject("{self.name(*p)}",Player1)' for p in rest] + list(cl))
+                return tilde(m[1], unclause(out))
             return f'IF {once((places, m[1]), work)} THEN BEGIN'
 
         def rewrite(m):
@@ -1017,6 +1089,11 @@ class World:
                     block([f'Global("{q}","GLOBAL",1)', self.state(r, h, n, 'AT', True)], [f'SetGlobal("{q}","GLOBAL",0)'] + [
                         f'ActionOverride(Player{k},LeaveAreaLUA("{self.name(r, h)}","",{to},0))' for k in range(1, 7)])
             block([f'Global("{q}","GLOBAL",1)'], [f'SetGlobal("{q}","GLOBAL",0)'])
+        # made here to be taken along (comes), but the script's other branch left him on his cell: on to his room
+        for n, (h, (x, y)) in sorted(self.comers[r].items()) if p is MAIN else ():
+            (a, b), (w, l) = self.frame(r, h)
+            block([f'GlobalTimerExpired("DSV{r:02X}_{n}","GLOBAL")', f'Exists("{n}"[{a}.{b}.{a + w}.{b + l}])', f'!StateCheck("{n}",2048)'],
+                  [f'SetGlobal("DSV{r:02X}_{n}","GLOBAL",0)', f'MoveGlobal("{self.name(r, h)}","{n}",{self.local(r, h, f"[{x}.{y}]")})'])
         # GemRB finds someone of another area only if he is global (D2RG3B's jann)
         for n in sorted(self.fetched[r]) if p is MAIN else ():
             block([f'Global("DSG{r:02X}_{n}","GLOBAL",0)', f'InMyArea("{n}")'],
@@ -1141,6 +1218,22 @@ class World:
 STAND = 2                                                 # cells kept walkable on each side of where a party lands
 
 
+def landings(world, r, mine, entrances=()):
+    """The ground (rects of cells) region r's area keeps in its open rooms, mine(x, y), because the party lands in the
+    region area before go_on takes it to its room: round every known arrival, every entrance and each room's Entry."""
+    x0, y0, x1, y1 = (v // 16 for v in world.areas[r]['crop'])
+    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
+    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
+        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
+        at.add((x + ox, y + oy))
+    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
+    stand = []
+    for x, y in cells:
+        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
+        stand.append((a, b, c - a, d - b))
+    return stand
+
+
 def room_cut(world, r, entrances=()):
     """What region r's area loses to its open DS2 rooms (ds2-main-rooms-own-crop) -> rgn2area.cut_parts' (rects, walls,
     ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them) and those in no
@@ -1179,15 +1272,7 @@ def room_cut(world, r, entrances=()):
                 a, b, c, d = max(a, x), max(b, y), min(a + c, x + w), min(b + d, y + h)
                 if a < c and b < d:
                     walls.append((a, b, c - a, d - b))
-    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
-    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
-        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
-        at.add((x + ox, y + oy))
-    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
-    stand = []
-    for x, y in cells:
-        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
-        stand.append((a, b, c - a, d - b))
+    stand = landings(world, r, mine, entrances)
     return [tuple(q) for q in rects], walls, [], stand
 
 
@@ -1264,7 +1349,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             rgn2area.cut_parts(a, *room_cut(world, r, a.entrances))
         else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
-            rgn2area.cut_parts(a, *([q for p in parts.values() if not p.rooms for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')))
+            cut = [[q for p in parts.values() if not p.rooms for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')]
+            rgn2area.cut_parts(a, *cut, landings(world, r, lambda x, y: any(submaps._inside(q, (x, y)) for q in cut[0]), a.entrances))
             for k, p in parts.items():
                 new = write_links(world, k, p.links, a, rooms[k])
                 if p.rooms:                                   # a house on a street map; other parts have no doorways
@@ -1488,6 +1574,29 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
+    # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
+    REMADE.add(('ds2', 0x42, 'DS5'))
+    fell = 'ActionOverride("DS5",DestroySelf())'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', 'CreateCreature("D1C00005",[3864.2760],0)'),
+              'G0020001': talk % ('True()', fell + '\n      CreateCreature("D1C00005",[5736.2136],0)')}, {(0x42, 2)})
+    near = w.run()[0]['G0020001']
+    steps = [near.index(x) for x in ('IncrementGlobal("DSK42_DS5","GLOBAL",1)', fell, 'IncrementGlobal("DSK4202_DS5","GLOBAL",1)',
+                                     'CreateCreature("D1C00005",[936.216],0)')]
+    assert steps == sorted(steps), near
+    REMADE.discard(('ds2', 0x42, 'DS5'))
+    # a walk by mail: his arrival handler goes on behind it, and is off before the mail is posted; not for one who
+    # orders himself, nor for one who may stand here
+    walk = '\n      '.join(['SetGlobal("OR9","GLOBAL",15)', 'ActionOverride("DS9",MoveToPoint([5736.2136]))', 'SetGlobal("TN9","GLOBAL",3)'])
+    come = '\n      '.join(['MoveGlobal("D2RG42","DS9",[5736.2088])', 'ActionOverride("DS9",MoveToPoint([5736.2136]))', 'SetGlobal("TN9","GLOBAL",3)'])
+    for acts, waits in ((walk, ()), (come, ('InMyArea("DS9")',))):
+        w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('True()', acts)}, {(0x42, 2)})
+        got = w.run()[0]['G0010001']
+        assert '"TN9","GLOBAL",3' not in got and got.index('SetGlobal("TN9","GLOBAL",0)') < got.index('SetGlobal("DSQ4202_'), got
+        assert (*waits, 'ActionOverride("DS9",MoveToPoint([936.216]))', 'SetGlobal("TN9","GLOBAL",3)') in w.mail[0x42, 2], dict(w.mail)
+    w = World({0x42: area}, {'D2RG42': init, 'DS9': f'IF\n  True()\nTHEN\n  RESPONSE #100\n    {walk}\nEND\n'}, {}, {(0x42, 2)})
+    w.run()
+    assert not any(ARMED.match(a) for box in w.mail.values() for acts in box for a in acts), dict(w.mail)
     # the names a copy wears for one call stay in the list that gives them back
     worn = [f'SetScriptName("{a}","{b}")' for a, b in (('DS9', 'DS9_P1'), ('DS9', 'DS9_P2'), ('DS9_P1', 'DS9'), ('DS9_P2', 'DS9'))]
     w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS8")', '\n      '.join(worn))}, {(0x42, 2)})
@@ -1523,6 +1632,24 @@ def selftest():
         far, room = files['G0010001'], scripts[0x42, 2]['D2RG42']
         assert ('CreateCreature' in far) == bool(more) and far.index('DSQ4202_') < far.index('DSK42_DS9'), far
         assert 0 < room.index('ActionOverride("DS9",CreateCreatureObjectOffset("D1C00005"') < room.index('ActionOverride("DS9",DestroySelf())'), room
+    # who is turned into someone and then taken out to the region area is made there, on his cell; the unseen host of a
+    # still object (oid below 0) stands in the room under the object's name (D2RG01's Ptar)
+    out =turn.replace('ActionOverride("DS9",DestroySelf())', 'MoveGlobal("D2RG42","DS5",[3864.2760])\n      ActionOverride("DS9",DestroySelf())')
+    host = dict(actor(-9, 5736, 2088, ''), cre='D2RG4230')
+    w = World({0x42: dict(area, actors=[host, area['actors'][1]])},
+              {'D2RG42': init, 'D2RG4230': 'IF\n  Exists(Player1[4848.0.6144.4704])\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n'}, {'G0010001': out.replace('True()', 'InMyArea("DS9")')}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    far = files['G0010001']
+    assert '!Global("DSAT4202_DS9","GLOBAL",2)' in far and 'SetGlobal("DSAT4202_DS9","GLOBAL",2)' in far and 'DSQ4202_' not in far, far
+    assert far.index('ImpassableAllowOverlap("D1C00005",[5736.2088],0)') < far.index('MoveGlobal("D2RG42","DS5",[3864.2760])') < far.index('DSK42_DS9'), far
+    assert '[48.0.1344.960]' in files['D2RG4230'], files['D2RG4230']
+    whole = scripts[0x42, MAIN]['D2RG42']                 # not taken along after all: on to his room
+    assert 'Exists("DS5"[4800.1920.6144.2880])' in whole and 'MoveGlobal("D24202","DS5",[936.168])' in whole, whole
+    # an object that stands nowhere in the region keeps its transform
+    w = World({0x42: area}, {'D2RG42': init + '\n' + back.replace('"DS8"', '"DS77"').replace('C00009', 'C00005')}, {}, {(0x42, 2)})
+    whole = w.run()[1][0x42, MAIN]['D2RG42']
+    assert 'ActionOverride("DS77",CreateCreatureObjectOffset("D1C00005"' in whole, whole
     for test, shut in (('True()', True), ('GlobalGT("DSRG9_147","MYAREA",0)', False), ('!Range("DS9",27)', True)):
         w = World({0x42: area}, {'D2RG42': init}, {'G0010001': sees(test)}, {(0x42, 2)})
         w.run()
@@ -1549,6 +1676,20 @@ def selftest():
     mine = w.run()[0]['DS9']
     assert 'MoveGlobal("D2RG42",Myself,[3864.2760])' in mine and 'MoveGlobal("D24202",Myself,[936.216])' in mine, mine
     assert 'Exists(Myself[0.2640.6144.4704])' in mine, mine
+    # DS8 also lives in a region without rooms: there it asks for the DS9 beside it (the yuan-ti of D2RG37, who asked
+    # for the halflings in region 01's rooms, and let them go without the scene)
+    asks = 'IF\n  InMyArea("DS9")\n  !IsActive("DS9")\nTHEN\n  RESPONSE #100\n    SetGlobal("A","GLOBAL",1)\nEND\n'
+    w = World({0x42: area, 0x37: dict(area, script='D2RG37')}, {'D2RG42': init, 'D2RG37': '', 'DS8': asks}, {}, {(0x42, 2)})
+    away, beside = sorted(w.blocks(w.run()[0]['DS8'].lstrip('\n'))[-2:], key=lambda b: 'D2RG37' in b)
+    assert not w.problems and 'DSAT4202_DS9' in away and 'AreaCheckObject("D2RG42",Myself)' in away, away
+    assert '  InMyArea("DS9")\n  !IsActive("DS9")\n  AreaCheckObject("D2RG37",Myself)' in beside and 'DSA' not in beside, beside
+    # the start states of a talk held in both regions: one test each, right in both (Matthias lost the kaisharga in the room)
+    both = {'G0010001': talk.replace('True()', '\n  InMyArea("DS9")\n  Global("A","GLOBAL",1)\n') % ('True()', 'SetGlobal("A","GLOBAL",2)')}
+    w = World({0x42: area, 0x37: dict(area, script='D2RG37')}, {'D2RG42': init, 'D2RG37': ''}, both, {(0x42, 2)})
+    first = w.run()[0]['G0010001'].split('THEN BEGIN')[0]
+    assert not w.problems and [ln.strip() for ln in first.split('\n')[3:-1]] == [
+        'OR(2)', 'AreaCheckObject("D2RG42",Player1)', 'InMyArea("DS9")', 'Global("A","GLOBAL",1)',
+        'OR(2)', 'AreaCheckObject("D2RG37",Player1)', '!Global("DSAT4202_DS9","GLOBAL",2)'], first
     # who is taken to a room gets his orders there after he has come (D2RG3B's jann stayed peaceful)
     take = talk % ('True()', '\n      '.join(('Activate("DS8")', 'ChangeEnemyAlly("DS8",255)', 'CreateCreature("D1C00007",[5736.2136],0)',
                                    'MoveGlobal("D2RG42","DS8",[5736.2136])')))
@@ -1726,13 +1867,12 @@ def selftest():
     assert f'GlobalGT("DSQ1D00_{k}","GLOBAL",0)' in office and f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",-1)' in office, office
     assert f'SetGlobal("DSQ1D00_{k}"' not in office + out, office
     assert 'MoveGlobal(' not in scripts[0x1D, MAIN]['D1RG1DW1'], scripts[0x1D, MAIN]['D1RG1DW1']
-    # "is another one left" asks for the copies of both places; the castle's count alone is put right by its own blocks.
+    # "is another one left" asks for the copies of both places.
     # Who crosses or is recalled leaves the counts he is in
     near = 'IF\n  !Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",1)\n    IncrementGlobal("DSRG55_57","MYAREA",1)\nEND\n'
     last = 'IF\n  Die()\n  %sGlobalGT("DSAL55","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("GF067","GLOBAL",0)\nEND\n'
-    lost = 'IF\n  GlobalsGT("DSDK55N","DSDY55")\n  GlobalGT("DSAL55","MYAREA",0)\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
     gone = 'IF\n  Global("Y","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",DestroySelf())\n    ActionOverride("DS55_6",DestroySelf())\nEND\n'
-    w = World({0x1D: dict(area, regions=[door])}, {'D1RG1D': hunt + lost + gone, 'D1RG1DW2': step, 'DS55': near + last % '' + last % '!'},
+    w = World({0x1D: dict(area, regions=[door])}, {'D1RG1D': hunt + gone, 'D1RG1DW2': step, 'DS55': near + last % '' + last % '!'},
               {}, {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
     files, scripts = w.run()
     assert not w.problems, dict(w.problems)
@@ -1740,7 +1880,6 @@ def selftest():
     assert '  !GlobalGT("DSAL55","MYAREA",1)\n  !GlobalGT("DSAO55","MYAREA",0)\n' in files['DS55'], files['DS55']
     for p, other in ((MAIN, '1D00'), (0, '1DM')):
         out = scripts[0x1D, p]['D1RG1D']
-        assert lost in out, out
         assert f'  !Global("DSAL{other}_DS55","GLOBAL",2)\n  !Global("DSAO55","MYAREA",1)\n' in out, out     # as placed: there
         assert f'    SetGlobal("DSAL{other}_DS55","GLOBAL",2)\n    IncrementGlobal("DSK1D_DS55","GLOBAL",1)\n' in out, out
         assert 'GlobalsGT("DSK1D_DS55_6",' in out and '  NextTriggerObject("DS55_6")\n  TriggerSetGlobal("LOCALSDSAL55",0)\n' in out, out
@@ -1778,6 +1917,20 @@ def selftest():
     w.arrivals = {}
     rects, walls, _, stand = room_cut(w, 0x39)             # the corridor 0,31+128,20 keeps its lower wall, rows 49 and 50
     assert walls and all(y >= 49 and y + h <= 51 for _, y, _, h in walls) and not stand, walls
+    # a DS1 part keeps the ground where the party lands too (the well of Teaquetzl leads to cell 120,7 of D1RG2D)
+    w = World({0x2D: {'crop': (16, 32, 2000, 1568), 'script': 'D1RG2D', 'doors': [], 'containers': [], 'regions': [], 'actors': []}},
+              {'D1RG2D': '', 'D1RG0B01': 'IF\n  True()\nTHEN\n  RESPONSE #100\n    ActionOverride(Player1,LeaveAreaLUA("D1RG2D","",[5736.264],0))\nEND\n'},
+              {}, {(0x2D, 0)}, {(0x2D, 0): (552, 354)}, 'ds1')
+    w.run()
+    stand = landings(w, 0x2D, lambda x, y: any(submaps._inside(q, (x, y)) for q in submaps.PARTS[0x2D][0].rects))
+    assert held((120, 7), stand) and not held((67, 49), stand), stand
+    # the heart on the centre circle: Tynan (DS225), in the room, is not near
+    w.homes[0x2D]['DS225'] = {0}
+    got = w.apart([['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)']], {(0x2D, MAIN)})
+    assert got == [['NextTriggerObject("DS225")\n!Range(Player1,18)', 'StateCheck("DS225",2048)', '!InMyArea("DS225") ']], got
+    far = 'IF\n  NextTriggerObject("DS225")\n  !Range(Player1,18)\nTHEN\n  RESPONSE #100\n%sEND\n'
+    got = [w.script(far % act, {(0x2D, MAIN)}, 'D1RG2D') for act in ('    PlaySong(1)\n', '')]
+    assert '!InMyArea("DS225")' in got[0] and '!InMyArea' not in got[1], got      # a block that does nothing holds nothing back
     print('submap_rooms selftest ok')
 
 

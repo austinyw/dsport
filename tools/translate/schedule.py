@@ -12,6 +12,7 @@ Walked statically this needs values the walker loses (lnum = gnum / 100, eight 8
 only leave a request, and `area_blocks` of the two regions carry it out on the next script pass:
   DSNHR = the hour (a copy of gnum[110]): GPL 196@0x005e; -1: go on to the next hour with places (first_step)
   DSNIN = object id: GPL 197@0x06bc brings that NPC in
+Only the area Player1 is in carries them out (`area_blocks`, `mine`).
 The cells, places and regions are not written down here: `run` executes the GPL code itself with every input known
 (region, hour, place, who is present), and the blocks are made of what it did.
 """
@@ -234,8 +235,9 @@ def call(key, ins, env, chunk, ctx):
     if (ins.name == 'CALL_GLOBAL' and (C.static(ins.args[1], env, chunk), addr) == STEP
             or ins.name == 'CALL_LOCAL' and key == ('GPL ', TICK) and addr == TICK_HOURS):
         _written(env, chunk)
-        # AddGlobals (DSNHR is 0 between requests) copies the hour as it is when the queue gets here
-        return [f'AddGlobals("{VAR_HOUR}","{C.var_name(HOUR[1], HOUR[2], chunk)}")']
+        # AddGlobals copies the hour as it is when the queue gets here; a request left while Player1 is away is replaced
+        return [f'SetGlobal("{VAR_HOUR}","GLOBAL",0)',
+                f'AddGlobals("{VAR_HOUR}","{C.var_name(HOUR[1], HOUR[2], chunk)}")']
     if ins.name == 'CALL_LOCAL' and key == ('GPL ', TICK) and addr == ENTER:
         oid = C.static(ENTER_WHO, env, chunk)            # NAMETONUM(name(-n)) is kept as ('name', n)
         oid = C.name_value(oid) if isinstance(oid, tuple) else oid
@@ -318,13 +320,16 @@ def area_blocks(ctx, rid, env0):
         # GPL 196 asks for 300; from core.REGION_REACH on that is a plain presence test, without the count present() sets
         return C.formula(('bin', (('call', r), '<=', ('num', C.REGION_REACH - 2))), dict(env), STEP[0])
 
-    def present(oid):
-        """Counts an NPC that comes in as here at once: its own mirror block waits behind the walk, and until then
-        every minute of the clock would bring in one more of it. leave_blocks sets the count back to 0."""
+    def count(oid):
         var = re.search(r'"(DSRG\w+)","MYAREA"', C.to_triggers(here(oid)))
         if not var:
             raise ValueError(f'schedule: object {oid} has no RANGE mirror')
-        return f'SetGlobal("{var.group(1)}","MYAREA",1)'
+        return var.group(1)
+
+    def present(oid):
+        """Counts an NPC that comes in as here at once: its own mirror block waits behind the walk, and until then
+        every minute of the clock would bring in one more of it. leave_blocks sets the count back to 0."""
+        return f'SetGlobal("{count(oid)}","MYAREA",1)'
 
     out = f'\n// GPL 196/197: the NPCs\' day schedule in region {rid} (tools/translate/schedule.py)\n'
     gn, first = C.var_name(HOUR[1], HOUR[2], None), f'Global("{VAR_HOUR}","GLOBAL",{NEXT_HOUR})'
@@ -335,6 +340,12 @@ def area_blocks(ctx, rid, env0):
                       [[f'SetGlobal("{VAR_HOUR}","GLOBAL",{h})', f'SetGlobal("{gn}","GLOBAL",{h + 1})']],
                       f'the first hour with places: {h}', cont=False)
     moves = ''
+    # A dead companion's body keeps the script of the region's area running beside that of the room the party is in
+    # (tools/submap_rooms.py names the room here). It would send the walks by mail, and the NPC, with no orders until the
+    # mail is read, would count as arrived (TN<oid>) or be stored (DSNGO<oid>) where he stands; or it would send nobody
+    # and end the request (task ds2-schedule-local-walk-arrival-early). Its clock misses the NPCs too, as they stand in the
+    # room, and asks for one who is there: he is not brought in again, or his twin's script would note his arrivals
+    mine = [f'AreaCheckObject("D2RG{rid:02X}",Player1)']
     for oid in NPCS:
         name, var = C.obj_script_name(oid), place_var(oid)
         # GPL 196@0x07d5 has no test for 1000: object 71 never leaves the schedule
@@ -351,7 +362,7 @@ def area_blocks(ctx, rid, env0):
             low, high = (tuple(hour_step(c196, rid, h, y=y)[0][oid]) for y in (0, 99))
             by_y[h] = (low, high)
         for n, hs in _groups(places).items():
-            out += _block(_any(VAR_HOUR, hs) + on + [f'!Global("{var}","GLOBAL",{100 * n})'],
+            out += _block(_any(VAR_HOUR, hs) + mine + on + [f'!Global("{var}","GLOBAL",{100 * n})'],
                           [[f'SetGlobal("{var}","GLOBAL",{900 + n})']], f'{name}: place {n}')
         for (low, high), hs in _groups(by_y.items()).items():
             sides = [(low, [])] if low == high else [
@@ -362,12 +373,12 @@ def area_blocks(ctx, rid, env0):
                 if not rolls:                            # -65/-72: nothing when the place is in the other region
                     continue
                 leave = not any(e[0] == 'NOORDERS' for e in rolls[0])
-                moves += _block(_any(VAR_HOUR, hs) + on + _lines(here(oid)) + cond,
+                moves += _block(_any(VAR_HOUR, hs) + mine + on + _lines(here(oid)) + cond,
                                 [orders(r, leave) for r in rolls],
                                 f'{name} walks ' + ('out of the region' if leave else 'to its place'))
     # places first: SetGlobal runs at once while nothing is queued, and GPL 211@0x1f3e waits for gnum[106]
-    out += moves + _block([f'!Global("{VAR_HOUR}","GLOBAL",0)'], [[f'SetGlobal("{VAR_HOUR}","GLOBAL",0)',
-                                                                    f'SetGlobal("{VAR_HELD}","GLOBAL",0)']],
+    out += moves + _block([f'!Global("{VAR_HOUR}","GLOBAL",0)'] + mine, [[f'SetGlobal("{VAR_HOUR}","GLOBAL",0)',
+                                                                           f'SetGlobal("{VAR_HELD}","GLOBAL",0)']],
                           'done', cont=False)
     minute = C.var_name('gnum', CLOCK[0x0035][0], None)
     for oid in NPCS:                                     # above the tick handler: it reads the minute after this
@@ -390,12 +401,13 @@ def area_blocks(ctx, rid, env0):
                 for stored in (0, 1):
                     acts = [[present(oid)] + orders(r, False) + [done] for r in rolls]
                     out += _block([f'Global("{VAR_ENTER}","GLOBAL",{oid})',
+                                   *mine, f'Global("{count(oid)}","MYAREA",0)',
                                    f'Global("{place_var(oid)}","GLOBAL",{900 + n})',
                                    f'Global("{stored_var(oid)}","GLOBAL",{stored})'] + cond,
                                   [_fetch(a, f'D2RG{rid:02X}', oid) for a in acts] if stored else acts,
                                   f'{C.obj_script_name(oid)} comes {"back " if stored else ""}in for place {n}',
                                   cont=False)
-    return out + _block([f'!Global("{VAR_ENTER}","GLOBAL",0)'], [[done]], cont=False) + '\n'
+    return out + _block([f'!Global("{VAR_ENTER}","GLOBAL",0)'] + mine, [[done]], cont=False) + '\n'
 
 
 def mirrors(ctx, oid, text):
