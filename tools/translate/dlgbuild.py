@@ -454,6 +454,7 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
+        self.passed_break = None    # the PAGE_BREAKS place this walk has just begun at (break_page)
         self.drop_dead = False      # every unread OTHER / GETXY value leaves the environment (live_registers)
         self.dropped = False        # ... and one did: without drop_dead the build may differ
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
@@ -850,6 +851,16 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if A.page_break(ins, chunk) and not root:
+                if self.passed_break != (chunk, addr):
+                    return self.break_page(chunk, addr, stack, env, actions)
+                self.passed_break = None
+            A.know_bits(ins, env, chunk, stack)
+            if (stop := A.script_part(ins, chunk, stack)) is not None:
+                written, _, reads = self.silent_body(chunk, addr, stop, stop)
+                if written is not None:
+                    self.call_script(chunk, k, stop, env, actions, written, reads, seeded=False)
+                    addr = stop; continue
             if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
                 if len(ways) > 1:
                     return self.fork(chunk, stack, ways)
@@ -1059,9 +1070,12 @@ class DialogBuilder:
                 if sw:                                     # menu reply texts picked by a switch: no fork
                     end, vals = sw
                     env.update(vals); addr = end; continue
-                rolled = self.rolled_text(chunk, k, env) if self.collapse else None
+                rolled = self.rolled_text(chunk, k, env) if self.collapse or A.rolled_page(ins, chunk) else None
                 if rolled:
                     return self.roll_page(chunk, ins, rolled, stack, env, actions)
+                if (ways := A.falls(ins, env, chunk)) is not None:
+                    return self.fork(chunk, stack, [(f, addr, {**env, **known}, actions) for f, known in ways]) or \
+                        [Alt(('const', True), actions, END)]
                 C.open_switch(env, len(stack))
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
@@ -1167,11 +1181,12 @@ class DialogBuilder:
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
               'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 
-    def call_script(self, chunk, k, stop, env, actions, written, reads):
+    def call_script(self, chunk, k, stop, env, actions, written, reads, seeded=True):
         """Text-free code at instruction k of `chunk` (a WHILE or IF; from the ACCUM before it, where a loop's
         back edge goes) up to `stop`: the dialog sets the call variable and a script runs it (driver.dialog_call).
         What it writes is unknown to the rest of the dialog. The script starts from the static values it reads
-        that it doesn't write."""
+        that it doesn't write; `seeded` False: it reads them from their globals, one script for every path here
+        (actions.SCRIPT_PARTS; else each combination of values is a script of its own)."""
         ch = self.chunk(chunk)
         entry = ch.ins[k].addr
         if k > 0 and ch.ins[k - 1].name == 'ACCUM':
@@ -1191,14 +1206,15 @@ class DialogBuilder:
                 self._reads(i.args, chunk, tested)
         self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
         seed = {v: env[v] for v in sorted(reads - written, key=repr) if v in env and isinstance(env[v], (int, str))
-                and f'_srch{v}' not in env}
+                and f'_srch{v}' not in env} if seeded else {}
         party = f'_reg{C.REG_OTHER}_party'
         seed.update(self.search_seed(env, reads))
         if C.var_key(C.OBJECT_COUNTER, None) in reads:
             seed.update(C.object_counter(env))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
-        seed.update(self.cell_seed(env, chunk, entry, stop=stop))
+        if seeded:
+            seed.update(self.cell_seed(env, chunk, entry, stop=stop))
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in sorted(written - loops.looked_up(chunk), key=repr):       # env's order: not Python's hash seed's
@@ -2501,6 +2517,37 @@ class DialogBuilder:
             finally:
                 self.depth -= 1
         return [Alt(('const', True), acts, idx)]
+
+    def break_page(self, chunk, addr, stack, env, actions):
+        """The walk goes on at `addr` from a page of its own (dsrc.HELPER): actions.PAGE_BREAKS. Of the variables the code
+        ahead reads it knows this chunk's locals, gnum[13] (the room) and what `actions` may still have to write; the rest
+        is read in the game. So the paths to a room share the page, and WIDEN does not count them. gname[8] and GETXY's
+        cell go too: only REQUESTs that do not use them name them. Only the innermost caller does anything after a fall
+        (9@0x0328); the others end the script."""
+        stale = stale_writes(actions)
+        ahead = [self.reads_ahead(*at) for at in ((chunk, addr), *stack[-1:])]
+        read = None if None in ahead else set().union(*ahead)
+        calls = {(), (chunk,), *((c,) for c, _ in stack[-1:])}          # whose locals are still in use
+        known = {k for k in env if isinstance(k, tuple) and (
+            k[0] in ('cmp', 'cmpo') or k[2:] in calls and (read is None or k in read or C.scratch_name(k)) and (
+                k == ('gnum', 13) or k[0][0] == 'l' and k[2:] == (chunk,) or C.scratch_name(k) in stale or
+                C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in stale))}
+        names = [str(k) for k in known]                    # an entry `_sum(..)`, `_mask(..)` is about a variable
+        env = {k: v for k, v in env.items() if k in known or isinstance(k, str) and k != 'accum' and
+               k not in C.OTHER_KEYS + C.GETXY_KEYS and ('(' not in k or any(k.endswith(x) for x in names))}
+        limit, self.widen_limit = self.widen_limit, MAX_NEST
+        env, key = self.widen('break', chunk, addr, stack, env, actions)
+        self.widen_limit = limit
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.depth += 1
+            try:
+                self.passed_break = chunk, addr
+                self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, [])))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), actions, idx)]
 
     def roll_page(self, chunk, ins, rolled, stack, env, actions):
         """rolled_text in a dialog too big to fork at every roll: a page of its own (dsrc.HELPER) puts the text of the

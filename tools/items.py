@@ -163,7 +163,7 @@ USE_TEXT = {
 # or as ammo or missile weapon (placement 5, 11, 12), nor on a worn one whose power helps. A weapon stays as a plain
 # weapon at 0 charges (the port's choice: players report its loss as a bug, OpenDS known-bugs 2.3).
 # CHARGE_TABLE tells GUIINV.py's Use the header: rows ITM -> HEADER (its index), KEEP (the charges it cannot use):
-# 1 for a weapon, since GemRB refills a header found at 0 charges when a save loads (Interface::SanitizeItem), so a
+# 1 for a weapon, since GemRB refills a header found at 0 charges when a save loads (Interface::SanitizeCharges), so a
 # weapon's header has one charge more than it can cast. DS2 317-320 are innate powers without a port (320, one past the
 # catalogue, is the last record); the records of 321-328 are text behind the table; 329 gets no USE.
 CHARGE_TABLE = 'dscharge'
@@ -538,7 +538,9 @@ def charged_header(bt, rec, icon):
     if sid is None:
         return None
     keep = stays_empty(bt)
-    charges, depletion = rec['charges'] + keep, 0 if keep else 1      # 1: the item vanishes with its last charge
+    # depletion 1: the item vanishes with its last charge, which `keep` holds back for a weapon. Not 0 for a weapon:
+    # GemRB 0.9.6 (Interface::SanitizeCharges) fills only a depleting header of an item a script gives with 0 charges
+    charges, depletion = rec['charges'] + keep, 1
     if sid == FULL_HEAL[ds2]:
         head, fx = fruit_header(sid, ds2, icon)
         return head[:0x22] + struct.pack('<HH', charges, depletion) + head[0x26:], fx
