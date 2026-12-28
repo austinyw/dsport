@@ -30,7 +30,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
+import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, traps, ui_kit, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
@@ -310,11 +310,10 @@ def art_files(src):
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
-    dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
-    storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn/dsslot/dsscrl.bam: the store window (DSStore.py)
+    dialogui.main(DS1_DATA, bino)                          # DSPAP*, DSBON*, DSLOOT ... .png: the loot, item and note windows
     startui.art(DS1_DATA, bino)                            # dstitle.png, dsstart.bam: the start menu (Start.py)
-    optionsui.art(DS1_DATA, bino)                          # dsoptwin.png: the options panel (DSOptionsPanel.py)
-    uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
+    uimixui.art(DS1_DATA, bino)                            # DSI<id>.bam: the game's icons as buttons (DSUIMix.py)
+    ui_kit.write(bino)                                     # the hide and clay panels, buttons and sockets; after dialogui (DSLOOT)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
     # DSINTRO/DSDECREE.mve (bin/movies; Stage B: the game's movies/), their music and mvesnd.2da: CINE.GFF's movies
@@ -911,7 +910,6 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
-    ui_art.trim_btnhor(lay.ovr)                            # the demo's text button without its end curls
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
     # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
     # port writes every playlist it uses (audio stage)
@@ -1063,7 +1061,7 @@ def compile_game(lay=paths.DS1):
     so = os.path.join(SRC, 'override')
     for f in os.listdir(so):
         shutil.copy2(os.path.join(so, f), os.path.join(lay.ovr, f))
-    # the demo's BTNHOR cut to each button size, so no button loses its right and bottom edges (btnfit.py)
+    # BTNHOR (ui_kit.py) cut to each button size, so no button loses its right and bottom edges (btnfit.py)
     print(f'  {btnfit.apply(lay.ovr)} BTNHOR sizes fitted')
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)

@@ -15,6 +15,7 @@
 # gladiator's proficiencies include the CLABGLAD star. PSPs come from DSPsionics (DS1's pool, not a CRE field).
 import GemRB
 import GUICommon
+import DSButtonFit
 import DSUIMix
 from GUIDefines import *
 from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_ARMORCLASS, IE_TOHIT, IE_XP, IE_RACE, IE_CLASS,
@@ -23,20 +24,19 @@ from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_ARMORCLASS, IE_TOHIT, IE
                       IE_MC_FLAGS, MC_WAS_ANY_CLASS)
 
 WIN_ID = DSUIMix.WINDOW_IDS["WIN_REC"]
-W, H = 960, 640          # the window; smaller screens get it clamped
+W, H = 1160, 552         # the window: above the console on a 720 px screen
 PAD = 40                 # left margin of the columns
-COL_W = 420
+COL_GAP = 20
 TOP = 64
 LINE = 22                # NORMAL font line pitch, with room
-BTN_W, BTN_H = 130, 40
-GOLD = {'r': 255, 'g': 204, 'b': 0, 'a': 255}
+BTN_W, BTN_H = 156, 24   # a size tools/btnfit.py cuts
 YELLOW = {'r': 255, 'g': 230, 'b': 40}
 # label control ids (sections) and their places: (id, column, top, lines)
 NAME_ID = 1
-SECTIONS = (("summary", 10, 0, TOP, 8), ("abilities", 11, 0, TOP + 9 * LINE, 7), ("saves", 12, 0, TOP + 17 * LINE, 6),
-            ("profs", 13, 1, TOP, 5), ("skills", 14, 1, TOP + 6 * LINE, 6), ("psionics", 15, 1, TOP + 12 * LINE, 10))
+SECTIONS = (("summary", 10, 0, TOP, 8), ("abilities", 11, 0, TOP + 9 * LINE, 7), ("saves", 12, 1, TOP, 6),
+            ("profs", 13, 2, TOP, 6), ("skills", 14, 1, TOP + 7 * LINE, 6), ("psionics", 15, 2, TOP + 6 * LINE, 12))
 # the psionics label ends above the buttons (H - RIM - BTN_H - 14) and holds a DS2 psionicist's 18 powers (task
-# ui-record-window-ds2: Ar'Anda's wrap to six lines); a gladiator's twelve proficiencies take four lines
+# ui-record-window-ds2: Ar'Anda's); a gladiator's twelve proficiencies
 PREV_ID, NEXT_ID, CLOSE_ID, LEVELUP_ID = 20, 21, 22, 23
 ABILITIES = (("Strength", IE_STR), ("Dexterity", IE_DEX), ("Constitution", IE_CON), ("Intelligence", IE_INT),
              ("Wisdom", IE_WIS), ("Charisma", IE_CHR))
@@ -157,11 +157,9 @@ def Lines(pc):
 
 def _button(win, cid, x, y, text, action):
 	btn = win.CreateButton(cid, x, y, BTN_W, BTN_H)
-	btn.SetText(text)   # no IE_GUI_BUTTON_NO_IMAGE: Button::DrawSelf skips the borders then
-	btn.SetBorder(0, GOLD, 0, 0, btn.GetInsetFrame(0, 0, 0, 0))
-	btn.SetBorder(1, GOLD, 0, 0, btn.GetInsetFrame(1, 1, 1, 1))
-	btn.EnableBorder(0, True)
-	btn.EnableBorder(1, True)
+	DSButtonFit.SetSprites(btn, 0, 0, 1, 0, 3)
+	btn.SetFont("NORMAL")
+	btn.SetText(text)
 	btn.OnPress(action)
 	return btn
 
@@ -191,12 +189,12 @@ def Close():
 def _create():
 	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	w, h = min(W, sw), min(H, sh)
-	win = GemRB.CreateView(WIN_ID, 255, {'x': (sw - w) // 2, 'y': (sh - h) // 2, 'w': w, 'h': h})
+	win = GemRB.CreateView(WIN_ID, 255, DSUIMix.Above(w, h))
 	win.AddAlias("WIN_REC")
 	DSUIMix.Frame(win)
 	inner = w - DSUIMix.RIM
-	col_x = (PAD, inner // 2 + 10)
-	cw = min(COL_W, inner // 2 - PAD)
+	cw = (inner - 2 * PAD - 2 * COL_GAP) // 3
+	col_x = [PAD + i * (cw + COL_GAP) for i in range(3)]
 	name = win.CreateLabel(NAME_ID, PAD, 20, inner - 2 * PAD, 34, "NORMAL", "",
 	                       IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 	name.SetColor(YELLOW)

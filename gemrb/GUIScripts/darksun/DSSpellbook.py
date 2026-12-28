@@ -177,9 +177,7 @@ def Open(spelltype=None):
 	"""Open the window (or bring it up) on book `spelltype` (None: the one shown last, else the PC's)."""
 	win = GemRB.GetView(ALIAS)
 	if not win:
-		sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
-		win = GemRB.CreateView(DSUIMix.WINDOW_IDS[ALIAS], 255, {'x': (sw - WIN_W) // 2, 'y': max(0, (sh - WIN_H) // 2 - 60),
-		                                  'w': WIN_W, 'h': WIN_H})
+		win = GemRB.CreateView(DSUIMix.WINDOW_IDS[ALIAS], 255, DSUIMix.Above(WIN_W, WIN_H))
 		win.AddAlias(ALIAS)
 		DSUIMix.Frame(win)
 		_label(win, LBL_TITLE, MARGIN, 20, WIN_W - 2 * MARGIN, 26, TITLE,

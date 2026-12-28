@@ -101,12 +101,12 @@ def Open():
 	if GemRB.GetView("WIN_JRNL"):
 		return
 	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
-	w, h = min(WIN_W, sw - 40), min(WIN_H, sh - 40)
+	w, h = min(WIN_W, sw - 40), min(WIN_H, sh - DSUIMix.CONSOLE_H - 8)
 	# pause quietly while it is open, as the pause menu does; Close restores the old state
 	_state["paused"] = not GemRB.GamePause(3, 1)
 	if _state["paused"]:
 		GemRB.GamePause(1, 3)
-	win = GemRB.CreateView(WIN_ID, 255, {'x': (sw - w) // 2, 'y': (sh - h) // 2, 'w': w, 'h': h})
+	win = GemRB.CreateView(WIN_ID, 255, DSUIMix.Above(w, h))
 	win.AddAlias("WIN_JRNL")
 	s = Section()                # before the tabs: binding each one writes the var
 	DSUIMix.Frame(win)
@@ -118,7 +118,7 @@ def Open():
 	x0 = pad + (inner - n * tab_w - (n - 1) * TAB_GAP) // 2
 	for i, (name, _) in enumerate(SECTIONS):
 		b = win.CreateButton(TAB_BASE + i, x0 + i * (tab_w + TAB_GAP), 52, tab_w, TAB_H)
-		DSButtonFit.SetSprites(b, 0, 0, 1, 1, 2)
+		DSButtonFit.SetSprites(b, 0, 0, 1, 1, 3)
 		b.SetFont("NORMAL")
 		b.SetText(name)
 		b.SetFlags(IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
@@ -132,7 +132,7 @@ def Open():
 	ta.SetColor(TEXT_COLOR, TA_COLOR_NORMAL)
 	win.SetEventProxy(ta)        # the mouse wheel scrolls the entries anywhere on the window (as GUIJRNL)
 	b = win.CreateButton(CLOSE_ID, (w - DSUIMix.RIM - TAB_W) // 2, close_y, TAB_W, TAB_H)
-	DSButtonFit.SetSprites(b, 0, 0, 1, 0, 2)
+	DSButtonFit.SetSprites(b, 0, 0, 1, 0, 3)
 	b.SetFont("NORMAL")
 	b.SetText("Close")
 	b.OnPress(Close)
@@ -140,7 +140,7 @@ def Open():
 	# binding a radio button writes its value to the var (Button::GetDictOp is SET) and refreshes the
 	# group: bind the open tab again, last, as BG2's GUIJRNL binds Quests last
 	win.GetControl(TAB_BASE + s).SetVarAssoc(VAR, s)
-	win.ShowModal(MODAL_SHADOW_GRAY)
+	win.Focus()                  # not modal: the console's buttons stay live (DSWindows closes this one for the next)
 	Update()
 	print("[DSJournal] open")
 
