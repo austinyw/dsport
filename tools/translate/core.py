@@ -449,6 +449,22 @@ def has_call(x, pred):
     return False
 
 
+def nextto_clicked(c, oid):
+    """NEXTTO with the clicked object `oid` on one side, by name or as gname[6|7]: nextto_formula folds it."""
+    return getattr(c, 'name', None) == 'NEXTTO' and any(
+        e[:2] == ('name', oid) or tuple(e[:3]) in (('var', 'gname', 6), ('var', 'gname', 7))
+        for e in map(unwrap, c.args[:2]))
+
+
+def reads_mode(x):
+    """Does instruction or expression `x` read gname[0], the mode register?"""
+    if hasattr(x, 'args'):
+        return reads_mode(x.args)
+    if isinstance(x, (list, tuple)):
+        return tuple(x[:3]) == ('var', 'gname', REG_MODE) or any(reads_mode(y) for y in x)
+    return False
+
+
 def click_range_call(c):
     """RANGE with the clicked object gname[7] on one side, which range_formula folds in a LOOK/USE handler
     (_click_gname7; bafbuild passes that flag into a script dialog only for a chunk holding such a call)."""
@@ -897,6 +913,11 @@ def _sleeper_field(i, env):
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 HERE = [None, None]               # (chunk, address) of the statement being translated, an IF's or WHILE's being its
                                   # ACCUM's: the encoder asks byid.held what gname[8] is there (fields.register_id)
+REG_MODE = 0
+# Chunks whose click handlers ask the mode at runtime (bafbuild.know_mode): in combat GPL 49's organ looks for Dagolar
+# near the player and may strike him, and skips the escort's warning. env['_mode'] is the answer on this path, for the
+# dialogs too: 1 in combat.
+MODE_CHUNKS = {('ds1', 49)}
 REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
@@ -1373,7 +1394,7 @@ def static(e, env, chunk):
         return env.get('accumv', UNKNOWN)
     if t == 'var':
         if e[1] == 'gname' and e[2] in GNAME_STATIC:
-            return GNAME_STATIC[e[2]]
+            return env['_mode'] if e[2] == REG_MODE and '_mode' in env else GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
         if v is UNKNOWN and chunk == 29 and '_owner_group' in env:      # the road group's talk (dlgbuild.build)
