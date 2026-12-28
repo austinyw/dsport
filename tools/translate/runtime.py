@@ -779,6 +779,18 @@ def pick_routine(addr, env, chunk, ctx):
     return _walk_self('Myself', enc, text, ctx)
 
 
+def walk_beside(oid, down, env, chunk, ctx):
+    """GOXY of this script's creature to `down` cells below the scenery object `oid` that is nearest to it -> actions,
+    or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        near = f'of(c(of({enc.point("Myself")}),of(e({oid})))),{enc.geometry()}'
+        text = f'walk(pt(nx({near}),add(ny({near}),{down}),{enc.corners(ctx.region)}))'
+    except _No:
+        return None
+    return _walk_self('Myself', enc, text, ctx)
+
+
 def _walk_self(who, enc, text, ctx):
     acts = _call(enc, text, ctx)
     return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
