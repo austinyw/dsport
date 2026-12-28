@@ -2569,11 +2569,12 @@ def _map_action(ins, env, chunk, ctx):
             named = ins.args[1][0] == 'name'
             if env.get('_usewith_point') is not None and env.get('_click_point') is None \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] and \
-                    (named or _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER)
-                     and not env.get(f'_reg{C.REG_OTHER}_near')):
-                # the bust an item is used on (GPL 101@0x05f5), or the switch's place by its name (3312, GPL 1@0x0699): an
-                # info point, which no ActionOverride reaches. It runs this handler: the new object stands on its spot,
-                # and the point takes no more clicks, or hands them to a new object that can be used
+                    (named or any(_unwrap(ins.args[1])[:3] == ('var', 'gname', reg) and not env.get(f'_reg{reg}_near')
+                                  for reg in (7, C.REG_OTHER))):
+                # the bust an item is used on (GPL 101@0x05f5), the switch's place by its name (3312, GPL 1@0x0699), or
+                # the dying plant as gname[7] (4420, GPL 63@0x08c3: registered before its item; else obj_id gives the
+                # item): an info point, which no ActionOverride reaches. It runs this handler: the new object stands on
+                # its spot, and the point takes no more clicks, or hands them to a new object that can be used
                 if oid is None:
                     return [], 'TRANSFORM of an info point into a computed object'
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
