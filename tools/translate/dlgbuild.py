@@ -239,9 +239,12 @@ REPLY_TAIL_TRIAL = frozenset(
 
 # Conditions the game computes on a helper page that waits for the actions before them (DialogBuilder.computed): distances
 # and lines of sight between two others (task ds2-untranslated-cells-and-distances), and 244@0x0106, the test behind one.
-# Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes.
+# Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes (left out for
+# that or another reason: 9@0x0331, 11@0x039a, 96@0x05fc, 119@0x0657, 218@0x07ba, task ds2-conditions-behind-waiting-actions).
 WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
-    21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079,), 164: (0x02AD,),
+    29: (0x03A5,), 63: (0x03FF,),
+    102: (0x0192,), 109: (0x00FA,),
+    21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079, 0x00BA), 164: (0x02AD,),
     244: (0x00E4, 0x0106), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
 MAX_WAITS = 40              # such pages in one dialog
 
