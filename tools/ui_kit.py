@@ -279,12 +279,26 @@ def scroll_frames(w):
     return [up, _pressed(up), down, _pressed(down), slider, trough]
 
 
+STONE_BLUE = 0.85       # stone has at least this share of its plate's own blue / red (DS1 1.0, DS2 0.9; bones 0.4-0.75)
+
+
 def hide_for_stone(im):
-    """`im` with its grey-blue stone in the hide's colours (the loot window: DS's red bones stay)."""
+    """`im` (the loot window: two bone frames side by side, each round a stone plate) with the plates in the
+    hide's colours. A plate is the stone-coloured area round its frame's middle, with the specks inside it."""
     import numpy as np
-    a = np.array(im.convert('RGBA')).astype(float)
-    r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    stone = b >= r - 4                                    # the bones and their shadows are red
+    im = im.convert('RGBA')
+    a = np.array(im).astype(float)
+    r, g, b, alpha = (a[..., i] for i in range(4))
+    w, h = im.size
+    ratio = b / np.maximum(r, 1)
+    blue = STONE_BLUE * np.median(ratio[h // 4:h * 3 // 4, w // 8:w * 3 // 8])      # the middle of the left plate
+    mask = Image.new('L', (w + 2, h + 2), 0)              # one empty pixel all round, for the fill from outside
+    mask.paste(Image.fromarray(np.where((alpha > 0) & (ratio >= blue), 1, 0).astype('uint8')), (1, 1))
+    for x in (w // 4, w * 3 // 4):
+        ImageDraw.floodfill(mask, (x, h // 2), 2)
+    plate = mask.point(lambda v: 255 if v == 2 else 0)
+    ImageDraw.floodfill(plate, (0, 0), 128)               # the bones and the outside; what stays 0 is a speck
+    stone = np.array(plate)[1:-1, 1:-1] != 128
     light = (r + g + b) / 3
     for i, k in enumerate((0.56, 0.41, 0.30)):
         a[..., i] = np.where(stone, np.clip(light * k, 0, 255), a[..., i])
