@@ -7,7 +7,7 @@ The original games run on their own SSI engine. dsport's installer reads the fil
 ## What you need
 
 - Your own copy of *Dark Sun: Shattered Lands* and/or *Dark Sun: Wake of the Ravager*. The GOG releases are the ones tested; other releases install with a warning.
-- [GemRB](https://gemrb.org/) 0.9.6 or newer. Until 0.9.6 is released, that means a build of GemRB's current source.
+- [GemRB](https://gemrb.org/) 0.9.6 or newer. If the installer finds none, it downloads the official 0.9.6 release (not on Intel Macs, which have no 0.9.6 download).
 - The dsport release zip from the [Releases page](https://github.com/austinyw/dsport/releases). Releases are built for Windows. On Windows nothing else is needed: Python is built into the installer, and FluidSynth (for the General MIDI music) is downloaded for you. On macOS or Linux, build from source for now ([DEVELOPING.md](DEVELOPING.md)).
 
 ## Install and play
