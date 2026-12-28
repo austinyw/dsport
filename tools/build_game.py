@@ -1029,6 +1029,7 @@ def compile_game(lay=paths.DS1):
         write_counts(lay.ovr)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
+    print(f"  {spells.write_splspec(lay.ovr)} splspec.2da rows")   # after the last SPL
     # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's
     # strref 10309, past our TLK's end; rest-fire-rings-healing)
     feedback = feedback_refs(strref, 'ds2' if lay.name == 'ds2' else 'ds1')

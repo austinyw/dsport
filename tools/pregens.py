@@ -422,6 +422,7 @@ def ds2_roster(charsave):
 
 
 NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
+NO_CAST_TEXT = 'You cannot cast spells'  # DS2's refusal of a silenced caster's spell (DSUN.EXE DGROUP 0x511; DSActionBar.py)
 # power records in each game's DSUN.EXE: (segment, record size); +1 cost, +2 maintenance (99 = none);
 # .okf/gameplay/psionics.md "Using a power". DS1: 3FB9:0000 + 8 x (id - 139). DS2 (ds2-psionic-costs): 3-byte
 # records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's. Byte +0 (both games, the same
@@ -557,7 +558,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
         rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
-        rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
+        rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)]), ('NO_CAST', [strref(NO_CAST_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
     open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)

@@ -190,6 +190,21 @@ def _dialog_started():
 	_place()
 
 
+# GemRB runs the last page's actions one tick after the dialog closed (BreakInstants), but a script whose turn comes
+# first still finds its test true and Player1 idle, and opened the same dialog again (task ds-script-dialog-reopens).
+# So Player1 is busy (ObjectActionListEmpty is false) for the ticks around that. The wait must not be queued by the
+# script that starts the dialog: when a script fires twice (party members enter a box one after another), a wait
+# between the two starts keeps the second one queued until the player has answered, and the question opens again.
+# An order to Player1 on the page ends the wait (ActionOverride drops the action that runs).
+HOLD_TICKS = 4
+
+
+def _dialog_ended():
+	_layout(False)
+	if GemRB.GetPartySize():
+		GemRB.ExecuteString("SmallWait(%d)" % HOLD_TICKS, 1)
+
+
 def Relayout():
 	"""Lay the message window out again (DSActionBar.Install, once its bar exists)."""
 	msg = GemRB.GetView("MSGWIN")
@@ -209,7 +224,7 @@ def Install():
 	_style()
 	hooks = {
 		"DialogStarted": (_new_dialog, _dialog_started),
-		"DialogEnded": (None, lambda: _layout(False)),
+		"DialogEnded": (None, _dialog_ended),
 	}
 	for name, (before, after) in hooks.items():
 		if name not in _orig:
