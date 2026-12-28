@@ -3777,6 +3777,10 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts.append(CONTINUE)
             elif go_on and acts[-1:] != [CONTINUE]:
                 acts = acts + [CONTINUE]
+            elif acts and all(a.startswith('//') for a in acts):
+                # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
+                # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
+                acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
