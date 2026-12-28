@@ -123,8 +123,10 @@ def InitInventoryWindow (Window):
 	Label.SetTooltip ("Max hitpoints")
 
 	# info label, game paused, etc
+	# GemRB 0.9.6's InventoryCommon clears MsgSys 1 on every drag; hidden, so messages still go to the log (MsgSys 0)
 	Label = Window.GetControl (0x1000003f)
-	Window.RemoveSubview (Label, True)
+	Label.AddAlias ("MsgSys", 1)
+	Label.SetVisible (False)
 
 	CreateLegsSlot (Window)
 	SetPaperSheet (Window)

@@ -1047,7 +1047,9 @@ def renamed_speakers(talkers, chunk, off):
 # (game, chunk, address) of a talk handler no region's CREATE_TALKTO_TRIGGER sets -> the objects that get it: from another
 # script (GPL 133@0x016b, 133@0x0300, 147@0x0144), or as creatures one clicks to USE (GPL 138@0x0167-0x01af)
 GIVEN_TALKS = {('ds1', 132, 0x0042): (200,), ('ds1', 135, 0x0001): (202,), ('ds1', 147, 0x0435): (89,),
-               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156)}
+               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156),
+               # made by a script, which registers the talk at once: GPL 100@0x0509, 145@0x061e, 256@0x04a3
+               ('ds2', 105, 0x0001): (226,), ('ds2', 145, 0x0001): (326,), ('ds2', 256, 0x0001): (438,)}
 
 
 def speakers_at(code, entry, addr, speakers):
@@ -3978,9 +3980,24 @@ NO_EFFECT = {
 }
 
 
+# ... and DS2's
+NO_EFFECT_DS2 = {
+    (23, 0x0028): 'the talk GPL 318@0x03b3 is started by the sight handler of 496, whose block has already taken that '
+                  'trigger away (TL496 = 0)',
+    (35, 0x1682): 'the two statements after it name their object, and nothing there reads gname[12]',
+    (148, 0x0ebc): 'only the talk of the 158 in the north (148@0x028f) comes here without a number in lnum[0]: no merchant '
+                   'has been made, so there is no stock to show',
+    (148, 0x0ebf): 'no merchant has been made on this path, see 148@0x0ebc',
+    (163, 0x0380): 'this case is for the fan used on the tapestry, which has a handler of its own (USEWITH); this is the '
+                   'talk a click on the tapestry starts',
+    (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
+                   'gone',
+}
+
+
 def why_noted(chunk, addr, why):
     """The note of an untranslated instruction, with NO_EFFECT's reason."""
-    none = NO_EFFECT.get((chunk, addr)) if GAME == 'ds1' and '; no effect' not in why else None
+    none = (NO_EFFECT if GAME == 'ds1' else NO_EFFECT_DS2).get((chunk, addr)) if '; no effect' not in why else None
     return f'{why}; no effect: {none}' if none else why
 
 
@@ -4281,6 +4298,10 @@ def on_screen_formula(ins, env, chunk):
     player's eyes: GPL 81@0x04f9 lets the hidden Winchester leave only when it is 0, GPL 265@0x0180 places an ambush
     then. IE's OnScreen asks it of the creature that runs the script only (Triggers.cpp ignores its object)."""
     owner = env.get('_owner')
+    if GAME == 'ds2' and chunk == 101 and DIALOG_CELLS is None and owner and not owner[1]:
+        # the idle handler of the pedestal 3202 (GPL 101@0x0519): its TRANSFORM into 3220 changes what the pedestal
+        # takes, not the picture baked into the map, so there is nothing the party must not see
+        return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
         raise Untranslatable('REQUEST 45 (on screen) of another object')
@@ -6494,6 +6515,10 @@ def orders_formula(ins, op, c, env, chunk):
         who = lambda s: ('lit', f'Name("{obj_script_name(s)}",Myself)')
         return exclusive_cases(('and', [('or', [('not', who(s)), test(s)]) for s in DIALOG_SPEAKERS]),
                                ('and', [('or', [('not', who(s)), ('not', test(s))]) for s in DIALOG_SPEAKERS]))
+    if oid is None and GAME == 'ds2' and (obj_ref(ins.args[0], env, chunk) or '').startswith(('Player', 'LastTrigger')) \
+            or oid is None and GAME == 'ds2' and chunk == 134:
+        # the active member who stepped on a box (GPL 142@0x013a calls 134@0x0156, 121's talk): he has no order, 0
+        return ('const', {'==': c == 0, '!=': c != 0, '>': 0 > c, '<': 0 < c, '>=': 0 >= c, '<=': 0 <= c}[op])
     if oid is None:
         raise Untranslatable(f'READORDERS of a computed object: {instr_text(ins)}')
     return test(oid)
@@ -6556,6 +6581,11 @@ def search_formula(ins, env, chunk):
         # GPL 24@0x0957 (the tracking roll): "does the tracker wear the Boots". Every caller of its entry 0x0949
         # (GPL 39, 187, 234, 236, 238, 245) rolls for the active member, most by SET_OTHER(gname[5]) just before
         who = ('var', 'gname', 5)
+    if GAME == 'ds2' and unwrap(crit[0][2])[0] == 'call' and unwrap(crit[0][2])[1].name == 'NUMTONAME':
+        v = static(unwrap(crit[0][2])[1].args[0], env, chunk)           # rolled on this path (GPL 153@0x0482)
+        v = name_value(v) or v
+        if isinstance(v, int) and not isinstance(v, bool) and item_res(v):
+            crit = [(*crit[0][:2], ('name', v))]
     if unwrap(crit[0][2])[0] != 'name' and who not in PARTY_WHO:
         # GPL 153@0x048e, 54@0x1ae9: does the merchant still have one of its wares? Those are in its STO here
         raise Untranslatable(f"SEARCH of another's stock for a computed object: {gpl_text(unwrap(crit[0][2]))}")
@@ -7139,7 +7169,17 @@ def case_test(value, case, env, chunk):
     if RAND_CMP and e[0] == 'var' and e[1] != 'gname' and env.get(var_key(e, chunk)) is OPAQUE:
         e = unwrap(env.get(f'_randx{var_key(e, chunk)}', e))
     n = _rand(e)
+    if (GAME, chunk) in COMPUTED_ROLL_SWITCH and e[0] == 'call' and e[1].name == 'RAND' and isinstance(c, int) and c > 0 \
+            and not isinstance(static(e[1].args[0], env, chunk), int):
+        left = ('call', gplir.Instr(e[1].addr, e[1].op, 'RAND', [('bin', (e[1].args[0], '-', ('num', c)))]))
+        return ('bin', (left, '==', ('num', 0)))
     return ('num', 1) if n and isinstance(c, int) and c >= n - 1 else ('bin', (value, '==', case))
+
+
+# A switch on RAND(v), v known only to the game, rolls anew for each case. Its cases are 0, 1, ..: once 0..c-1 have failed,
+# the roll is c with chance 1 in v-c+1, which is RAND(v-c) == 0. The only one in both games: what comes out of the grave
+# mouth (DS2 GPL 311@0x00be). Until 2026-12-28 nobody came in one of four first visits, where RAND(1) has to be 0 or 1.
+COMPUTED_ROLL_SWITCH = {('ds2', 311)}
 
 
 def rand_test(n, op, c):
@@ -7968,12 +8008,15 @@ def print_text(e, env, chunk):
     if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) and (
             e[1] == ('special', 0x25) or e[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'):
         return '<CHARNAME>'                    # the active member, or the member who set the handler off
+    if GAME == 'ds2' and chunk == 16 and e[0] == 'field' and e[1] == ('special', 0x28) and fpath(e) == (PLAYER_NAME_FIELD,):
+        return f'<{HOOK_HIT}>'                 # GPL 16@0x09f3, the only one there: actions.hook_hits
     slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
     if slot:
         return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
 
 
+HOOK_HIT = 'DSHOOK'                # the member the slipping hook hits: his id (0: none) and his name (actions.hook_hits)
 PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (dlginst.ids 248)
 
 
