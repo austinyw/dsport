@@ -472,6 +472,9 @@ def ds_alignment(a):
     return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
 
 
+# DS2 objects drawn with another's anchor, as their own is (0, 0), an item's: the tapestry 1923 takes the place of 1924
+# on the wall (GPL 163@0x034d, both 64x64) and would lie on the floor below it (task ds2-switch-3312-transform)
+ANCHOR_OF = {1923: 1924}
 # DS1 creatures that a script creates but the game's data lacks, so the original could never show them:
 # object -> (name, party figure it is drawn as, object whose character record it borrows). Alhena, who thanks the
 # party at the elven caravan's fire after the victory, has no OJFF and no record: she gets the human woman's party
@@ -483,7 +486,14 @@ STAND_INS = {212: ('Alhena', rules.pc_figure(1, True), 206)}
 # NEUTRAL; the handler's SET_ALLEGIANCE (AL<oid>) makes them ENEMY. Their SPECIFIC keeps the record's faction.
 # 467, the yuan-ti temple's guard: GPL 251@0x0060 gives it the sight handler 245@0x0322 ("Go forward. Speak to the
 # great Tantris." or "Intruders!", allegiance 7, FIGHT), MAS 55 the attack handler 246@0x081e (allegiance 7).
-DS2_CALM = {467}
+# The others (task ds2-placed-hostiles-with-sight-scene; the creatures looked at and left out are listed there):
+# 404, umber hulks of D2RG39: 265@0x0214 sends them back to their hole at (43, 44), where they dig themselves away.
+# 405, umber hulks of the mine: 265@0x0380, one near a hole 5179 digs himself away there, the others HUNT
+#   (actions.CALM_HUNTS makes those ENEMY: the script counts on the record's 7).
+# 436, Solurnis: 252@0x0001 and @0x0e3d are his talk; he only comes by CLONE, with no allegiance given.
+# 523, shambling mounds of D2RG44: 123@0x0033 also wakes the skeletons and elementals around the party.
+# 525, the devourer at the flayers' game: 94@0x07bb "You disssturb our game?!" turns the table hostile, him too.
+DS2_CALM = {404, 405, 436, 467, 523, 525}
 
 
 def door_host_spots(area):
@@ -663,6 +673,8 @@ class ActorBuilder:
         art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
         oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
+        if self.g.ds2 and oid in ANCHOR_OF:
+            xo, yo = struct.unpack_from('<hh', o.get('OJFF', ANCHOR_OF[oid]), 2)
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
         scmd = sprites.creature_scmd(o, art, self.g.ds2)
         chunk = o.get('BMP ', bmp)
