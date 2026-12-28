@@ -305,6 +305,8 @@ CASTER_CLASSES = (1, 3, 11, 22)             # Preserver (MAGE), Cleric, Druid, P
 CASTER_REACH = 24                           # Range units (16 px): about 8 DS cells
 STEP_RANGE, STEP_TIME = 6, 2                # about 2 DS cells; seconds
 RETREAT_PCT, RETREAT_TIME, RETREAT_ALLIES = 25, 4, 20
+NEAREST = 'NearestEnemyOf(Myself)'
+AWAY_TICKS = 15                             # step_away's RunAwayFrom: one second
 NTH = ('Nearest', 'SecondNearest', 'ThirdNearest', 'FourthNearest', 'FifthNearest')
 SIDES = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]', '[GOODCUTOFF]'),
          ('Allegiance(Myself,GOODCUTOFF)', '[GOODCUTOFF]', '[EVILCUTOFF]'))   # (test, own side, enemies' side)
@@ -425,6 +427,22 @@ def pursue_blocks():
             for up in (True, False) for n in range(1, 7)]
 
 
+def step_away():
+    """Walk straight away from the nearest enemy, to three times the distance: P + 2 * (P - E).
+
+    Not RunAwayFrom alone: since GemRB 0.9.6 Map::RunAway leaves the runner's own footprint in the search map, so its
+    first steps count as blocked and it mostly stays where it is (archer-steps-back-0-9-6). Points are packed
+    y << 16 | x (SaveObjectLocation) and subtract as one number; the split halves go into the creature's
+    SAVEDXPOS / SAVEDYPOS (stats 236, 237), where ReturnToSavedLocation walks. With no way there (a wall behind)
+    that ends at once and RunAwayFrom has its try. The script runs the block again when both are done."""
+    x, e = '"DSBKX","LOCALS"', '"DSBKY","LOCALS"'
+    return ['SaveObjectLocation("LOCALSDSBKX","",Myself)', f'SaveObjectLocation("LOCALSDSBKY","",{NEAREST})',
+            f'GlobalSubGlobal({e},{x})', f'GlobalSubGlobal({x},{e})', f'GlobalSubGlobal({x},{e})',
+            f'SetGlobal({e},0)', f'GlobalBOrGlobal({e},{x})', f'BitGlobal({x},65535,1)', f'GlobalShR({e},16)',
+            'ChangeStatGlobal(Myself,"LOCALSDSBKX",236,0)', 'ChangeStatGlobal(Myself,"LOCALSDSBKY",237,0)',
+            'ReturnToSavedLocation(Myself)', f'RunAwayFrom({NEAREST},{AWAY_TICKS})']
+
+
 def retreat_blocks():
     """Tactic 4: once, below RETREAT_PCT % HP with its side near, run from the nearest enemy for RETREAT_TIME s."""
     out = [block([HIDEOUS, 'Global("DSFLED","LOCALS",0)', SEE_ENEMY, f'HPPercentLT(Myself,{RETREAT_PCT})', side,
@@ -433,7 +451,7 @@ def retreat_blocks():
                   'IncrementGlobal("DSTFLE","GLOBAL",1)', 'Continue()']) for side, own, _ in SIDES]
     out.append(block([HIDEOUS, 'Global("DSFLED","LOCALS",1)', 'GlobalTimerNotExpired("DSFLET","LOCALS")',
                       'Exists(NearestEnemyOf(Myself))'],
-                     [f'RunAwayFrom(NearestEnemyOf(Myself),{RETREAT_TIME * 15})']))
+                     step_away()))
     return out
 
 
@@ -531,7 +549,7 @@ def archer_blocks(gate):
                    f'SetGlobalTimer("DSARCT","LOCALS",{STEP_TIME})', 'IncrementGlobal("DSTARC","GLOBAL",1)',
                    'Continue()']),
             block([HARD_UP, 'GlobalTimerNotExpired("DSARCT","LOCALS")', SEE_ENEMY],
-                  [f'RunAwayFrom({enemy},{STEP_TIME * 15})'])]
+                  step_away())]
 
 
 def guard_blocks(gate):
@@ -582,7 +600,7 @@ def step_blocks(sids, game):
                    'IncrementGlobal("DSTSTP","GLOBAL",1)', 'Continue()']),
             block([HARD_UP, 'Global("DSSTEP","LOCALS",1)', 'GlobalTimerNotExpired("DSSTPT","LOCALS")',
                    'GlobalGT("DSPICK","LOCALS",0)', SEE_ENEMY],
-                  [f'RunAwayFrom(NearestEnemyOf(Myself),{STEP_TIME * 15})'])]
+                  step_away())]
 
 
 CAN_CAST = '!StateCheck(Myself,4096)'       # STATE_SILENCED: DS2's Can't Cast takes spells from a creature's choices
