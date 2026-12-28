@@ -407,3 +407,4 @@
 451 ChangeStatGlobal(O:Object*,S:Name*,I:Stat*Stats,I:Add*Boolean)
 452 ReturnToSavedLocation(O:Object*)
 453 ForceAttack(O:Attacker*,O:Target*)
+454 AdvanceTime(I:Seconds*)

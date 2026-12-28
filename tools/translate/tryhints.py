@@ -11,14 +11,19 @@ get slower after such changes, make the hints again:
 
     python tools/try_hints.py            # both games: a full Stage A without hints, then tryhints_data.py
 
-DS_TRY_HINTS=off: build without them. DS_TRY_HINTS_OUT=<file>: append a line for each search (what try_hints.py reads).
+DS_TRY_HINTS=off: build without them. DS_TRY_HINTS=keep: a dialog whose hinted try still fits takes it, whatever its
+runs, and its new hint goes to DS_TRY_HINTS_OUT: after a change to a few dialogs, `tryhints.py --patch <file> <S009 ...>`
+puts those with that prefix into tryhints_data.py, without a search. DS_TRY_HINTS_OUT=<file>: append a line for each search (what try_hints.py reads).
 """
-import os, zlib
+import ast, os, re, sys, zlib
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from translate import dialogcache
 from translate.tryhints_data import HINTS, JOINS
 
 OFF = os.environ.get('DS_TRY_HINTS') == 'off'
+KEEP = os.environ.get('DS_TRY_HINTS') == 'keep'
 OUT = os.environ.get('DS_TRY_HINTS_OUT')
 MIN_RUNS = 2000           # GPL runs the failed tries took: below it a hint saves nothing
 
@@ -62,3 +67,22 @@ def note_joins(game, job, joins, size, tried):
 
 def stale(what):
     print(f'  {what}: its start hint no longer fits, searching (many of these: run tools/try_hints.py)', flush=True)
+
+
+def patch(path, prefixes):
+    """The new GPL runs in `path` (what DS_TRY_HINTS_OUT got) into tryhints_data.py, for keys the file has already."""
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tryhints_data.py')
+    text, n = open(data, encoding='utf-8', newline='').read(), 0
+    for line in dict.fromkeys(open(path, encoding='utf-8')):
+        kind, _game, k, hint = ast.literal_eval(line)
+        if kind == 'tries' and k.startswith(tuple(prefixes)):
+            text, hits = re.subn(rf"('{k}': \(True, \(.*\), )\d+\)", rf'\g<1>{hint[2]})', text)
+            n += hits
+    open(data, 'w', encoding='utf-8', newline='').write(text)
+    print(f'{n} hints patched')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] != ['--patch'] or len(sys.argv) < 4:
+        sys.exit(__doc__)
+    patch(sys.argv[2], sys.argv[3:])
