@@ -410,17 +410,6 @@ def _vars(x):
     return set().union(*map(_vars, x)) if isinstance(x, (tuple, list)) else set()
 
 
-def finds_other(x):
-    """Does instruction or expression `x` search for an object (core.REG_SETTING_CALLS), so that gname[8] is another one
-    after it (core._clobber_walk)? Not a search for gname[7]: a USEWITH handler's item in the pack leaves gname[8]."""
-    if isinstance(x, gplir.Instr):
-        n = C.REG_SETTING_CALLS.get(x.name)
-        if n is not None and len(x.args) > n and C.unwrap(x.args[n])[:3] != ('var', 'gname', 7):
-            return True
-        x = x.args
-    return isinstance(x, (list, tuple)) and any(map(finds_other, x))
-
-
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -1629,7 +1618,7 @@ class InitBuilder:
             seen.add(a)
             ins = ch.ins[i]; n = ins.name
             found = C.uses_register(ins, reg)
-            if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE') or reg == C.REG_OTHER and finds_other(ins):
+            if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
                 continue
             todo.extend(self.next_code(ch, ins))
         self.reg_reads[at] = found
