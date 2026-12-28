@@ -345,6 +345,19 @@ def click_next_blocks(point, oid, guard):
                            (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
+def point_off_set(pc):
+    """The action of an info point whose handler `pc` still has resume points to run: it is switched off after them."""
+    return f'SetGlobal("{pc}_OFF","LOCALS",1)'
+
+
+def point_off_block(pc, scope):
+    """The info point is switched off once its handler `pc` has ended: GemRB runs no script of a switched-off point, so
+    the resume points after a TriggerActivation(Myself,0) never ran (the award for the bust 3204)."""
+    return (f'// the info point is switched off when its handler has ended\nIF\n  Global("{pc}_OFF","LOCALS",1)\n'
+            f'  Global("{pc}","{scope}",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("{pc}_OFF","LOCALS",0)\n'
+            f'    {A.POINT_OFF}\nEND\n\n')
+
+
 CLICKED_COPY = 'DSCOPY'         # LOCALS of an info point: its click started the dialog
 
 
@@ -457,6 +470,7 @@ class InitBuilder:
         self.click_owner = click_owner   # non-actor info point oid when translating a click handler
         self.pc = pc             # resume variable of this script unit (0 = idle)
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
+        self.point_off_later = False     # a path switches its info point off and goes on (point_off_block)
         self.dying = False       # walking a unit the area script runs for a creature that died (dying_cut)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
@@ -1938,6 +1952,9 @@ class InitBuilder:
             own = self.pc if self.scope == 'GLOBAL' else f'{self.pc}{self.owner}'
             save, self.kept[self.resume_ids[rk]] = R.keep_locals(keys, own)
             actions.extend(save)
+        if A.POINT_OFF in actions:                         # it would stop this script: point_off_block
+            actions[:] = [point_off_set(self.pc) if x == A.POINT_OFF else x for x in actions]
+            self.point_off_later = True
         actions.append(f'SetGlobal("{pc}","{scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
@@ -6422,6 +6439,8 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             if click and getattr(h, 'tells_copy', False):
                 add(blocks, hkey, (order - 0.1, clicked_copy_block(oid)))
+            if h.point_off_later:                 # first in the script: before a click could start the handler again
+                add(blocks, hkey, (-3.6, point_off_block(h.pc, 'LOCALS' if own else 'GLOBAL')))
             made_of = ctx.click_next.get(oid) if h.click_point or click and letter == 'W' else None
             if made_of is not None and letter == 'W':
                 # before usewith_entry: the item used once more would make a second creature

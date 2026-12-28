@@ -601,12 +601,15 @@ def click_next_var(point):
     return f'TF{point}'
 
 
+POINT_OFF = 'TriggerActivation(Myself,0)'    # ends the point's script too: bafbuild.cut_to puts it off to the handler's end
+
+
 def _made_at_point(point, oid, ctx):
     """Creature `oid` made on the spot of info point `point`, which runs this script. The point is switched off, unless
     the creature can be used (a berry bush picked once, the switch 3314): then it keeps the point's clicks, as GemRB
     takes a click on a creature only at its feet, not on its picture (bafbuild.click_next_blocks). An object placed twice
     on one spot (the tapestry 1924) has a point for each, and TF<point> turns both over to the creature."""
-    done = 'TriggerActivation(Myself,0)'
+    done = POINT_OFF
     if any(h[0] for h in ctx.handlers.get(('U', oid), ())) and ctx.on_one_spot(ctx.region, point):
         ctx.click_next[point] = oid
         done = f'SetGlobal("{click_next_var(point)}","GLOBAL",1)'
