@@ -2509,7 +2509,7 @@ class DialogBuilder:
                             for t, was in flags.items() if isinstance(sets.get(t, was), int)]
                     out.append(Alt(('const', True) if i == last else f,
                                    acts + [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
-                self.states[idx]['trans'] = self.capped(self.continue_trans(out))
+                self.states[idx]['trans'] = self.capped(self.continue_trans(out, last_wins=True))
             finally:
                 self.depth -= 1
         return [Alt(('const', True), actions, idx)]
@@ -2842,9 +2842,11 @@ class DialogBuilder:
             self.reply_depth, self.reply_nest, self.frames = saved
 
     @staticmethod
-    def continue_trans(alts):
+    def continue_trans(alts, last_wins=False):
+        """The exits of a page that passes by itself. `alts` come from run(), where the earlier of two that hold wins;
+        last_wins: they already stand in GemRB's order (roll_page: _said puts `her wrist` behind `his`)."""
         alts = [a for a in alts if a.cond != ('const', False)]
-        if rolls_shadowed(alts):
+        if not last_wins and rolls_shadowed(alts):
             alts.reverse()
         alts.sort(key=lambda a: a.cond != ('const', True))      # unconditional first (lowest priority)
         return [{'text': a.label, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
