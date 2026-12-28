@@ -165,6 +165,17 @@ OBJECTS = {
     ('GPL ', 92): [(0x1115, 'ACCUM', ('var', 'gname', 7), ('name', 79))],
     ('GPL ', 93): [(0x145e, 'CREATE_INLOS_TRIGGER', ('var', 'gname', 8), ('name', 59))],
     ('GPL ', 137): [(0x10b0, 'ACCUM', ('special', 40), ('special', 44))],
+    # DS2: the pedestal with the last bust, the only one whose USE is 101@0x0483 (GPL 100@0x067a)
+    # ... the sarcophagi whose USE is 16@0x0357 are 3026, which another branch serves, and 1344 (MAS 67@0x008f, 0x0497)
+    ('GPL ', 16): [(0x052b, 'SET_OTHER', ('var', 'gname', 7), ('name', 1344)),
+                   (0x059c, 'SET_OTHER', ('var', 'gname', 7), ('name', 1344))],
+    # ... the spray bottle, the only item whose USE reaches it
+    ('GPL ', 119): [(0x082e, 'REQUEST', ('var', 'gname', 7), ('name', 30053))],
+    # ... the mound its loop's RANGE has just found (0x0157, 0x01fa)
+    ('GPL ', 244): [(0x018a, 'SET', ('special', 40), ('obj', 6550))],
+    # ... the opened chest 325@0x088c has just made "other"
+    ('GPL ', 325): [(0x08cb, 'GIVE', ('var', 'gname', 12), ('name', 2210))],
+    ('GPL ', 101): [(0x04fa, 'CREATE_NOORDERS_TRIGGER', ('var', 'gname', 7), ('name', 3202))],
     ('GPL ', 178): [(0x2a4, 'ACCUM', ('special', 40), ('obj', 173))],
 }
 

@@ -29,6 +29,8 @@ SITES = {
     # 14@0x0702-0x071f, a dialog's loop: from the 55 nearest to the party (14@0x06c3) on to the next within 20 cells
     (14, 0x06f8): (55, 261, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK])]),
 }
+# DS2: 96@0x0dce makes each body 5152 within 15 cells a 5154, and 0x0dda stores all of those away before the next scene
+DS2_SITES = {(96, 0x0dcb): (5152, None, 15, [('1', ['ActionOverride([@],DestroySelf())'])])}
 SPEAKER = {(104, 0x083e), (47, 0x01ec)}
 CHAIN = {(14, 0x06f8)}          # RANGE(gname[8], name(-A)): each pass measures from the one it found; the first from Player1
 # loops whose code behind them is in blocks of its own, which no longer know the creature's new name: it gets the orders here
@@ -57,11 +59,11 @@ CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that lo
 
 def translate(ch, k, env, chunk, ctx):
     """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
-    if C.GAME == 'ds2':
-        return alarm(ch, k, env, chunk, ctx)
     from translate import actions as A
     at = (chunk, ch.ins[k].addr)
-    if at in WHOLE:
+    if C.GAME == 'ds2' and at not in DS2_SITES:
+        return alarm(ch, k, env, chunk, ctx)
+    if C.GAME == 'ds1' and at in WHOLE:
         oid, new, most, addr = WHOLE[at]
         ins = ch.ins[ch.index(addr)]
         acts, why = A.map_action(gplir.Instr(ins.addr, ins.op, ins.name, [*ins.args[:2], ('name', oid)], ins.extra), env, chunk, ctx)
@@ -83,13 +85,14 @@ def translate(ch, k, env, chunk, ctx):
             out = [a for n in range(placed + 1, placed + CLONES + 1)
                    for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
         return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
-    if at not in SITES:
+    sites = SITES if C.GAME == 'ds1' else DS2_SITES
+    if at not in sites:
         return None
-    old, new, reach, orders = SITES[at]
+    old, new, reach, orders = sites[at]
     enc = R._Encoder(env, chunk, ctx)
     try:
         geo = enc.geometry()
-        me = enc.spoke_at() if at in SPEAKER else enc.point('Player1' if at in CHAIN else 'Myself')
+        me = enc.spoke_at() if at in SPEAKER else enc.point('Player1' if at in CHAIN or at in DS2_SITES else 'Myself')
         near = {f'p{o}': enc.point(f'"DS{o}"') for o in (1358, 1359) if any(f'{{p{o}}}' in c for c, _a in orders)}
         placed = ctx.times_placed(ctx.region, old)
         if placed or not ctx.copies(old)[1]:
@@ -107,7 +110,7 @@ def translate(ch, k, env, chunk, ctx):
     for i, (cond, acts) in enumerate(orders):
         cond = cond.format(me=me, geo=geo, **near)
         text = f'{"chain" if at in CHAIN else "each"}({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
-        stamp = [A._stamp(new, '[@]')] if i == 0 else []
+        stamp = [A._stamp(new, '[@]')] if i == 0 and new is not None else []
         out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
     return out + _end(ch, k, env, chunk)
 

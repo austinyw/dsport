@@ -348,11 +348,6 @@ class TooDeep(TooBig):
     less path sensitivity fail the same way (DS2 region 37: 87 dialogs, 5 tries each, none passed)."""
 
 
-class NotDoomed(Exception):
-    """A doomed try (DialogBuilder.doom) met something its cheap rest cannot follow: the driver builds the try again
-    in full (may_doom = False)."""
-
-
 class _NoChoice(Exception):
     """string_switch: the region does more than pick constant reply texts."""
 
@@ -476,14 +471,11 @@ class DialogBuilder:
         self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.num_calls = {}         # the ones the game computes as their page opens -> (actions, reads, chunk, ins)
-        self.may_doom = False       # stop the formula work once the try must end TooBig (doom; the driver sets it)
-        self.doomed = False
+        self.doomed = False         # doom() ended the build
         self.frames = []            # branch() calls in progress in this reply: [condition, side's condition, Alts so far,
                                     # their random ones (doom)]
         self.reply_nest = 0         # self.nest at this reply's start
         self.next_doom = 0          # self.runs before which doom() is not tried again
-        self.dry_memo = {}          # run_memo once doomed: key -> how many Alts at most
-        self.dry_len = {}           # once doomed: self.nest -> Alts its runs returned, at most
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
     # ---------------------------------------------------------------- helpers
@@ -769,15 +761,8 @@ class DialogBuilder:
             self.active.add(here)
         try:
             if self.nest > MAX_NEST:
-                raise NotDoomed(self.name) if self.doomed else TooDeep(self.name)
-            if self.doomed:
-                self.dry_len[self.nest] = 0
-            alts = self._memo_run(chunk, addr, stack, env, actions)
-            if self.doomed:                                # only how many there may be, not which (doom)
-                self.dry_len[self.nest - 1] = (self.dry_len.get(self.nest - 1, 0) + self.dry_len.pop(self.nest, 0)
-                                               + len(alts))
-                return []
-            return alts
+                raise TooDeep(self.name)
+            return self._memo_run(chunk, addr, stack, env, actions)
         finally:
             self.nest -= 1
             self.active.discard(here)
@@ -802,19 +787,10 @@ class DialogBuilder:
         hit = self.run_memo.get(key)
         if hit is None and (hit := self.run_memo.get(same)) is not None:
             self.exact.add(self.depth)
-        if hit is None and key in self.dry_memo:
-            self.copies += self.dry_memo[key]
-            self.dry_len[self.nest] = self.dry_memo[key]
-            if self.copies > MAX_COPIES:                   # an upper bound: the full walk may not get there
-                raise NotDoomed(self.name)
-            return []
         if hit is None:
             outer = self.depth in self.exact
             self.exact.discard(self.depth)
             alts = self._run(chunk, addr, stack, env, actions)
-            if self.doomed:
-                self.dry_memo[key] = self.dry_len.get(self.nest, 0) + len(alts)
-                return alts
             added = None if self.depth in self.exact else _added(alts, list(actions))
             self.run_memo[same if added is None else key] = (alts, added)
             if outer or added is None:
@@ -1706,15 +1682,14 @@ class DialogBuilder:
         f, _, out, _ = frame
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target, a.label))
-        if self.may_doom and not self.doomed and self.runs >= self.next_doom:
-            self.doomed = self.doom()
+        if not self.collapse and self.runs >= self.next_doom and self.doom():    # collapsed, the last tries: in full,
+            self.doomed = True                                                   # the TOO BIG line has their sizes
+            raise TooBig(self.name)
         # RandomNum re-rolls per evaluation, so a random switch is expressed by ordering:
         # cases carry RandomNum(n,k) only, the fall-through gets no condition (lowest priority).
         nf = frame[1] = ('const', True) if self.is_random(f) else C.negate(f)
         for a in self.run(chunk, else_addr, stack, e_env, actions):
             out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target, a.label))
-        if self.doomed:
-            return out
         return out if self.has_random(f) else self.merge_alts(out)
 
     def doom(self):
@@ -1722,11 +1697,9 @@ class DialogBuilder:
         Yes makes 80,736 alternatives, most of the time after the 256 it may have)? Alternatives already made count
         when no branch in progress can still merge them: merge_alts leaves a list with a RandomNum in it alone. So
         a few alternatives with a RandomNum (`ws`) are followed out through the conditions the branches will add to it.
-        A doomed try's alternatives do not matter any more, but its walk does: what it registers on the Ctx (scripts,
-        handlers, creatures) stays in the build. So the walk goes on to its end without the formula work (a quarter
-        of the time), then reply_run raises TooBig. Where the full walk could have ended or registered something
-        else it raises NotDoomed instead: a new state, cell tests (CellsTooBig, doubled limits), core.COMPLEMENT
-        (simplify results then depend on when they were made), MAX_COPIES, TooDeep (its TOO BIG line has the copies)."""
+        The try then ends at once: nothing it registered on the Ctx stays (driver._start_try). The driver picks the
+        next try from what this one met up to here. Not with cell tests met (the full walk may end in CellsTooBig) or
+        core.COMPLEMENT in use (simplify results then depend on when they were made)."""
         if not self.in_reply() or self.nest - self.reply_nest != len(self.frames) or C.CELL_TESTS or C.COMPLEMENT:
             return False
         total = sum(len(frame[2]) for frame in self.frames)
@@ -2031,12 +2004,8 @@ class DialogBuilder:
                 env.pop(k, None)
         names = [C.var_name(x[1], x[2], chunk) for x in (u, v)]
         stores = lambda n: [f'SetGlobal("{x}","GLOBAL",{n})' for x in names]
-        if self.doomed:
-            raise NotDoomed(self.name)                     # its exits multiply: dry_len would not know
         i, first = len(actions), stores(cases[0][1])
         exits = self.run(chunk, nxt, stack, env, actions + first)
-        if self.doomed:
-            raise NotDoomed(self.name)
         return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target,
                     a.label)
                 for f, n in cases for a in exits]
@@ -2255,8 +2224,6 @@ class DialogBuilder:
         return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
 
     def new_state(self, key, text):
-        if self.doomed:
-            raise NotDoomed(self.name)
         if len(self.states) >= (MAX_STATES_DS2 if C.GAME == 'ds2' else MAX_STATES) * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
@@ -2919,10 +2886,7 @@ class DialogBuilder:
         saved = self.reply_depth, self.reply_nest, self.frames
         self.reply_depth, self.reply_nest, self.frames = self.depth, self.nest, []
         try:
-            alts = self.run(*args)
-            if self.doomed:
-                raise NotDoomed(self.name) if C.CELL_TESTS or C.COMPLEMENT else TooBig(self.name)
-            return alts
+            return self.run(*args)
         finally:
             self.reply_depth, self.reply_nest, self.frames = saved
 
