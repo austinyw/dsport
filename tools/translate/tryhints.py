@@ -13,7 +13,8 @@ get slower after such changes, make the hints again:
 
 DS_TRY_HINTS=off: build without them. DS_TRY_HINTS=keep: a dialog whose hinted try still fits takes it, whatever its
 runs, and its new hint goes to DS_TRY_HINTS_OUT: after a change to a few dialogs, `tryhints.py --patch <file> <S009 ...>`
-puts those with that prefix into tryhints_data.py, without a search. DS_TRY_HINTS_OUT=<file>: append a line for each search (what try_hints.py reads).
+puts those with that prefix into tryhints_data.py, without a search. DS_TRY_HINTS_OUT=<file>: append a line for each search and
+each stale hint (what try_hints.py reads).
 """
 import ast, os, re, sys, zlib
 
@@ -65,7 +66,10 @@ def note_joins(game, job, joins, size, tried):
             f.write(f'{("joins", game, _join_key(job), (tuple(sorted(joins, key=repr)), size))!r}\n')
 
 
-def stale(what):
+def stale(what, kind, game, k):
+    if OUT:                                # its search may be too short to note: try_hints.py then drops the hint
+        with open(OUT, 'a', encoding='utf-8') as f:
+            f.write(f'{(kind, game, k, None)!r}\n')
     print(f'  {what}: its start hint no longer fits, searching (many of these: run tools/try_hints.py)', flush=True)
 
 
@@ -75,7 +79,7 @@ def patch(path, prefixes):
     text, n = open(data, encoding='utf-8', newline='').read(), 0
     for line in dict.fromkeys(open(path, encoding='utf-8')):
         kind, _game, k, hint = ast.literal_eval(line)
-        if kind == 'tries' and k.startswith(tuple(prefixes)):
+        if kind == 'tries' and hint and k.startswith(tuple(prefixes)):
             text, hits = re.subn(rf"('{k}': \(True, \(.*\), )\d+\)", rf'\g<1>{hint[2]})', text)
             n += hits
     open(data, 'w', encoding='utf-8', newline='').write(text)

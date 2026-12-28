@@ -590,7 +590,9 @@ Way = collections.namedtuple('Way', 'box outside inside')
 #           the part's exit box and the cell of the region it leads to. An arrival cell lies outside the exit box there,
 #           and no exit box touches a move trigger's box: GemRB clears the one trap an actor is in a tick late, so the
 #           Entered of a touching exit can come a script pass late and walk_in_guard drops it (seen in 1 of 6 walks)
-Part = collections.namedtuple('Part', 'name rects outdoor rooms ways walls ground links', defaults=((),) * 5)
+#   levels: a jump a script makes inside the region always leads to the other level (ds1-split-1e-levels' cliffs), so a
+#           talk used on both sides knows from its jump where the party stands
+Part = collections.namedtuple('Part', 'name rects outdoor rooms ways walls ground links levels', defaults=((),) * 5 + (False,))
 Link = collections.namedtuple('Link', 'out to_part back to_region')
 PARTS = {
     0x03: (                                               # Gedron
@@ -635,6 +637,10 @@ PARTS = {
                        Link((69, 62, 1, 5), (71, 64), (67, 62, 2, 5), (67, 64)),
                        Link((71, 76, 1, 4), (73, 78), (67, 77, 2, 3), (69, 78)),
                        Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
+    # The caves under the mountain ("We cannot follow you to the lower level."): two cliffs lead down, climbed by GPL 193's
+    # boxes (17,66 <-> 17,69 and 59,72 <-> 59,75). Each area shows the face of the cliff (rows 67..68 and 73..74).
+    0x1E: (Part('lower level', ((0, 68, 24, 30), (24, 50, 20, 48), (44, 74, 34, 24), (78, 52, 50, 46)), False,
+                walls=((0, 67, 24, 2), (44, 73, 34, 2), (84, 49, 12, 3)), levels=True),),
     # Over the sewer wall, which one climbs (GPL 120@0x0b00: a TELEPORT, so no links); both areas show its rows 13 and 14.
     0x28: (Part("the Red Slaad's room", ((0, 0, 42, 14),), False, walls=((0, 13, 42, 2),)),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),

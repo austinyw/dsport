@@ -275,6 +275,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         if isinstance(n, int) and 0 < n < 1000:
             return [f'PlaySoundNotRanged("SPCH{n}")'], None
         return [], 'SPEECH with a computed line'
+    if code == 49 and empties_clicked(ins, chunk) and env.get('_click_owner') is not None:
+        return [f'SetGlobal("{clicked_gone_var(env["_click_owner"])}","GLOBAL",1)'], None
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         to = env.pop('_voucher_to', None)
         form = C.amount_form(ins.args[3], env, chunk) if to and C.static(ins.args[2], env, chunk) == 1 else None
@@ -641,6 +643,39 @@ def clicked_at_var(src):
     return f'TC_{src}'
 
 
+# The handler of scenery placed several times whose CLONE stands at the clicked copy: (game, chunk, GETXY of "other") ->
+# (the SET_OTHER(gname[7]) the handler starts with, the scenery). The four sarcophagi 1344 of region 43 are info points, so
+# nothing is named "DS1344"; the first statement, still in the clicked point's script, notes where that point stands
+CLICKED_CELLS = {('ds2', 16, 0x05ab): (0x0357, 1344)}
+
+
+def notes_clicked(ins, env, chunk):
+    """The scenery whose clicked copy `ins`, the first statement of its handler, notes (CLICKED_CELLS), or None."""
+    return next((src for (game, ch, _), (at, src) in CLICKED_CELLS.items()
+                 if (game, ch, at) == (C.GAME, chunk, ins.addr) and env.get('_click_owner') == src), None)
+
+
+# REQUEST(49, gname[7], 7, 1) of a pedestal placed twice: the clicked one's bust is taken, and its handler (0x03f9) and its
+# LOOK (0x07f3 reads the same note) have nothing more for the party. Notes are kept per object id, so its point goes off
+EMPTIED = {('ds2', 101, 0x044f)}
+
+
+def empties_clicked(i, chunk):
+    """Does instruction `i` of `chunk` note on the clicked copy that it is empty now (EMPTIED)?"""
+    return (C.GAME, chunk, i.addr) in EMPTIED and i.name == 'REQUEST'
+
+
+# The niche 5140 of region 3A takes three stones; 5140 + 1, 2 and 4 for each (GPL 91@0x0a4b-0x0a65) is its picture then.
+# The script on its point (bafbuild.niche_blocks) shows the picture whose id this global holds
+NICHE, NICHE_POINT = 'DSNICHE', 5140
+
+
+def opens_clicked(i):
+    """DS2 GPL 325@0x088c: the clicked chest 5508, "other" since 325@0x0716, becomes the open one 2210."""
+    return C.GAME == 'ds2' and i.name == 'REQUEST' and len(i.args) > 2 and i.args[0] == ('num', 9) and \
+        _unwrap(i.args[1])[:3] == ('var', 'gname', C.REG_OTHER1) and _object_id(i.args[2]) == 2210
+
+
 def clicked_gone_var(src):
     """1: a dialog made something else of that copy."""
     return f'TG_{src}'
@@ -792,7 +827,8 @@ def _party_register(ins, env, chunk, ctx, off, ch):
     in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
     74@0x0059), as FIGHT is no action here."""
     who = _unwrap(ins.args[ENTITY[ins.name][1]])
-    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) not in (
+            ('Player1',) if C.GAME == 'ds1' else ('Player1', 'LastTrigger')):       # DS2: a move box (GPL 211@0x02d3)
         return False
     if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
         return True
@@ -1255,6 +1291,68 @@ def mask_step(ins, env, chunk):
 # gnum[101] = 2 where he agreed to half as much again, 1 where he did not (0x029a runs only above 1).
 VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
 VALUE_FORKS_DS1 = {(159, 0x029a): (('var', 'gnum', 101), (2,)), (159, 0x056d): (('var', 'gnum', 101), (1, 2))}
+
+
+# DS2 GPL 9, the fall through a grate of the arena (region 43). Every grate lies in room 2 (gnum[13] & 15; its border,
+# GPL 21@0x0364, holds all the boxes of MAS 67), so gnum[13] is known where GPL 21@0x0001 clears the room the
+# party falls from (at its COMPARE: a page before it forgets what the call knew).
+# (chunk, address) -> (the variable, its bits set, its bits clear, the place the routine returns to).
+KNOWN_BITS = {(21, 0x008e): (('var', 'gnum', 13), 2, 13, (9, 0x15aa))}
+# What GPL 21@0x0001 does to the creatures of room 2 there prints nothing: a script runs it, as its tests multiplied the
+# transition (22 MB). What sets gflag[34] between the two parts (0x011c) stays in the dialog, whose later code reads it.
+# (chunk, address) -> (the end of the part that a script runs whole, the place its routine returns to or None).
+SCRIPT_PARTS = {(21, 0x00a0): (0x011c, (9, 0x15aa)), (21, 0x0143): (0x0184, (9, 0x15aa))}
+# lnum[8] at this COMPARE, the room below: the five grates that open (3090) lead to 1, 3, 4 and 7. Those over 2 and 255
+# (all 3091, "set solidly into the stone") never open: no fall.
+FALLS = {(9, 0x15b3): (('var', 'lnum', 8), (1, 3, 4, 7))}
+
+
+def falls(ins, env, chunk):
+    """[(formula, {key: value})] for a COMPARE of FALLS, one way per value it can have (the last one for any other); [] when
+    it has none of them; None: no such COMPARE, or the value is known."""
+    u, vals = FALLS.get((chunk, ins.addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    if u is None:
+        return None
+    key = C.var_key(u, chunk)
+    if key in env:
+        return None if type(env[key]) is not int or env[key] in vals else []
+    return [(f, {key: x}) for f, x in _value_cases(u, vals, env, chunk)]
+
+
+def know_bits(ins, env, chunk, stack):
+    """Notes in env what KNOWN_BITS says holds at `ins`."""
+    v, on, off, back = KNOWN_BITS.get((chunk, ins.addr), (None, 0, 0, None))
+    if v is None or C.GAME != 'ds2' or not stack or stack[-1] != back:
+        return
+    old = env.get(C.var_key(v, chunk))
+    if old is None or C.is_bits(old) and len(old) == 3:
+        _, s, c = old or ('bits', 0, 0)
+        env[C.var_key(v, chunk)] = ('bits', s & ~off | on, c & ~on | off)
+
+
+# GPL 9's noises at a grate and its disarmed trap: one page with the rolled text in a token (DialogBuilder.roll_page) in every
+# try, not only in a collapsed dialog: forked, "With a skillful twist of her wrist, .." came on three pages.
+ROLLED_PAGES = {(9, 0x089a), (9, 0x1127)}
+
+
+def rolled_page(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in ROLLED_PAGES
+
+
+# Places in a DS2 fall where the dialog goes on from a page of its own (dsrc.HELPER, passes by itself): room 2 is cleared,
+# the room below is filled; the party leaves behind the last. Without them the tests of the parts multiplied: 2,880 exits
+# on one page, a dialog of 22 MB that GemRB took 11 s to open.
+PAGE_BREAKS = {(9, 0x160c), (9, 0x1648)}
+
+
+def page_break(ins, chunk):
+    return C.GAME == 'ds2' and (chunk, ins.addr) in PAGE_BREAKS
+
+
+def script_part(ins, chunk, stack):
+    """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
+    return stop if back is None or stack and stack[-1] == back else None
 
 
 def value_forks(ins, env, chunk):
@@ -2019,6 +2117,20 @@ def _damage_amount(e, env, chunk):
     return None
 
 
+# The grappling hook that slips (GPL 16@0x09bf) smashes the first member but the thrower who has more than 10 hit points:
+# his name is printed, then DAMAGE(gname[12]) at 0x0ae1. A path per member makes the climbing dialogs (100 MB) too big to
+# build, so one call picks him in the game: his id and his name go to the variable and the token C.HOOK_HIT.
+HOOK_HITS, HOOK_HURTS = (16, 0x09e4), (16, 0x0ae1)
+THROWER = 100001                            # Player1 (DSExpr.PC + 1)
+
+
+def hook_hits(ctx):
+    from translate import runtime as R
+    test = f'if(and(ne(member(),{THROWER}),gt(mst(0),10)),let({C.HOOK_HIT},member()),0)'
+    return [f'SetToken("{C.HOOK_HIT}",{ctx.string_ref("...")})'] + \
+        R._call([], f'do(let({C.HOOK_HIT},0),name({C.HOOK_HIT},{test}))', ctx)
+
+
 def _damage_actions(ins, env, chunk, ctx):
     """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0). gname[6] of a door's
     USE handler is the member at the door (GPL 138@0x0249 'You hurt your shoulder', as in _award), not the door."""
@@ -2027,6 +2139,10 @@ def _damage_actions(ins, env, chunk, ctx):
         if oid is not None and abs(oid) not in C.MINDS:
             ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
     amt = _damage_amount(ins.args[1], env, chunk)
+    if C.GAME == 'ds2' and (chunk, ins.addr) == HOOK_HURTS and not _obj_ref(ins.args[0], env, chunk, ctx):
+        from translate import fields, runtime as R
+        acts = fields._run(ctx, env, chunk, lambda enc: f'dmg(g({C.HOOK_HIT}),{R._coord(enc, ins.args[1])})')
+        return (acts, None) if acts else ([], f'{ins.name} of a computed amount')
     if amt is None:
         from translate import fields
         acts = fields.damage_actions(ins, env, chunk, ctx)
@@ -2134,6 +2250,12 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if (C.GAME, chunk, ins.addr) in CLICKED_CELLS:          # gname[1..3] = the cell of the clicked copy
+            src = CLICKED_CELLS[(C.GAME, chunk, ins.addr)][1]
+            for k in C.GETXY_KEYS:
+                env.pop(k, None)
+            env.update({C.CELL_OF: 7, '_click_host': src, '_click_at': clicked_at_var(src)})
+            return [], None
         if _static_object_id(ins.args[0], env, chunk) in getattr(ctx, 'no_ojff', ()):
             # an object with no OJFF never exists: the GETXY service (0x22ce6) finds nothing and leaves gname[1..3]
             # as they were (GPL 1@0x104e GETXY(3340) after TRANSFORM 560 -> 3340; ds2-clone-after-missing-getxy)
@@ -2399,6 +2521,14 @@ def _map_action(ins, env, chunk, ctx):
         # once); it only makes the first member "other"
         C.set_register(env, C.REG_OTHER, 'Player1')
         return [], None
+    if n == 'SET_OTHER' and (src := notes_clicked(ins, env, chunk)) is not None:
+        del env['_click_owner']
+        acts, why = _map_action(ins, env, chunk, ctx)
+        env['_click_owner'] = src
+        return [f'SaveObjectLocation("GLOBAL{clicked_at_var(src)}","",Myself)'] + acts, why
+    if n == 'SET_OTHER' and C.GAME == 'ds2' and (chunk, ins.addr) == HOOK_HITS:
+        C.set_register(env, C.REG_OTHER1, None)
+        return hook_hits(ctx), None
     if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
@@ -2445,6 +2575,10 @@ def _map_action(ins, env, chunk, ctx):
                 if ref is not None:
                     return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if (C.GAME, chunk, ins.addr) == ('ds2', 91, 0x0a65):
+                return [f'SetGlobal("{NICHE}","GLOBAL",0)', f'AddGlobals("{NICHE}","{C.var_name("lnum", 1, chunk)}")'], None
+            if opens_clicked(ins) and env.get('_click_owner') is not None:
+                return _transform_clicked(env['_click_owner'], oid, env, ctx), None
             if ins.args[1][0] == 'name' and oid is not None and item_swap(ins.args[1][1], ctx) == oid:
                 return [f'SetGlobal("{swap_var(ins.args[1][1])}","GLOBAL",1)'], None
             src = C.obj_id(ins.args[1], env, chunk)
@@ -2507,6 +2641,11 @@ def _map_action(ins, env, chunk, ctx):
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
+            if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
+                    not ctx.placed_actor(env['_owner'][0]):
+                # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e), and the handler goes with it
+                src = env['_owner'][0]
+                return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
                                                                                    ('var', 'gname', 7)):
                 return _transform_clicked(src, oid, env, ctx), None

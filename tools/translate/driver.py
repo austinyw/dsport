@@ -7,7 +7,7 @@ import areaproj, buildslots, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, foldarith, gamelevel, hostilesight, idvars, runtime, stores, submaps, tryhints
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -1070,7 +1070,7 @@ START_WIDEN_1 = {('ds1', 'G1200001')}
 # What sets one try apart. `tests` = (core.RAND_CMP, core.PENDING_BITS), `scratch` = core.SCRATCH_BITS, `keeps` =
 # core.READ_KEEPS_OTHER, `levels` = gamelevel.FORK; the rest are DialogBuilder fields, see _build_tries
 Try = collections.namedtuple('Try', 'widen collapse forks tests copies scratch pics cells loads drop auto_close '
-                                    'unmarked live_marks keeps may_doom conds levels', defaults=(True, True))
+                                    'unmarked live_marks keeps conds levels', defaults=(True, True))
 
 
 def _start_try(ctx, name, t, holder):
@@ -1083,7 +1083,7 @@ def _start_try(ctx, name, t, holder):
     b = DialogBuilder(ctx, name, t.widen, t.collapse)
     b.fork_sets, b.cells, b.pic_actions, b.fork_loads = t.forks, t.cells, t.pics, t.loads
     b.var_copies, b.drop_dead, b.auto_close, b.unmarked = t.copies, t.drop, t.auto_close, t.unmarked
-    b.live_marks, b.may_doom = t.live_marks, t.may_doom
+    b.live_marks = t.live_marks
     b.fork_conds, gamelevel.FORK, gamelevel.MET = t.conds, t.levels, False
     b.settings = t
     holder[:] = [b]                  # only the last: a too-big builder holds a lot of memory
@@ -1110,11 +1110,9 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
     except TooBig:
         if not fits and b.runs == hint[2]:
             raise
-    except NotDoomed:
-        pass
     finally:
         C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
-    tryhints.stale(f'dialog {name}')
+    tryhints.stale(f'dialog {name}', 'tries', ctx.game, tryhints.key(item))
     return False, None
 
 
@@ -1158,7 +1156,6 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
     unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
     live_marks = False           # marks whose test changes stay (DialogBuilder.drop_changed_marks)
     keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
-    may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
         level = (top, True)      # the poorest (cell tests, scratch bits) queued
         probe = None             # the queue to go on with if this first try with poorer tests fits
@@ -1175,9 +1172,7 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
                 if holder:
                     runs[0] += holder[-1].runs
                 b = _start_try(ctx, name, Try(widen, collapse, forks, tests, copies, scratch, pics, cells, loads, drop,
-                                              auto_close, unmarked, live_marks, keeps,
-                                              may_doom and not collapse, conds, gamelevel.FORK),    # the last tries' sizes: the TOO BIG line
-                               holder)
+                                              auto_close, unmarked, live_marks, keeps, conds, gamelevel.FORK), holder)
                 if name in DLG_TIME:
                     started = time.perf_counter()
                     outcome = 'ok'
@@ -1194,10 +1189,6 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
                     if probe is None:
                         return built
                     queue, probe = probe, None
-                except NotDoomed:
-                    outcome, may_doom = 'NotDoomed', False
-                    queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
-                    continue
                 except (CellsTooBig, TooBig) as ex:
                     outcome = type(ex).__name__
                     # Doomed with one state: the dead values would only split its runs (no other state to widen),

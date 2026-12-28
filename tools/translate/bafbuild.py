@@ -356,6 +356,25 @@ def clicked_copy_block(oid):
             f'    SetGlobal("{CLICKED_COPY}","LOCALS",0)\n    TriggerActivation(Myself,0)\nEND\n\n')
 
 
+# Scenery placed several times whose sight handlers follow each other: INLOS, then NOTINLOS of the same object, then INLOS
+# (DS2 GPL 311, the grave mouth 5860 of region 34). The copies share the trigger's variable, so only the copy the party came
+# to may find that they have left: for the others they are out of sight all the time
+SEEN_BY_COPY = {('ds2', 5860)}
+SEEN = 'DSSEEN'                 # LOCALS of its sensor: 1 the party came to this copy, 2 its NOTINLOS handler runs
+
+
+def seen_by_copy(kind, var, guard):
+    """-> (the guard of a sight handler of such scenery, the block before it, the block behind it or None)."""
+    def block(checks, value, more=''):
+        return ('IF\n' + ''.join(f'  {t}\n' for t in checks)
+                + f'THEN\n  RESPONSE #100\n    SetGlobal("{SEEN}","LOCALS",{value})\n{more}END\n\n')
+    go = '    Continue()\n'
+    if kind == 'CREATE_INLOS_TRIGGER':
+        return guard, block([var] + guard, 1, go), None
+    return (guard + [f'Global("{SEEN}","LOCALS",2)'], block([var] + guard + [f'Global("{SEEN}","LOCALS",1)'], 2, go),
+            block([f'Global("{SEEN}","LOCALS",2)', f'!{var}'], 0, go))
+
+
 def makes_creature(ctx, chunk, addr):
     """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into a creature (the body of a robbed
     grave, GPL 324@0x0269)?"""
@@ -363,6 +382,15 @@ def makes_creature(ctx, chunk, addr):
         oid = A._object_id(i.args[2]) if _transform_clicked_ins(i) and len(i.args) > 2 else None
         return oid is not None and A.becomes_creature(oid, ctx)
     return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'makes_creature', hit=hit)
+
+
+def niche_blocks(ctx):
+    """The niche's point shows the picture with the stones the party has put in (actions.NICHE), instead of the last one."""
+    ids = range(A.NICHE_POINT + 1, A.NICHE_POINT + 8)
+    return '// GPL 91@0x0a65: the niche with the stones put in\n\n' + '\n'.join(
+        f'IF\n  Global("{A.NICHE}","GLOBAL",{new})\nTHEN\n  RESPONSE #100\n    SetGlobal("{A.NICHE}","GLOBAL",0)\n'
+        + ''.join(f'    ActionOverride("{C.obj_script_name(o)}",DestroySelf())\n' for o in ids if o != new)
+        + f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\nEND\n' for new in ids)
 
 
 def point_turn_blocks(oid, made, ctx):
@@ -378,7 +406,7 @@ def point_turn_blocks(oid, made, ctx):
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
-            and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
+            and (A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)) or A.opens_clicked(i)))
 
 
 def _owner_read(x):
@@ -742,10 +770,14 @@ class InitBuilder:
         # identical dialog copy per clicked object (DS1: S137A2F8 became S137A2F9 and usewith_infopoint
         # failed; GPL 8@0x0b22 / 0x0b48 / 0x01e1 got a copy per wardrobe and chest info point).
         if '_click_owner' in env:
-            if C.reads_reg_from(self.ctx, key[1], addr, f"nextto_{env['_click_owner']}", [(k[1], a) for k, a in stack],
-                                hit=lambda i: C.has_call(i, lambda c: C.nextto_clicked(c, env['_click_owner']))) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
-                    self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
-                    hit=_transform_clicked_ins)):
+            path = [(k[1], a) for k, a in stack]
+            empties = any(A.empties_clicked(i, key[1]) for i in ins) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'empties_clicked', path, hit=lambda i: A.empties_clicked(i, key[1]))
+            nextto = C.reads_reg_from(
+                self.ctx, key[1], addr, f"nextto_{env['_click_owner']}", path,
+                hit=lambda i: C.has_call(i, lambda c: C.nextto_clicked(c, env['_click_owner'])))
+            if empties or nextto or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
+                    self.ctx, key[1], addr, 'transform_clicked', path, hit=_transform_clicked_ins)):
                 regs['_click_owner'] = src = env['_click_owner']
                 if C.GAME == 'ds2':                      # which copy, for a creature made of it
                     actions += [f'SaveObjectLocation("GLOBAL{A.clicked_at_var(src)}","",Myself)',
@@ -1055,7 +1087,7 @@ class InitBuilder:
                 self.walk_units(key, addr, first)
                 fits = not lost & self.done
             else:
-                tryhints.stale(f'script {self.pc}')
+                tryhints.stale(f'script {self.pc}', 'joins', self.ctx.game, tryhints._join_key(job))
             del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
             if fits:
                 self.units, self.dying_units = units, got[4]
@@ -1226,6 +1258,7 @@ class InitBuilder:
             env0['_usewith_point'] = self.owner         # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            env0['_click_here'] = self.click_owner         # not passed on to dialogs: Myself is the clicked copy here
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
                 env0['_click_point'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -4158,6 +4191,30 @@ def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
 
 
+OWN_WALK = re.compile(r'    MoveToPoint(?:NoInterrupt)?\(\[\d+\.\d+\]\)$')
+COUNT_UP = re.compile(r'    IncrementGlobal\("(\w+)","GLOBAL",1\)$')
+
+
+def count_before_walk(text):
+    """The copies of an object that take turns on a counter their handler tests (GPL 200@0x091b: 51's four become 254, 135,
+    254, and the last stays): GOXY is an order and the count behind it goes up at once, but MoveToPoint holds the rest of
+    the list until its walker is there, and by then all four had read the old count. So the count goes before the walk."""
+    out, test, walk = [], set(), None
+    for ln in text.split('\n'):
+        if ln == 'IF':
+            test, walk = set(), None
+        elif walk is None and (m := re.match(r'  !?Global\("(\w+)","GLOBAL",\d+\)$', ln)):
+            test.add(m[1])
+        elif walk is None and OWN_WALK.match(ln):
+            walk = len(out)
+        elif walk is not None and (m := COUNT_UP.match(ln)) and m[1] in test:
+            out.insert(walk, ln)
+            walk += 1
+            continue
+        out.append(ln)
+    return '\n'.join(out)
+
+
 def own_hunt_block(oid):
     """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
     script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
@@ -6187,6 +6244,8 @@ def translate_inits(ctx, regions, src_dir):
                             add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(o)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
+                    if C.GAME == 'ds2' and oid == A.NICHE_POINT and i == 0:
+                        add(blocks, ('click', (rid, coid)), (-3.5, niche_blocks(ctx)))
                     if made := A.point_turns(oid, ch, ctx) if ch in ctx.g.types.get('GPL ', {}) else ():
                         add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx)))
                     if both and (rid, oid) not in here_done:
@@ -6353,6 +6412,11 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
+            if sensor and letter == 'L' and (C.GAME, oid) in SEEN_BY_COPY:
+                guard, before, behind = seen_by_copy(kind, var, guard)
+                add(blocks, hkey, (order - 0.05, before))
+                if behind:
+                    add(blocks, hkey, (order - 0.04, behind))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
@@ -6363,6 +6427,8 @@ def translate_inits(ctx, regions, src_dir):
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
+            if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
+                text = count_before_walk(text)
             if own:                               # the other copies run this script too: its resume point is this one's
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
