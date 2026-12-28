@@ -4198,6 +4198,13 @@ def fight_over_blocks(tv, rid):
 # fight too, so without a wait every round came on top of the one before.
 AFTER_FIGHT = {(94, 0x0fdf)}
 
+# No-orders handlers that run in the area script of every region that registers them, not only the first (second_hosts):
+# {game: {(object, chunk, offset)}}. DS1's object 1357 is the clock of the castle alarm: MAS 28 (region 1C) and MAS 29
+# (1D) both register GPL 10@0x012d, which brings Tara where the party is. Both area scripts can be running (GemRB keeps
+# an area going after the party left it), so its blocks run only where Player1 is. While the clock runs there is nothing
+# to do: such a path gets no block, which without a Continue() would hold back the rest of the script for two minutes.
+REGION_CLOCKS = {'ds1': {(1357, 10, 0x012d)}}
+
 
 def after_fight_latch(tv, i):
     """(latch variable, area block): notes a fight while handler `i` of trigger variable `tv` is registered."""
@@ -5925,23 +5932,28 @@ def translate_inits(ctx, regions, src_dir):
     # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
     # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration).
     # A handler of DS2's game events, which no region places, runs in the area script of each of them (GPL 218@0x0001
-    # in 3D and 3E; task ds2-death-handler-second-region)
+    # in 3D and 3E; task ds2-death-handler-second-region). So does a clock of REGION_CLOCKS.
     second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
 
-    def second_clicks():
-        """[((letter, oid), i, region)] of the click and game event handlers' other regions that have none yet."""
+    region_clocks = REGION_CLOCKS.get(C.GAME, ())
+
+    def second_hosts():
+        """[((letter, oid), i, region)] of the click, game event and clock handlers' other regions that have none yet."""
         out = []
         for (letter, oid), hs in list(ctx.handlers.items()):
-            if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
+            if letter not in CLICK_ORDER + 'WN' or C.item_res(oid) is not None:
                 continue
             event = C.GAME == 'ds2' and letter == 'U' and oid in (DS2_FIGHT_OVER, DS2_DEATH)
             for i, h in enumerate(hs):
+                clock = letter == 'N' and (oid, *h[:2]) in region_clocks
+                if letter == 'N' and not clock:
+                    continue
                 if event and (not h[0] or empty_handler(ctx, *h[:2])):    # GPL 24@0x0001 switches the event off
                     continue
                 for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
                     a = ctx.areas.get(r)
                     if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
-                            and hasattr(a, 'region') and (event or oid not in placed_in.get(r, ())
+                            and hasattr(a, 'region') and (event or clock or oid not in placed_in.get(r, ())
                                                           and object_boxes(a, ctx.scale, oid)):
                         out.append(((letter, oid), i, r))
         return out
@@ -5956,7 +5968,7 @@ def translate_inits(ctx, regions, src_dir):
         3E's object 3113 (GPL 197) in the code that sends the party there."""
         h = ctx.handlers[(letter, oid)][i]
         places = lambda r: hasattr(ctx.areas.get(r), 'region') and bool(object_points(ctx.areas[r], ctx.scale, oid))
-        if letter not in CLICK_ORDER + 'W' and C.item_res(oid) is None and not places(h[4]):    # clicks: second_clicks
+        if letter not in CLICK_ORDER + 'W' and C.item_res(oid) is None and not places(h[4]):    # clicks: second_hosts
             for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
                 if r in area_text and places(r):
                     print(f'  handler {i + 1} of {letter}{oid} (GPL {h[0]}@{h[1]:#06x}) runs in region {r:02X}, not {h[4]:02X}')
@@ -5965,7 +5977,7 @@ def translate_inits(ctx, regions, src_dir):
         return h[4]
 
     def hosts_of(pending):
-        """(handler, host, region) of each pending handler, whose entry has a region only from second_clicks.
+        """(handler, host, region) of each pending handler, whose entry has a region only from second_hosts.
         Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
         for (letter, oid), i, *second in pending:
             if second:
@@ -6005,7 +6017,7 @@ def translate_inits(ctx, regions, src_dir):
                     or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host))]
             if not redo:
                 # last, so the scripts of the handlers' first regions keep their names (<AREA><nn>)
-                pending = second_clicks()
+                pending = second_hosts()
                 if not pending:
                     break
             for hk in redo:                    # take the area version back; the next pass hosts it on the actor
@@ -6203,6 +6215,8 @@ def translate_inits(ctx, regions, src_dir):
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
+                if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
+                    guard = guard + ['InMyArea(Player1)']
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
                     seen, latch = after_fight_latch(A.trig_var(letter, oid), i + 1)
                     add(blocks, ('area', rid), (-5, latch))
@@ -6263,6 +6277,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = h.build_handler(ch, off)
             finally:
                 C.WALKER_FACING, C.CLICK_FACING, C.OWN_COPY = None, False, None
+            if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
+                hu = [(uid, [p for p in paths if p[1]]) for uid, paths in hu]     # the paths exclude each other
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
