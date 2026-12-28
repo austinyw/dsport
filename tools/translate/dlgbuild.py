@@ -30,9 +30,20 @@ END = 'END'
 BLANK = '...\0'      # the text of a page whose original prints only blank lines, until build() ends (blank_pages)
 # actions no player notices when nothing follows them: a chunk's own locals and the OTHER register
 _NO_EFFECT = re.compile(r'SetGlobal\("(?:L\d{3}[FNB]\d\d|DS_OTHER1)"')
+_ROLL = re.compile(r'RandomNum\([^)]*\)')
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
+
+
+def rolls_shadowed(alts):
+    """Does a page's exit with a roll stand before one that may hold with it? branch() leaves the fall-through of a roll
+    without the roll's negation: the earlier alternative is meant to win, but GemRB passes a page by its last true exit.
+    The fall-through that shares a condition with the roll (`c & RandomNum(4,4)`, then `c`) always won: GPL 49's beam
+    never came in a fight (task ds1-organ-cannot-be-played). The caller then puts them in reverse."""
+    rolls = [frozenset(_ROLL.findall(C.formula_text(a.cond))) for a in alts]
+    return any(r and any(q <= r and b.cond != ('const', True) for q, b in zip(rolls[i + 1:], alts[i + 1:]))
+               for i, r in enumerate(rolls))
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -226,6 +237,14 @@ REPLY_TAIL_TRIAL = frozenset(
     + ['S096' + s for s in ('07F2', '10CC', '15B1', '3AA1', '4F8F', '5719', '8F55', 'A235', 'B50B', 'E97F', 'EFF1',
                             'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') == '1' else frozenset()  # opt-in: see the task's Result
 
+# Conditions the game computes on a helper page that waits for the actions before them (DialogBuilder.computed): distances
+# and lines of sight between two others (task ds2-untranslated-cells-and-distances), and 244@0x0106, the test behind one.
+# Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes.
+WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
+    21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079,), 164: (0x02AD,),
+    244: (0x00E4, 0x0106), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
+MAX_WAITS = 40              # such pages in one dialog
+
 # GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
 # DS_REPLY_TAIL says: (game, chunk, address). DS2 GPL 218@0x077c takes the party through the volcano temple's door, out or
 # in by the side it stands on (@0x07ba `gname[1] > 44`). The door's question is too big a dialog to test a cell as well and
@@ -410,6 +429,7 @@ class DialogBuilder:
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
         self.run_memo = {}          # see _memo_run
+        self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
         self.todo = []
         self.roots = []             # (cond formula, state)
@@ -658,12 +678,13 @@ class DialogBuilder:
             # each copy known or overwritten doubled the menu states (G1720001 -> TooBig)
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
+            # so is the mode the handler ran in (_mode, bafbuild.know_mode)
             # so is what the move box that fired answers (bafbuild.box_cells)
             # and the literals a tested string is known not to be (core.string_test_seed)
             # and the search a flag's global may stand for (core.search_flag_set), or the test of an IF (flag_cases)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch', '_strt', '_mark', C.BOX_CELLS))) or
+                                                                  '_owner', '_actor', '_mode', '_srch', '_strt', '_mark', C.BOX_CELLS))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
@@ -1551,7 +1572,8 @@ class DialogBuilder:
             acts = R.before_page(first, got[0], got[2])    # `lnum[4] += 2` ahead of the test (GPL 210@0x06d6)
         if got is not None and immediate(got[0]) and (acts is None or acts[:len(actions)] != actions):
             self.exact.add(self.depth)                     # what became of the call depends on every pending action
-        if acts is None:
+        waits = acts is None and got is not None and (C.GAME, chunk, ins.addr) in WAIT_FOR and immediate(got[0])
+        if acts is None and not waits:
             return None
         key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
         idx = self.memo.get(key)
@@ -1568,6 +1590,18 @@ class DialogBuilder:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
             finally:
                 self.depth -= 1
+        if waits:
+            # the actions before it take time or change what the call reads (GPL 297@0x0045: the office door opens, then
+            # GET_LOS looks through it): a helper page passes once they are done, and the call runs on the way out of it
+            key = ('waits',) + key
+            first = self.memo.get(key)
+            if first is None:
+                self.waits += 1
+                if self.waits > MAX_WAITS and not self.collapse:
+                    raise TooBig(self.name)                # each page keeps the sizes down that would say so (S2383027)
+                first = self.new_state(key, HELPER)
+                self.states[first]['trans'] = self.continue_trans([Alt(('const', True), got[0], idx)])
+            return [Alt(('const', True), list(actions), first)]
         return [Alt(('const', True), acts, idx)]
 
     def exit_guard(self, chunk, then_addr):
@@ -2497,7 +2531,7 @@ class DialogBuilder:
                             for t, was in flags.items() if isinstance(sets.get(t, was), int)]
                     out.append(Alt(('const', True) if i == last else f,
                                    acts + [f'SetToken("{tok}",{self.ctx.string_ref(text or " ")})'], alts[0].target))
-                self.states[idx]['trans'] = self.capped(self.continue_trans(out))
+                self.states[idx]['trans'] = self.capped(self.continue_trans(out, last_wins=True))
             finally:
                 self.depth -= 1
         return [Alt(('const', True), actions, idx)]
@@ -2830,8 +2864,12 @@ class DialogBuilder:
             self.reply_depth, self.reply_nest, self.frames = saved
 
     @staticmethod
-    def continue_trans(alts):
+    def continue_trans(alts, last_wins=False):
+        """The exits of a page that passes by itself. `alts` come from run(), where the earlier of two that hold wins;
+        last_wins: they already stand in GemRB's order (roll_page: _said puts `her wrist` behind `his`)."""
         alts = [a for a in alts if a.cond != ('const', False)]
+        if not last_wins and rolls_shadowed(alts):
+            alts.reverse()
         alts.sort(key=lambda a: a.cond != ('const', True))      # unconditional first (lowest priority)
         return [{'text': a.label, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
 

@@ -229,7 +229,19 @@ def request_subs():
     # FIRST_STRIKE: +30 on d100-like initiative for a side means it acts first. GemRB: an attack round starts after
     # weapon speed - IE_PHYSICALSPEED + (d6 - 4), clamped to 0-10 (Actor::PerformAttack): +13 / -13 gives 0 / 10
     return {'DSFSTR0': [buff(190, R.FIRST_STRIKE_SECS, 13)], 'DSFSTR1': [buff(190, R.FIRST_STRIKE_SECS, -13)],
-            R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)]}      # 0: nothing dispels it
+            R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)],      # 0: nothing dispels it
+            **{record_res(n): fx() for n, fx in DS2_RECORD_CASTS.items()}}
+
+
+# Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
+# the script gives. 11 Shocking Grasp: GPL 184@0x039d, the tome's jolt, level 10: 1d8 + 1 a level, no save
+# 173 Dehydrate: GPL 137@0x01d9, the ward's water jet, level 15: 2d6 + 1 a level, no save
+DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 15)]}
+
+
+def record_res(sid):
+    """the SPL of DS2_RECORD_CASTS[sid]."""
+    return f'DSMR{sid:03d}'
 
 
 def sub_spl(name_ref, effects, level):
@@ -487,6 +499,9 @@ DS2_PARTY_BOOK = set(range(116, 128)) | {
     128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142,
     145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
     170, 174, 187, 189}
+# Spells no creature set or book lists, that a script casts on who sets off a trap (MISSILE, actions.ds2_missile): the
+# door wards of air and water (GPL 137@0x01d9), the gate of air (GPL 125@0x010f); task ds2-ward-door-water-air
+DS2_TRAP_SPELLS = {144, 173}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -608,6 +623,11 @@ DS2_SPELLS = {
     159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(-4, L * TURN)),
     171: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),          # 3-17 (spell text)
     172: ('Cause Serious Wounds', PRIEST, 4, -2, False, lambda L: [dmg(2, 9)]),
+    # DS2_TRAP_SPELLS. Air Lens: the record has no dice (handler-defined); the spell text is "twice for 2d6". As a
+    # trap both rays hit at once. The priest's own casting (the lens in the hand, RDFF 6980) is not ported
+    144: ('Air Lens', PRIEST, 3, 0, False, lambda L: [dmg(2, 6), dmg(2, 6)]),
+    # 2d6 + 1 a level; the door's MISSILE is the only cast, and its digits (1115172) give level 15
+    173: ('Dehydrate', PRIEST, 4, -2, False, lambda L: [dmg(2, 6, 15)]),
     181: ('Produce Fire', PRIEST, 4, 120, False, lambda L: [dmg(1, 4, kind='fire')]),
     189: ('Thorns of Binding', PRIEST, 4, 30, True,   # bound (held) 1+2L rounds and 1d4 if the save fails
           lambda L: [dmg(1, 4, save='spells', half=False), cond(175, (1 + 2 * L) * ROUND)]),
@@ -1379,6 +1399,37 @@ def write_mons(ovr, strref):
     return len(MONS)
 
 
+SPEC_SILENCE, SPEC_AREA = 2, 32     # splspec.2da flags (GemRB docs/en/Tables/splspec.txt)
+
+
+def splspec_flags(b):
+    """the splspec.2da flags of SPL bytes `b`. SPEC_SILENCE: an innate (psionic or monster power) works for a silenced
+    creature: DS's Can't Cast stops spells only (DS2 DSUN.EXE file 0x84E94 kind 4, asked for ids below 235; a power
+    has its own check, 0x580:0x2A). SPEC_AREA: for a spell with a single target the engine then drops a click on bare
+    ground; without it the cast is spent on nothing (GameControl::PerformSelectedAction)."""
+    heads = struct.unpack_from('<I', b, 0x64)[0]
+    targets = {b[heads + 0x28 * i + 0x0c] for i in range(struct.unpack_from('<H', b, 0x68)[0])}
+    return ((SPEC_SILENCE if struct.unpack_from('<H', b, 0x1c)[0] == INNATE else 0) |
+            (SPEC_AREA if targets == {1} else 0))
+
+
+def write_splspec(ovr):
+    """splspec.2da from the port's SPLs (DS*.SPL) in `ovr`; run it after every SPL is written. Without the table GemRB
+    takes every flag as set for every spell: no cast at bare ground, and Silence stops nothing. Returns its rows."""
+    rows = []
+    for f in sorted(os.listdir(ovr)):
+        name, ext = os.path.splitext(f.upper())
+        if ext == '.SPL' and name.startswith('DS'):
+            with open(os.path.join(ovr, f), 'rb') as fh:
+                flags = splspec_flags(fh.read())
+            if flags:
+                rows.append(f'{name:<8} {flags:<6} 0       0')
+    assert rows, 'splspec.2da without a row is loaded again at every lookup'
+    with open(os.path.join(ovr, 'splspec.2da'), 'w', newline='\n') as fh:
+        fh.write('\n'.join(['2DA V1.0', '0', '         FLAGS  AMOUNT  BONUS_LIMIT', *rows]) + '\n')
+    return len(rows)
+
+
 def describe(sid, game='ds1'):
     name, kind, level, *_ = GAMES[game][0][sid]
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
@@ -1689,7 +1740,7 @@ def selftest_ds2():
         rules = None                                      # no DS2 install: the set check needs DS2.EXE
     if rules:
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
-        want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK
+        want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
@@ -1822,6 +1873,10 @@ def selftest():
         b = spl(sid, 100, 101)
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
               sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
+    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate (area) and Disintegrate '
+          'work silenced',
+          [splspec_flags(b) for b in (spl(9, 1, 2), spl(28, 1, 2), spl(139, 1, 2, 'psi'), spl(140, 1, 2, 'psi'))] ==
+          [SPEC_AREA, 0, SPEC_SILENCE, SPEC_SILENCE | SPEC_AREA])
     kind, level, heads = parse(spl(9, 1, 2))
     check('MM wizard level 1', (kind, level) == (WIZARD, 1))
     check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))

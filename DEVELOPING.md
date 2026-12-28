@@ -4,7 +4,7 @@ dsport ports SSI's *Dark Sun: Shattered Lands* and *Dark Sun: Wake of the Ravage
 
 ## Build from source
 
-You need your own copy of *Shattered Lands* or *Wake of the Ravager* (the GOG releases are tested), [GemRB](https://gemrb.org/) 0.9.6 or newer (until it is released, a build of its current source) and Python 3.
+You need your own copy of *Shattered Lands* or *Wake of the Ravager* (the GOG releases are tested), [GemRB](https://gemrb.org/) 0.9.6 or newer (the installer downloads 0.9.6 if it finds none; there is no Intel Mac download) and Python 3.
 
 To build *Shattered Lands* on Windows, open PowerShell in `dsport` and run this once.
 
@@ -17,7 +17,7 @@ Adjust the two folder paths, then build the game.
 
 ```powershell
 $env:DS_DS1 = "$PWD\..\games\Dark Sun"
-$env:DS_GEMRB = "$PWD\..\gemrb-build\ship-install"
+$env:DS_GEMRB = "$PWD\..\gemrb-build\ship-096-install"
 .\.venv\Scripts\python.exe tools\dump_records.py "$env:DS_DS1" extract\ds1\records
 .\.venv\Scripts\python.exe tools\build_game.py
 ```
