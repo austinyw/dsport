@@ -530,39 +530,18 @@ def fruit_blocks(game):
 MISSILE_NEAR, MISSILE_FAR = TOUCH_RANGE, 6
 LAUNCHER_SLOT, THROWN_SLOT, QUIVER_SLOTS = 36, 37, (11, 12, 13)     # slottype.2da row names; items.LAUNCHER_WORD...
 
-# Every launcher (--selftest compares the item records). GemRB 0.9.5 crashes when a script equips a two-handed launcher
-# (AddressSanitizer, 2026-12-26): Actor::SetUsedWeapon rebuilds the stance's animations and then sets the weapon type
-# from two- to one-handed, which frees them, and Actor::UpdateActorState reads them in the same tick (master keeps
-# shared pointers). With the slot's two-handed flag off while EquipRanged runs, the type does not change after the rebuild.
-# The flag goes back on at once: a looted bow stays two-handed. SetItemFlags reaches the first copy (the pack before the
-# weapon slots), so actors.carried_items gives no creature a launcher in hand with another one in its pack.
-LAUNCHERS = {'ds1': ('DI01017', 'DI01039', 'DI01604', 'DI30007'), 'ds2': ('DI00700', 'DI00760', 'DI00776')}
-# Ammo (--selftest too). In GemRB 0.9.5 the last shot of a stack frees the cached item while other actors still hold it
-# (Inventory::BreakItemSlot; issue 2656, fixed upstream), so a creature goes over to melee for good (DSMISS 2) with
-# AMMO_KEEP or fewer left. carried_items gives it one stack of one kind.
-AMMO = {'ds1': ('DI01070', 'DI02273', 'DI02274', 'DI02275'),
-        'ds2': ('DI00701', 'DI00730', 'DI00746', 'DI00761', 'DI06982', 'DI30024', 'DI30025')}
-AMMO_KEEP = 2
-TWOHANDED = 0x200                           # IE_INV_ITEM_TWOHANDED (Inventory.h)
 
-
-def missile_blocks(gate, game):
+def missile_blocks(gate):
     """Equip the missile weapon with every enemy far, the melee weapon with one near (both actions are instant,
     gemrb/override/scrinst.ids, so the pass goes on with the new weapon)."""
     enemy = 'NearestEnemyOf(Myself)'
-    two = lambda res, on: f'SetItemFlags(Myself,"{res}",{TWOHANDED},{on})'
-    can = [[f'HasItemSlot(Myself,{LAUNCHER_SLOT})', f'HasItem("{res}",Myself)', f'OR({len(QUIVER_SLOTS)})'] +
-           [f'  HasItemSlot(Myself,{q})' for q in QUIVER_SLOTS] for res in LAUNCHERS[game]]
-    can.append([f'HasItemSlot(Myself,{THROWN_SLOT})'])
-    equip = [[two(res, 0), 'EquipRanged()', two(res, 1)] for res in LAUNCHERS[game]] + [['EquipRanged()']]
-    return [block([*gate, 'Global("DSMISS","LOCALS",0)', *c, SEE_ENEMY, f'!Range({enemy},{MISSILE_FAR})'],
-                  ['SetGlobal("DSMISS","LOCALS",1)', *e, 'Continue()']) for c, e in zip(can, equip)] + \
+    launcher = [f'HasItemSlot(Myself,{LAUNCHER_SLOT})', f'OR({len(QUIVER_SLOTS)})'] + \
+               [f'  HasItemSlot(Myself,{q})' for q in QUIVER_SLOTS]
+    return [block([*gate, 'Global("DSMISS","LOCALS",0)', *can, SEE_ENEMY, f'!Range({enemy},{MISSILE_FAR})'],
+                  ['SetGlobal("DSMISS","LOCALS",1)', 'EquipRanged()', 'Continue()'])
+            for can in (launcher, [f'HasItemSlot(Myself,{THROWN_SLOT})'])] + \
            [block(['Global("DSMISS","LOCALS",1)', SEE_ENEMY, f'Range({enemy},{MISSILE_NEAR})'],
-                  ['SetGlobal("DSMISS","LOCALS",0)', 'EquipMostDamagingMelee()', 'Continue()']),
-            block(['Global("DSMISS","LOCALS",1)', f'HasItemSlot(Myself,{LAUNCHER_SLOT})',
-                   f'OR({len(AMMO[game]) * AMMO_KEEP})'] +
-                  [f'  NumItems("{a}",Myself,{n})' for a in AMMO[game] for n in range(1, AMMO_KEEP + 1)],
-                  ['SetGlobal("DSMISS","LOCALS",2)', 'EquipMostDamagingMelee()', 'Continue()'])]
+                  ['SetGlobal("DSMISS","LOCALS",0)', 'EquipMostDamagingMelee()', 'Continue()'])]
 
 
 def archer_blocks(gate):
@@ -910,7 +889,7 @@ def baf(game='ds1'):
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids)
-    out += missile_blocks(gate, game) + archer_blocks(gate) + guard_blocks(gate)
+    out += missile_blocks(gate) + archer_blocks(gate) + guard_blocks(gate)
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)
@@ -1001,7 +980,6 @@ def selftest():
     import items      # here: it needs numpy and the 3D modules, the generator does not
     import json
     import paths
-    from region import Game
     rng = random.Random(1)
     # Celgor's set 1 (Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) in the script's order
     compare('ds1', ([28, 46, 59, 9, 19], [9, 19], [73, 96, 98], [98], [87, 79]), rng)
@@ -1015,7 +993,7 @@ def selftest():
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
         powers = mons_blocks(PARTY_GATE) if game == 'ds2' else []
         assert game == 'ds1' or all(f'SpellRES("{spells.mons_resref(p)}"' in text for p in spells.MONS_OWN.values())
-        shots = missile_blocks(PARTY_GATE if game == 'ds2' else [], game)
+        shots = missile_blocks(PARTY_GATE if game == 'ds2' else [])
         for b in powers + shots:    # the spell checks below count the spell blocks only
             assert b in text
             text = text.replace(b, '')
@@ -1080,7 +1058,7 @@ def selftest():
         slot = lambda w: int(rows[w + 1][0])
         assert (slot(items.LAUNCHER_WORD), slot(items.THROWN_WORD)) == (LAUNCHER_SLOT, THROWN_SLOT) and \
             tuple(map(slot, items.QUIVER_WORDS)) == QUIVER_SLOTS
-        assert [b.count('EquipRanged()') for b in shots] == [1] * (len(LAUNCHERS[game]) + 1) + [0, 0] and \
+        assert [b.count('EquipRanged()') for b in shots] == [1, 1, 0] and \
             'EquipMostDamagingMelee()' in shots[-1]
         # tactic 13: each wasted spell is castable; tactic 9: one gated block per healing item, the use before the flag,
         # and HEAL_ITEMS is every record items.heal_item makes usable
@@ -1100,13 +1078,6 @@ def selftest():
             assert set(heals) == set(HEAL_ITEMS[game]), heals
             lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
             assert lv == sorted(lv, reverse=True), lv
-            types = items.base_types(Game(paths.DS2_DATA if game == 'ds2' else paths.DS1_DATA))
-            bows = {items.itm_name(r['rdff']) for r in json.load(open(recs))
-                    if 0 <= r['item_index'] < len(types) and items.uses_ammo(types[r['item_index']])}
-            assert bows == set(LAUNCHERS[game]), bows
-            ammo = {items.itm_name(r['rdff']) for r in json.load(open(recs))
-                    if 0 <= r['item_index'] < len(types) and types[r['item_index']].placement == 11}
-            assert ammo == set(AMMO[game]), ammo
             # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
             assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)
             print(f'  {game}: HEAL_ITEMS match the item records ({len(heals)})')
