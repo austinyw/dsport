@@ -4300,15 +4300,16 @@ def skill_check_formula(ins, env, chunk):
 
 
 def on_screen_formula(ins, env, chunk):
-    """DS2 REQUEST(45, who, 0, 0): is the object drawn in the view now? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1 when the
-    object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte, which the
-    map drawing sets for the sprites it draws (file 0x20be9). The scripts ask it so that nothing changes before the
-    player's eyes: GPL 81@0x04f9 lets the hidden Winchester leave only when it is 0, GPL 265@0x0180 places an ambush
-    then. IE's OnScreen asks it of the creature that runs the script only (Triggers.cpp ignores its object)."""
+    """DS2 REQUEST(45, who, 0, 0): is the object's animation (or walk) running? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1
+    when the object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte. Starting
+    an SCMD sequence sets that bit (file 0x296e8), its stop record clears it (0x295ff, 0x29653).
+    Scenery that asks about itself waits for the sequence that REQUEST 5 started. Those of the askers (the grates 3090
+    and 3091 of GPL 9@0x00bc, the pedestal 3202 of GPL 101@0x0519) are one or two frames without a delay: over by the
+    handler's next pass, so the answer is no.
+    A creature's own script still asks OnScreen, from when the bit was read as "drawn in the view"
+    (/tasks/ds2-request-45-animation-running.md)."""
     owner = env.get('_owner')
-    if GAME == 'ds2' and chunk == 101 and DIALOG_CELLS is None and owner and not owner[1]:
-        # the idle handler of the pedestal 3202 (GPL 101@0x0519): its TRANSFORM into 3220 changes what the pedestal
-        # takes, not the picture baked into the map, so there is nothing the party must not see
+    if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1]:       # they ask gname[6] only
         return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
