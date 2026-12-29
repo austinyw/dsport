@@ -734,8 +734,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
-            # it walks a round or a schedule, or a dialog sends it to the party (it stops touching Player1): it may push past others
-            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or \
+            # it walks a round, a schedule or off between two repeats of its talk, or a dialog sends it to the party (it stops
+            # touching Player1): it may push past others
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or walkers.walks_between_talks(script) or \
                     PARTY_POINT in getattr(ctx, 'dialog_walks', {}).get(oid, ()):
                 b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
