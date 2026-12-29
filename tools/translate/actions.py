@@ -2276,6 +2276,10 @@ def _map_action(ins, env, chunk, ctx):
             return [], None
         env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
         env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
+        for k in ('getxy_at', '_reg_getxy_at'):     # a creature this path made: the cell it was made on, or whose place
+            env.pop(k, None)                        # it took. Kept past the next page, unlike _made: the globals of its
+            if (at := dict(env.get('_made', ())).get(env['getxy'])):    # own cell stand still while the talk goes on
+                env[k] = at
         if ctx.game == 'ds2' and env.get('_usewith_item') is not None \
                 and owner_id(ins.args[0], ctx, env) == env['_usewith_item']:
             # the item used is in the user's pack, and no actor has its name: Zorani's shirt (GPL 74@0x125e) lies at his feet
@@ -2629,7 +2633,7 @@ def _map_action(ins, env, chunk, ctx):
                     if C.GAME == 'ds2' and getattr(ctx, 'in_dialog', False) and who != 'Myself' \
                             and _unwrap(ins.args[1])[:2] == ('var', 'gname'):
                         # ... and is there for the rest of this walk (core.range_formula), on the old one's cell
-                        # or its start (core._pos_cmp): the transition that makes it is chosen before it exists. Only an
+                        # or its start (GETXY above): the transition that makes it is chosen before it exists. Only an
                         # object in a register, which a RANGE found: one by name may be missing, and nothing is made then
                         at = ctx.start_cell(ctx.region, src) if C.static(ins.args[3], env, chunk) else None
                         env['_made'] = frozenset(m for m in env.get('_made', ()) if m[0] != new) | {(new, at or who)}

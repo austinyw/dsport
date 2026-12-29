@@ -714,7 +714,7 @@ _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
 CELL_OF = '_getxy_of'           # the register whose object GETXY read, when only the game knows who that is (actions GETXY)
-GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near')) + (CELL_OF,)   # ... on gname[1..2]
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near', 'getxy_at')) + (CELL_OF,)   # ... on gname[1..2]
 
 
 def reads_cell_from(ctx, chunk, addr, stack=(), stop=None):
@@ -3307,8 +3307,8 @@ def _box_cmp(items, env, chunk):
     box: DS1 GPL 143@0x15dc, a guard more than a cell off its post) -> one global for the whole box, else None.
     A global per comparison forks 2^n transitions (S141525B grew from 1 to 33 MB)."""
     ops = set(items[1::2])
-    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'}:
-        return None
+    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'} or env.get('_reg_getxy_at'):
+        return None                                        # (a cell known by itself: _pos_cmp answers each comparison)
     who = cell_owner(env.get('getxy') or env.get('_reg_getxy'))
     if who is None:
         return None
@@ -3439,10 +3439,10 @@ def _pos_cmp(l, op, r, env, chunk):
                         return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
-                at = dict(env.get('_made', ())).get(ref) or ref        # just made there of another (range_formula)
+                at = env.get('getxy_at') or env.get('_reg_getxy_at')   # just made there of another (actions GETXY)
                 if isinstance(at, tuple):
                     return ('const', _CMP[o](at[AXIS[a[2]]], c))
-                ref = at
+                ref = at or ref
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
                 if who is not None:
                     return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
