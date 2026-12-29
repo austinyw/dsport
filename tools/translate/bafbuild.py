@@ -345,6 +345,19 @@ def click_next_blocks(point, oid, guard):
                            (f'!Exists("{who}")', 'TriggerActivation(Myself,0)')))
 
 
+def point_off_set(pc):
+    """The action of an info point whose handler `pc` still has resume points to run: it is switched off after them."""
+    return f'SetGlobal("{pc}_OFF","LOCALS",1)'
+
+
+def point_off_block(pc, scope):
+    """The info point is switched off once its handler `pc` has ended: GemRB runs no script of a switched-off point, so
+    the resume points after a TriggerActivation(Myself,0) never ran (the award for the bust 3204)."""
+    return (f'// the info point is switched off when its handler has ended\nIF\n  Global("{pc}_OFF","LOCALS",1)\n'
+            f'  Global("{pc}","{scope}",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("{pc}_OFF","LOCALS",0)\n'
+            f'    {A.POINT_OFF}\nEND\n\n')
+
+
 CLICKED_COPY = 'DSCOPY'         # LOCALS of an info point: its click started the dialog
 
 
@@ -373,6 +386,23 @@ def seen_by_copy(kind, var, guard):
         return guard, block([var] + guard, 1, go), None
     return (guard + [f'Global("{SEEN}","LOCALS",2)'], block([var] + guard + [f'Global("{SEEN}","LOCALS",1)'], 2, go),
             block([f'Global("{SEEN}","LOCALS",2)', f'!{var}'], 0, go))
+
+
+def names_used_item(ctx, chunk, addr):
+    """Does the USEWITH handler at (chunk, addr) use gname[7] as the item in hand: its id (`obj_special(0x27).0`), or a
+    TAKE of it? DSUN.EXE always puts the item there ([179E], the slot of the item in hand; 039D:033F), also when the
+    registration names the target first (DS2 GPL 38@0x0506, the berries on a chest). Handlers of that kind that act on
+    gname[7] as the thing in the region instead (the plant 4420 that GPL 63@0x08c3 TRANSFORMs) keep the target."""
+    def names(x):
+        if hasattr(x, 'args'):
+            return x.name == 'TAKE' and len(x.args) > 1 and C.unwrap(x.args[1]) == ('var', 'gname', 7) \
+                or any(names(a) for a in x.args)
+        if isinstance(x, (list, tuple)):
+            return len(x) == 3 and x[0] == 'field' and x[1] == ('special', 0x27) and C.fpath(x) == C.F_ID \
+                or any(names(y) for y in x)
+        return False
+    return any(names(i) for i in ctx.chunk(chunk).ins) and \
+        C.reads_reg_from(ctx, chunk, addr, 'names_used_item', hit=names)
 
 
 def makes_creature(ctx, chunk, addr):
@@ -457,6 +487,7 @@ class InitBuilder:
         self.click_owner = click_owner   # non-actor info point oid when translating a click handler
         self.pc = pc             # resume variable of this script unit (0 = idle)
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
+        self.point_off_later = False     # a path switches its info point off and goes on (point_off_block)
         self.dying = False       # walking a unit the area script runs for a creature that died (dying_cut)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
@@ -1254,6 +1285,10 @@ class InitBuilder:
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
             # then switches on gname[12] over the 15 objects the handler is registered on
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+        if getattr(self, 'no_field7', False):
+            # GET_FIELD(gname[8], 7): DS2's EXE (ovr35+0x2327) knows field 7 of an item record only and answers else
+            # 9999, so GPL 31@0x0e73 `> 0` always revives Cleave (GPL 241@0x157f Donno)
+            env0['f7', abs(self.owner)] = 9999
         if getattr(self, 'usewith_point', False) and self.owner is not None:
             env0['_usewith_point'] = self.owner         # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
@@ -1938,6 +1973,9 @@ class InitBuilder:
             own = self.pc if self.scope == 'GLOBAL' else f'{self.pc}{self.owner}'
             save, self.kept[self.resume_ids[rk]] = R.keep_locals(keys, own)
             actions.extend(save)
+        if A.POINT_OFF in actions:                         # it would stop this script: point_off_block
+            actions[:] = [point_off_set(self.pc) if x == A.POINT_OFF else x for x in actions]
+            self.point_off_later = True
         actions.append(f'SetGlobal("{pc}","{scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
@@ -6360,10 +6398,12 @@ def translate_inits(ctx, regions, src_dir):
             h.other_is_owner = letter in OBJECT_TRIGGERS or (letter == 'W' and oid not in ctx.creatures)
             h.usewith_point = letter == 'W' and host == 'area'
             # USEWITH registered with the item first (actions._register): gname[7] is the item used. Of two carried
-            # items too (DS2 GPL 38 takes the berries used on the chest)
-            h.carried_pair = pair
-            h.usewith_item = rng if letter == 'W' and (
-                pair or getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng) else None
+            # items too, and of one named second when the handler asks for the item (DS2 GPL 38 takes the berries used
+            # on the chest)
+            named = getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) if letter == 'W' else None
+            h.carried_pair = pair or letter == 'W' and named != rng and names_used_item(ctx, ch, off)
+            h.usewith_item = rng if letter == 'W' and (h.carried_pair or named == rng) else None
+            h.no_field7 = C.GAME == 'ds2' and letter == 'W' and host == 'actor' and oid not in C.ITEM_NAMES
             h.sight_range = max(rng or 0, 0) if kind == 'CREATE_INLOS_TRIGGER' else None
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
@@ -6422,6 +6462,8 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             if click and getattr(h, 'tells_copy', False):
                 add(blocks, hkey, (order - 0.1, clicked_copy_block(oid)))
+            if h.point_off_later:                 # first in the script: before a click could start the handler again
+                add(blocks, hkey, (-3.6, point_off_block(h.pc, 'LOCALS' if own else 'GLOBAL')))
             made_of = ctx.click_next.get(oid) if h.click_point or click and letter == 'W' else None
             if made_of is not None and letter == 'W':
                 # before usewith_entry: the item used once more would make a second creature
