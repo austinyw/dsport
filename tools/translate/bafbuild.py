@@ -2578,9 +2578,10 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
-                if n == 'IF' and self.clock_wait(e, env, key, nxt):
+                if n == 'IF' and env.get('_rt') != (key, ins.addr) and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
-                    # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
+                    # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes). The unit that resumes
+                    # here has the result (cond reads it): computing it again would wait for ever (GPL 206@0x00e9)
                     if self.computed(e, env, key, ins, actions) is None:
                         return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '

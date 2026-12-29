@@ -228,14 +228,33 @@ def add_slabs(area, game, rid, sr):
                            'flags': F.DOOR_HIDDEN | F.DOOR_TRANSPARENT | (F.DOOR_OPEN if oid in placed else 0),
                            'use': [mid, mid]})
         area.wed_spec[2].append((name, []))
-        f, (hx, hy) = area.region.object_frame(oid)
         x, y = placed.get(oid, (l * 16 + 8, t * 16 + 8))      # CLONE puts it on its first cell
-        px = np.kron(np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w), np.ones((SCALE, SCALE), np.uint8))
-        key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
-        area.slab_art[key] = px
-        ax, ay = P.to_px(x - hx, y - hy)
-        area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
-                                'flags': SLAB_ANIM | (oid in placed), 'height': SLAB_HEIGHT})
+        _add_picture(area, name, oid, x, y, False, oid in placed)
+
+
+def _add_picture(area, name, oid, x, y, mirror, active):
+    """An area animation `name` with the picture of object `oid` standing at region pixel (x, y)."""
+    f, (hx, hy) = area.region.object_frame(oid)
+    px = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
+    px = np.kron(px[:, ::-1] if mirror else px, np.ones((SCALE, SCALE), np.uint8))
+    key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
+    area.slab_art[key] = px
+    ax, ay = area.proj.to_px(x - hx, y - hy)
+    area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
+                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT})
+
+
+def picture_ids(game, rid):
+    """The scenery of region rid that a script replaces by a creature (doors.PICTURES)."""
+    return D.PICTURES.get(rid, set()) if game.ds2 else set()
+
+
+def add_pictures(area, game, rid):
+    """The scenery a script replaces (doors.PICTURES): its picture as an area animation doors.picture_name, on the
+    floor like the map picture it is left out of."""
+    for x, y, z, fl, oid in area.region.etab:
+        if abs(oid) in picture_ids(game, rid):
+            _add_picture(area, D.picture_name(abs(oid)), abs(oid), x, y - z, bool(fl & 0x80), True)
 
 
 SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
@@ -515,7 +534,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
     door_list = D.region_doors(game, r)
     base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles)
-                             | set(slab_ids(game, rid)))
+                             | set(slab_ids(game, rid)) | picture_ids(game, rid))
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -641,6 +660,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
     add_slabs(a, game, rid, sr)
+    add_pictures(a, game, rid)
     # DS1 wall sprites occlude a top-down picture; an iso area's walls come with its rendered scene
     a.wed_walls = [] if P.iso else wall_polygons(r, (x0, y0, x1, y1))
     if write_are:
