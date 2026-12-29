@@ -135,12 +135,11 @@ def carried_items(builder, oid):
     fires = lambda e: [a for n, a in ammo if n == items.launcher_of(
         items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))]
     missiles = [e for e in entries if e[3] is not None and items.is_missile(e[3])
-                and (not items.uses_ammo(e[3]) or fires(e) and sum(x[0] == e[0] for x in entries) == 1)]
-                # (a second copy of a launcher in the pack: dscombat.LAUNCHERS)
+                and (not items.uses_ammo(e[3]) or fires(e))]
     shot = max(missiles, key=lambda e: items.missile_score(e[3], e[4])) if missiles else None
     ready = []                                               # [(entry, slot word)]
     if shot and items.uses_ammo(shot[3]):
-        # one stack: all it has of its best ammo (dscombat.AMMO counts what is left of it)
+        # one stack: all it has of its best ammo
         first = max(fires(shot), key=lambda e: e[4].get('bonus', 0))
         same = [e for e in entries if e[0] == first[0]]
         entries = [e for e in entries if e is first or e[0] != first[0]]
