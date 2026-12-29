@@ -2160,12 +2160,37 @@ def map_action(ins, env, chunk, ctx):
     if group is not None:
         return group, None
     acts, why = _map_action(ins, env, chunk, ctx)
+    if env.get('_made'):
+        _keep_made(acts, env, ctx)
     if why and not acts and '; no effect: ' not in why:
         from translate import byid
         done = byid.actions(ins, env, chunk, ctx, _map_action)
         if done is not None:
             return done, None
     return acts, why
+
+
+_LEAVES = re.compile(r'DestroySelf\(|Kill\(|Deactivate\(|LeaveArea')
+_MOVES = re.compile(r'Move|Jump|Walk|Run')
+
+
+def _keep_made(acts, env, ctx):
+    """What a dialog knows of the creatures its path made by TRANSFORM (env['_made'], {(new, old or its start cell)})
+    after the actions `acts`: one that is destroyed or stored is forgotten, one that is moved no longer stands where the
+    old one did."""
+    here = f'MoveGlobal("{ctx.region_area(ctx.region)}"'
+    out = set()
+    for new, old in env['_made']:
+        for a in acts:
+            if new not in a:
+                continue
+            if _LEAVES.search(a) or a.startswith('MoveGlobal(') and not a.startswith(here):
+                break
+            if _MOVES.search(a):
+                old = None
+        else:
+            out.add((new, old))
+    env['_made'] = frozenset(out)
 
 
 def _map_action(ins, env, chunk, ctx):
@@ -2599,8 +2624,16 @@ def _map_action(ins, env, chunk, ctx):
                 # A target with no OJFF is never made, and DSUN.EXE leaves OTHER as it was (GPL 237: the CLONE
                 # of 444 after TRANSFORM 456 -> 2205 lands at the previous OTHER; ds2-clone-after-missing-getxy)
                 if oid not in getattr(ctx, 'no_ojff', ()):
-                    env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
-                    C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                    new = f'"{C.obj_script_name(oid)}"'
+                    env['_gone'] = (env.get('_gone') or frozenset()) - {new}
+                    if C.GAME == 'ds2' and getattr(ctx, 'in_dialog', False) and who != 'Myself' \
+                            and _unwrap(ins.args[1])[:2] == ('var', 'gname'):
+                        # ... and is there for the rest of this walk (core.range_formula), on the old one's cell
+                        # or its start (core._pos_cmp): the transition that makes it is chosen before it exists. Only an
+                        # object in a register, which a RANGE found: one by name may be missing, and nothing is made then
+                        at = ctx.start_cell(ctx.region, src) if C.static(ins.args[3], env, chunk) else None
+                        env['_made'] = frozenset(m for m in env.get('_made', ()) if m[0] != new) | {(new, at or who)}
+                    C.set_register(env, C.REG_OTHER, new, oid)
                 point = env.get('_click_point')
                 if point is not None and who == f'"{C.obj_script_name(point)}"':
                     # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
