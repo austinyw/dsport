@@ -117,6 +117,22 @@ def late_writes(actions, text, shown=()):
     return out
 
 
+_TAKES = re.compile(r'(?:DestroyPartyItem|DestroyItem|TakePartyItem\w*)\("(\w+)"')
+_ANY_LEFT = re.compile(r'(?:PartyHasItem\("(\w+)"\)|NumItems(?:Party)?(?:GT)?\("(\w+)",(?:\w+,)?0\))')
+
+
+def late_takes(actions, text):
+    """The items the queued `actions` take while the next page, whose conditions are `text`, asks if any is left:
+    Grakar buys the last voucher as the last topic, and his menu came again with only Goodbye on it (DS2 GPL 145@0x0b09).
+    A test of another number is about what was just taken and wants the old one: `You have 3 vouchers` or `Here's your
+    60$` (Acar, GPL 134@0x0944, `lnum[0] > 1` on the count of before the TAKE). DS1's only such transitions (Notaku, GPL
+    159@0x06b5: NUMTONAME(lnum[1]) of another kind than the one sold) never hold, so DS1 is left as it is."""
+    if C.GAME != 'ds2':
+        return set()
+    taken = {m for a in actions for m in _TAKES.findall(a)}
+    return taken and taken & {a or b for a, b in _ANY_LEFT.findall(text)}
+
+
 def counts_first(actions, reads, late=()):
     """A transition's `actions` with its IncrementGlobals of the variables in `reads` done before the next page is
     tested, None when that cannot be. IncrementGlobal cannot be made instant itself: a corpse runs an instant
@@ -2991,7 +3007,8 @@ class DialogBuilder:
     def separate_arithmetic_reads(self):
         """A runtime sum cannot be carried through widening as a known value.
         Give the queued actions a choice boundary before a dependent menu (Notaku,
-        GPL 159). Share the continue state across edges entering the same menu."""
+        GPL 159), and before one that asks if an item they take is left (late_takes). Share the continue state across
+        edges entering the same menu."""
         self.early_writes()
         bridges = {}
         reads = {}
@@ -3006,12 +3023,12 @@ class DialogBuilder:
                 elif immediate(acts):
                     continue
                 targets = arithmetic_writes(acts) | {m[1] for a in acts if (m := _INCREMENT.fullmatch(a))}
-                if not targets and not any(_WRITES.match(a) for a in acts):
+                if not targets and not any(_WRITES.match(a) or _TAKES.search(a) for a in acts):
                     continue
                 if dst not in reads:
                     reads[dst] = self.reads_of(dst)
                 text, names, shown = reads[dst]
-                if targets.isdisjoint(names) and not late_writes(t['actions'], text, shown):
+                if targets.isdisjoint(names) and not late_writes(t['actions'], text, shown) and not late_takes(acts, text):
                     continue
                 if dst not in bridges:
                     idx = self.new_state(('arithmetic', 0, dst, ()), HELPER)
