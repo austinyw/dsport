@@ -288,6 +288,14 @@ PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
 # psionic attack, not immunity, and GemRB has no per-attack save protection (task beasthead-giant-psionic-save).
 PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque"}
 _PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
+# DS2: a scripted missile's area takes creatures only (DSUN.EXE ovr4+0x39e2: kind 2), so an object's actor (the rubble
+# GPL 89 lays where its Fireball struck) and the port's own helpers are immune to it (ds2-missile-harm)
+MISSILE_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.MISSILE_SECTYPE)
+
+
+def missile_immune(ds2):
+    """the effects of an actor that no scripted missile hits: DS2 has them, DS1 has no such missile."""
+    return [MISSILE_IMMUNE_FX] if ds2 else []
 UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
 
 
@@ -757,9 +765,10 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                         + missile_immune(self.g.ds2)
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
                          + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses
-                         + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
+                         + missile_immune(self.g.ds2 and not m) + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
                          resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
@@ -886,7 +895,8 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
     for pid in sorted(ids):
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DSNAR{pid:03d}',
                                  script_override=NARRATOR_SCRIPT,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                                 + missile_immune(ab.g.ds2)))
         struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         b[0x34:0x3C] = b[0x3C:0x44] = (f'{prefix}{pid:03d}L' if pid else '').encode('ascii').ljust(8, bytes(1))
         open(os.path.join(out_dir, f'D1NAR{pid:03d}.CRE'), 'wb').write(b)
@@ -927,7 +937,8 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
                                  script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
                                  effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
-                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]))
+                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]
+                                 + missile_immune(ab.g.ds2)))
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
@@ -973,7 +984,8 @@ def write_item_rolls(ab, out_dir, baf_dir, texts=()):
         with open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(ITEM_ROLL_BAF % (lo, lo + n - 1, responses))
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=name, script_override=name,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                                 + missile_immune(ab.g.ds2)))
         struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, name + '.CRE'), 'wb').write(b)
     return [name for name, _lo, _n in sorted(rolls)]

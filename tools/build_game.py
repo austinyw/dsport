@@ -712,6 +712,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             f.write(sprites.missile_bam(g.objex, oid, g.world_pal))
     if missiles:
         print(f'  {len(missiles)} scripted missiles')
+    if game == 'ds2':          # who casts the area spells among them
+        bafbuild.write_sensor_cre(bino, spells.MISSILE_CASTER_CRE, spells.MISSILE_CASTER, spells.MISSILE_CASTER, ds2=True)
+        with open(os.path.join(src, 'baf', spells.MISSILE_CASTER + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(spells.MISSILE_CASTER_BAF)
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
         for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
@@ -730,8 +734,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
-            # it walks a round or a schedule, or a dialog sends it to the party (it stops touching Player1): it may push past others
-            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or \
+            # it walks a round, a schedule or off between two repeats of its talk, or a dialog sends it to the party (it stops
+            # touching Player1): it may push past others
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or walkers.walks_between_talks(script) or \
                     PARTY_POINT in getattr(ctx, 'dialog_walks', {}).get(oid, ()):
                 b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
