@@ -809,16 +809,17 @@ def speaker_portraits(speakers, pics, root_pics):
     return chosen, seen
 
 
-def write_portrait_report(path, ctx, chosen):
+def write_portrait_report(path, ctx, chosen, starts):
     """What tools/portrait_gaps.py lists: talk speakers {oid: {dialogs, portrait}} and script-started dialogs
-    {dialog: {hosts, pics}} (pics: the PORT ids the dialog shows; none = DS shows no face)."""
+    {dialog: {hosts, pics}} (pics: the PORT ids the dialog shows, `starts` of its first page included; none = DS shows
+    no face)."""
     import json
     talk = {}
     for dlg, oids in ctx.speakers.items():
         for oid in oids:
             t = talk.setdefault(str(oid), {'dialogs': [], 'portrait': chosen.get(oid)})
             t['dialogs'] = sorted(set(t['dialogs']) | {dlg})
-    script = {dlg: {'hosts': sorted([list(h) for h in hs], key=repr), 'pics': sorted(ctx.pics.get(dlg, {}))}
+    script = {dlg: {'hosts': sorted([list(h) for h in hs], key=repr), 'pics': sorted({*ctx.pics.get(dlg, {}), *starts.get(dlg, ())} - {0})}
               for dlg, hs in ctx.dialog_hosts.items()}
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'talk': dict(sorted(talk.items(), key=lambda kv: int(kv[0]))),
