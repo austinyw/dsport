@@ -10,7 +10,9 @@ has rooms in submaps.OPEN_ROOMS:
    creature, door or container that stands there) becomes SetGlobal("DSQ<rr><nn>_<n>",1); that place's area script
    runs the action, in its own coordinates, as soon as the party is there. The region area gets mail too.
  - recall: DestroySelf of a creature elsewhere counts DSK<rr>_<name> up; every place the creature can stand in
-   destroys its copy before it reads the mail, so a new copy sent there afterwards stays.
+   destroys its copy before it reads the mail, so a new copy sent there afterwards stays. DS1: a removal also marks the
+   unread mail that makes the creature (its flag above 1, World.age); that mail is read before the recalls (GPL 200's
+   beetles below, ordered away before the party has been there).
  - presence: InMyArea / Exists / StateCheck on a creature elsewhere reads DSAT<rr><nn>_<name>, which its place's area
    script keeps (gone: 2, there and alive: 1); any other state than dead has a flag of its own (DSS<state>..., 1: on).
  - copies: "is another one left" (DSAL<n>, MYAREA: the living copies) also asks for the region's other places. Each
@@ -542,6 +544,11 @@ class World:
                     called[m[2]] = m[3], m[4]
             if 'MoveGlobal(' in ln or 'MoveViewPoint(' in ln or ln.startswith('//'):
                 out.append(ln)
+                continue
+            m = re.match(r'ForceAIScript\("\w+","(\w+)",', ln)
+            left = [i for i, x in enumerate(out) if m and self.crossed.get(x) == m[1]]
+            if left:                                      # he crosses in this list (below): gone, no order finds him
+                out.insert(left[-1], ln)
                 continue
             m = PULL.match(ln)
             if m and who.startswith(self.tag + 'RG') and not self.roams(r, m[2]) and homes.get(m[2], here) != here:
@@ -1164,6 +1171,14 @@ class World:
         early = lambda acts: (len(acts) == 1 and TRANSFORM.match(acts[0])
                               or self.game == 'ds1' and all(COUNT_OFF.match(a) for a in acts))
         for acts, k in mail:
+            q = f'DSQ{r:02X}{tag}_{k}'
+            if q in self.aged:
+                # removed since it was posted: made first, then counted off and removed. Without the orders to who is
+                # removed: an Attack in his queue came before the removal, and he stayed
+                here = [a for a in acts[:1] if a.startswith(('InMyArea(', 'Global("DSG'))]
+                todo = [a for a in acts[len(here):] if (OVER.match(a) or [0, 0])[1] not in self.aged[q] or 'DestroySelf()' in a]
+                block([f'GlobalGT("{q}","GLOBAL",1)'] + here, [f'SetGlobal("{q}","GLOBAL",0)', *todo])
+        for acts, k in mail:
             if early(acts):
                 # X becomes Y: while X still stands; or who is recalled counts himself off first
                 block([f'Global("DSQ{r:02X}{tag}_{k}","GLOBAL",1)'], [f'SetGlobal("DSQ{r:02X}{tag}_{k}","GLOBAL",0)', *acts])
@@ -1259,6 +1274,46 @@ class World:
                       [f'SetGlobal("{v}","MYAREA",0)'])
         return ''.join(out)
 
+    def ageing(self):
+        """What removes a creature that mail makes -> the flags of that mail: a recall by (region, number), and the flag
+        of a mail that destroys (a cull elsewhere). Only DS1: some lists of DS2's arenas would mark over 100 mails."""
+        out, posts = collections.defaultdict(set), {}
+        self.aged = collections.defaultdict(set)          # those flags -> the names that are removed
+        if self.game != 'ds1':
+            return out
+        for (r, p), mail in self.mail.items():
+            for acts, k in mail.items():
+                posts[r, p, k] = ({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)},
+                                  {base(m[1]) for m in map(OVER.match, acts) if m and m[2] == 'DestroySelf()'})
+        flag = lambda r, p, k: f'DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{k}'
+        for (r, p, k), (made, _) in posts.items():
+            for x in self.recall[r]:
+                if base(x) in made:
+                    out[r, base(x)].add(flag(r, p, k))
+                    self.aged[flag(r, p, k)].add(x)
+            for (r2, p2, k2), (_, ended) in posts.items():
+                if (r2, p2) == (r, p) and k2 != k and made & ended:
+                    out[flag(r, p, k2)].add(flag(r, p, k))
+                    self.aged[flag(r, p, k)] |= made & ended
+        return out
+
+    def age(self, text, ageing):
+        """TEXT with the older mail marked before each removal: an unread flag (1) is doubled, one that is read (0) stays 0."""
+        if not ageing:
+            return text
+        out, done = [], set()                             # done: marked, posted or read by this list already
+        for ln in text.split('\n'):
+            if 'RESPONSE' in ln or '~' in ln or ln.startswith('END'):
+                done = set()
+            m = re.match(r'(\s*)(?:IncrementGlobal\("DSK([0-9A-F]{2})_(\w+)","GLOBAL",1\)|SetGlobal\("(DSQ\w+)","GLOBAL",[01]\))', ln)
+            if m:
+                for q in sorted(ageing.get(m[4] or (int(m[2], 16), base(m[3])), set()) - done):
+                    out.append(f'{m[1]}GlobalShL("{q}","GLOBAL",1)')
+                    done.add(q)
+                done.add(m[4])
+            out.append(ln)
+        return '\n'.join(out)
+
     def go_on(self, r, script, cells):
         """Blocks that start region r's area script, after its mail (a block of its own that is true on every pass
         would keep them from running at its end: D2RG01's object 3508 without orders): a party that stands in an open room there (come from another region
@@ -1340,11 +1395,13 @@ class World:
         for r in regions:                                  # the pulls ask where the creature is: before any place's blocks
             for n in self.pull[r]:
                 self.watch[r].add((n, 'AT'))
+        ageing = self.ageing()
         for (r, p), got in scripts.items():
             s = self.areas[r]['script']
             on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
-            got[s] = self.post_office(r, p) + on + got[s]
-        return files, scripts
+            got = {k: self.age(t, ageing) for k, t in got.items()}
+            scripts[r, p] = {**got, s: self.post_office(r, p) + on + got[s]}
+        return {k: self.age(t, ageing) for k, t in files.items()}, scripts
 
 
 
@@ -2047,7 +2104,7 @@ def selftest():
     assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
     # a creature on the box in an opening (Move11C) that is ordered on to the terrace leaves the castle for it; one
     # that gets the order elsewhere in the castle stays. Two copies that cross before the party comes count as two
-    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\nEND\n'
+    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\n    ForceAIScript("DSFLEE","DS55",7)\nEND\n'
     count = 'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
     door = {'name': 'Move11C', 'type': 0, 'script': 'D1RG1DW2', 'poly': [[3312, 3600], [3360, 3600], [3360, 3792], [3312, 3792]]}
     w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step + step.replace('MB55', 'MB55_2').replace('"DS55"', '"DS55_2"'),
@@ -2057,6 +2114,7 @@ def selftest():
     assert not w.problems, dict(w.problems)
     out = scripts[0x1D, MAIN]['D1RG1DW2']
     assert 'MoveGlobal("D11D00","DS55",[1752.3576])' in out and 'IncrementGlobal("DSAL55","MYAREA",-1)' in out, out
+    assert out.index('ForceAIScript("DSFLEE","DS55",7)') < out.index('MoveGlobal("D11D00","DS55",'), out     # while he is here
     assert ('IncrementGlobal("DSAL55","MYAREA",1)',) in w.mail[0x1D, 0], dict(w.mail)
     k = w.mail[0x1D, 0]['IncrementGlobal("DSAL55","MYAREA",1)',]
     assert 'MoveGlobal("D11D00","DS55_2",[1752.3576])' in out and out.count(f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",1)') == 2, out
@@ -2073,12 +2131,23 @@ def selftest():
               {}, {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
     files, scripts = w.run()
     assert not w.problems, dict(w.problems)
+    # unread mail that makes one who is recalled since: marked before the recall, read before it, without his orders
+    office, marks = w.post_office(0x1D, MAIN), 0
+    for (_, p), mail in w.mail.items():
+        for acts, k in mail.items():
+            if any('C00055"' in a for a in acts):
+                q, office = f'DSQ1D{"M" if p is MAIN else "00"}_{k}', w.post_office(0x1D, p)
+                old = office.index(f'  GlobalGT("{q}","GLOBAL",1)\n')
+                assert old < office.index('  GlobalsGT("DSK1D_DS55"') < office.index(f'  Global("{q}","GLOBAL",1)\n'), office
+                assert 'CreateCreature("D1C00055"' in office[old:].split('END')[0] and 'Attack' not in office[old:].split('END')[0], office
+                marks += scripts[0x1D, MAIN]['D1RG1D'].count(f'    GlobalShL("{q}","GLOBAL",1)\n')
+    assert marks, scripts[0x1D, MAIN]['D1RG1D']
     assert '  OR(2)\n  GlobalGT("DSAL55","MYAREA",1)\n  GlobalGT("DSAO55","MYAREA",0)\n' in files['DS55'], files['DS55']
     assert '  !GlobalGT("DSAL55","MYAREA",1)\n  !GlobalGT("DSAO55","MYAREA",0)\n' in files['DS55'], files['DS55']
     for p, other in ((MAIN, '1D00'), (0, '1DM')):
         out = scripts[0x1D, p]['D1RG1D']
         assert f'  !Global("DSAL{other}_DS55","GLOBAL",2)\n  !Global("DSAO55","MYAREA",1)\n' in out, out     # as placed: there
-        assert f'    SetGlobal("DSAL{other}_DS55","GLOBAL",2)\n    IncrementGlobal("DSK1D_DS55","GLOBAL",1)\n' in out, out
+        assert f'    SetGlobal("DSAL{other}_DS55","GLOBAL",2)\n    IncrementGlobal("DSK1D_DS55","GLOBAL",1)\n' in re.sub('    GlobalShL.*\n', '', out), out
         assert 'GlobalsGT("DSK1D_DS55_6",' in out and '  NextTriggerObject("DS55_6")\n  TriggerSetGlobal("LOCALSDSAL55",0)\n' in out, out
     out = scripts[0x1D, MAIN]['D1RG1DW2']
     assert out.index('TriggerSetGlobal("LOCALSDSRG55_57",2)') < out.index('MoveGlobal(') and 'LOCALSDSAL55' not in out, out

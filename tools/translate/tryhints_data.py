@@ -242,6 +242,7 @@ HINTS = {
         'S2380FBA-16848ACE': (True, (0, True, True, (True, True), True, True, True, False, True, False, True, (), False, True, False, True), 21),
         'S2380FBA-16D5D1D8': (True, (0, True, True, (True, True), True, True, True, True, True, False, True, (), False, True, False, True), 39),
         'S2380FBA-170DEEC4': (True, (3, False, True, (False, True), True, True, True, True, True, False, True, (), False, True, True, True), 287),
+        'S2380FBA-1DD8B124': (True, (0, True, True, (True, True), True, True, True, True, True, False, True, (), False, True, False, True), 15),
         'S2380FBA-25EE4A34': (True, (0, True, True, (True, True), True, True, True, True, True, False, True, (), False, True, False, True), 39),
         'S2380FBA-2CD359E3': (True, (0, True, True, (True, True), True, True, True, False, True, False, True, (), False, True, False, True), 31),
         'S2380FBA-58DED796': (True, (0, True, True, (True, True), True, True, True, True, True, False, True, (), False, True, False, True), 13),
