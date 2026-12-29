@@ -3018,9 +3018,10 @@ def range_formula(ins, op, n, env, chunk):
         # transformed earlier in this walk (actions TRANSFORM): DS's RANGE to a removed object is 999
         return ('const', _RANGE_OPS[op](999, n))
     made = env.get('_made') if n >= REGION_REACH and op in _RANGE_OPS else None
-    if made and any(new in (a, b) for new, _ in made):
+    if made and a != b and any(new in (a, b) for new, _ in made):
         # made earlier in this walk of a dialog (actions TRANSFORM): it is here, though not yet when the page's
-        # triggers are tested (GPL 40@0x0496 after 47@0x0242: Ptar comes with his friends)
+        # triggers are tested (GPL 40@0x0496 after 47@0x0242: Ptar comes with his friends). Not
+        # RANGE(it, its own kind): DS skips the source, so that asks for another one (GPL 30@0x04dc)
         return ('const', _RANGE_OPS[op](0, n))
     if script and owner and owner[1] and actor_pair and a == b == 'Myself' and n < RANGE_ABSENT and op in _CMP:
         # the actor of the event against its object, in a handler hosted by a creature (actor_formula's kinds)
