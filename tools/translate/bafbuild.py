@@ -5374,11 +5374,6 @@ SEED_FLAGS = {('ds1', 8, 0x01e1), ('ds2', 63, 0x02be)}
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
 
 
-# talk handlers that never say anything, {(game, chunk, address): why}
-SILENT_TALKS = {('ds1', 110, 0x0001): '; no effect: its first test, `SET_OTHER(..) || RANGE(..) < 10`, read left to right '
-                                      'is (0 or 1) < 10, so it always leaves (task ds1-oasis-guards-never-speak)'}
-
-
 def copy_talks(ctx, regions, placed_in):
     """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
     have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
@@ -6542,7 +6537,7 @@ def translate_inits(ctx, regions, src_dir):
         elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
                 f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}',
-                COPY_TALK_TODO + SILENT_TALKS.get((ctx.game, ch, off), ''))))
+                COPY_TALK_TODO)))
     for oid, t in talks.items():     # after its side, before its handlers
         blocks.setdefault(('actor', oid), []).append((-2.9, copy_talk_blocks(ctx, oid, t)))
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
