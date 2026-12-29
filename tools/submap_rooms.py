@@ -543,6 +543,11 @@ class World:
             if 'MoveGlobal(' in ln or 'MoveViewPoint(' in ln or ln.startswith('//'):
                 out.append(ln)
                 continue
+            m = re.match(r'ForceAIScript\("\w+","(\w+)",', ln)
+            left = [i for i, x in enumerate(out) if m and self.crossed.get(x) == m[1]]
+            if left:                                      # he crosses in this list (below): gone, no order finds him
+                out.insert(left[-1], ln)
+                continue
             m = PULL.match(ln)
             if m and who.startswith(self.tag + 'RG') and not self.roams(r, m[2]) and homes.get(m[2], here) != here:
                 out.append(ln)                            # does nothing when the creature is elsewhere
@@ -2047,7 +2052,7 @@ def selftest():
     assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
     # a creature on the box in an opening (Move11C) that is ordered on to the terrace leaves the castle for it; one
     # that gets the order elsewhere in the castle stays. Two copies that cross before the party comes count as two
-    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\nEND\n'
+    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\n    ForceAIScript("DSFLEE","DS55",7)\nEND\n'
     count = 'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
     door = {'name': 'Move11C', 'type': 0, 'script': 'D1RG1DW2', 'poly': [[3312, 3600], [3360, 3600], [3360, 3792], [3312, 3792]]}
     w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step + step.replace('MB55', 'MB55_2').replace('"DS55"', '"DS55_2"'),
@@ -2057,6 +2062,7 @@ def selftest():
     assert not w.problems, dict(w.problems)
     out = scripts[0x1D, MAIN]['D1RG1DW2']
     assert 'MoveGlobal("D11D00","DS55",[1752.3576])' in out and 'IncrementGlobal("DSAL55","MYAREA",-1)' in out, out
+    assert out.index('ForceAIScript("DSFLEE","DS55",7)') < out.index('MoveGlobal("D11D00","DS55",'), out     # while he is here
     assert ('IncrementGlobal("DSAL55","MYAREA",1)',) in w.mail[0x1D, 0], dict(w.mail)
     k = w.mail[0x1D, 0]['IncrementGlobal("DSAL55","MYAREA",1)',]
     assert 'MoveGlobal("D11D00","DS55_2",[1752.3576])' in out and out.count(f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",1)') == 2, out

@@ -2610,11 +2610,13 @@ def _map_action(ins, env, chunk, ctx):
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
-                tomb = re.fullmatch(r'"DS(\d+)"', who) if C.GAME == 'ds1' and '_placed' in env else None
+                tomb = re.fullmatch(r'"DS(\d+)"', who) if '_placed' in env and (
+                    C.GAME == 'ds1' or (chunk, ins.addr) == (8, 0x03d3)) else None
                 if tomb and not ctx.placed_actor(int(tomb[1])):
                     # a tomb (1358, 1359 at GPL 104@0x04d1): a door, no actor that could make the creature at its place.
                     # The open tomb stays. 1358 is placed three times: one TRANSFORM replaces one object (the scripts loop
-                    # to replace all, GPL 119@0x0ff2), taken as the first the region lists. DS2's doors: not checked
+                    # to replace all, GPL 119@0x0ff2), taken as the first the region lists. DS2: only the door 1343, out
+                    # of which a guard 418 comes when the Lord Warrior is gone; its other doors: not checked
                     src = int(tomb[1])
                     cells = env['_placed'](src)
                     if cells and ctx.door(src) is not None:
