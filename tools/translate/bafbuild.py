@@ -4382,6 +4382,13 @@ def death_sync_block(tv, i, dead, dh):
             f'THEN\n  RESPONSE #100\n    IncrementGlobal("{dh}","GLOBAL",1)\n    Continue()\nEND\n')
 
 
+def death_names(area, oid):
+    """The script names whose deaths are deaths of object `oid` in `area`: DS<oid>, which creatures made by scripts bear
+    too (instances.forward_copy_deaths adds the renamed ones to it), and those of its further placed copies (DS<oid>_2)."""
+    name = C.obj_script_name(oid)
+    return list(dict.fromkeys([name] + [act.get('script_name') or name for act in area.actors if act.get('oid') == oid]))
+
+
 def death_compared(chunk, off):
     """Objects a death handler at `off` compares obj_special(0x26) (the dead creature) with, up to its first
     EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests. After
@@ -6235,15 +6242,17 @@ def translate_inits(ctx, regions, src_dir):
                     # one copy per creature it waits for, gname[6] bound to it, run once per death: copies share a
                     # script name, so SPRITE_IS_DEAD<name> counts their deaths (bout_over) and DH.. the ones handled
                     # (GPL 325@0x0cbb counts down the umber hulks 404 that GPL 324 clones)
-                    variants = [(n, [f'GlobalsGT("SPRITE_IS_DEAD{C.obj_script_name(n)}","DH{ch}_{off}_{n}")'],
-                                 [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
-                                for n in dead]
-                    for n in dead:
-                        add(blocks, ('area', rid), (-5, death_sync_block(
-                            tv, i, f'SPRITE_IS_DEAD{C.obj_script_name(n)}', f'DH{ch}_{off}_{n}')))
-                for owner, guard, tail, sfx, why in variants:
+                    # ... and one per further placed copy, whose name DS<n>_<k> has a death variable of its own
+                    variants = []
+                    for n, name in [(n, name) for n in dead for name in death_names(a, n)]:
+                        sfx = name[len('DS'):]
+                        dv, dh = f'SPRITE_IS_DEAD{name}', f'DH{ch}_{off}_{sfx}'
+                        variants.append((n, [f'GlobalsGT("{dv}","{dh}")'], [f'IncrementGlobal("{dh}","GLOBAL",1)'],
+                                         f'_{sfx}', f'object {n} died' + (f' ({name})' if '_' in sfx else ''), name))
+                        add(blocks, ('area', rid), (-5, death_sync_block(tv, i, dv, dh)))
+                for owner, guard, tail, sfx, why, *name in variants:
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
-                    corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
+                    corpse = f'"{name[0]}"' if name else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                                     host='area', owner=owner,
                                     pc=f'P{letter}{oid}_{i + 1}{sfx}' + (f'_{rid:02X}' if rid != first else ''),
