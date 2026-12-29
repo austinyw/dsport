@@ -918,6 +918,12 @@ REG_MODE = 0
 # near the player and may strike him, and skips the escort's warning. env['_mode'] is the answer on this path, for the
 # dialogs too: 1 in combat.
 MODE_CHUNKS = {('ds1', 49)}
+# Single reads of gname[0] that ask at runtime in every kind of handler, as (game, chunk, address): the sites whose
+# fight branch does more than refuse (all sites and the reasons: task combat-mode-register-sites).
+MODE_SITES = {('ds1', 17, 0x09db),    # the hunter 160 or 260 at the end of his ground runs from the fight
+              ('ds1', 93, 0x1221),    # One-Eye, called into a fight, goes back to his post
+              ('ds2', 7, 0x0075),     # the beaten captive 200 gives up
+              ('ds2', 8, 0x03ca)}     # the Lord Warrior is gone: his guards attack
 REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the

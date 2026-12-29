@@ -724,10 +724,13 @@ class InitBuilder:
             return None                               # the dialog notes it
 
     def know_mode(self, key, ins, env):
-        """Is `ins` the first of a click handler in core.MODE_CHUNKS to read gname[0], the mode? The script forks on
-        it: a dialog cannot tell, the fight's counter may run out while the text is open."""
-        return '_mode' not in env and self.handler and self.click_owner is not None and self.side_ret is None \
-            and (C.GAME, key[1]) in C.MODE_CHUNKS and C.reads_mode(ins)
+        """Is `ins` the first to read gname[0], the mode, of a click handler in core.MODE_CHUNKS or at one of
+        core.MODE_SITES? The script forks on it: a dialog cannot tell, the fight's counter may run out while the text
+        is open. Not in a sight handler: it only runs outside a fight (dispatch_guard)."""
+        if '_mode' in env or not self.handler or self.side_ret is not None or not C.reads_mode(ins):
+            return False
+        return (self.click_owner is not None and (C.GAME, key[1]) in C.MODE_CHUNKS) \
+            or (not self.sight and (C.GAME, key[1], ins.addr) in C.MODE_SITES)
 
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
