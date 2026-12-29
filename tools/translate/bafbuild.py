@@ -4095,6 +4095,42 @@ def beside_party(units, oid):
     return [(uid, [(f, [at.sub(r'\1Player1', a) for a in acts]) for f, acts in paths]) for uid, paths in units]
 
 
+def at_corpse(units, oid, pc, ctx):
+    """The units the area script runs for a dead creature `oid` (dying_cut), with the items they lay or put on it laid at the
+    corpse -> (units, used). `"DS<oid>"` finds one copy of an object placed more than once, dead or alive (item 2011 of the
+    Ssurrans, GPL 88@0x0e2b), and what a corpse is given later never drops: GemRB empties its pack once, after the dying
+    pass. So the dying pass notes where the creature lies (note_corpse), and the item helpers appear there. Read by DSExpr:
+    CreateCreatureAtLocation takes a point's x for its y (SaveObjectLocation writes it the other way round)."""
+    from translate import runtime as R
+    make = re.compile(rf'CreateCreatureObjectOffset\("(D1I\d{{5}})","DS{oid}",\[0\.0\]\)')
+    give = re.compile(rf'GiveItemCreate\("DI(\d{{5}})","DS{oid}",0,0,0\)')
+    used = False
+
+    def lay(a):
+        nonlocal used
+        if m := make.fullmatch(a):
+            cre = m[1]
+        elif m := give.fullmatch(a):
+            cre = C.roll_name(int(m[1]), 1)
+        else:
+            return [a]
+        used = True
+        return R._call([], f'g({corpse_var(pc)})|CreateCreatureImpassableAllowOverlap("{cre}",[@],0)', ctx)
+    units = [(uid, [(f, [x for a in acts for x in lay(a)]) for f, acts in paths]) for uid, paths in units]
+    return units, used
+
+
+def corpse_var(pc):
+    """Where the creature lies whose rest the units of `pc` (dying_pc) are."""
+    return f'{pc}L'
+
+
+def note_corpse(text, pc):
+    """A creature's handler blocks `text`: wherever its dying pass leaves the rest to the area script, it notes its place first."""
+    return re.sub(rf'^( *)(?=SetGlobal\("{pc}","GLOBAL",[1-9])',
+                  rf'\1SaveObjectLocation("GLOBAL{corpse_var(pc)}","",Myself)\n\1', text, flags=re.M)
+
+
 def handover_baf(h, oid):
     """AttackedBy holds from the swing on, the damage lands some ticks later: the killing blow may have started
     the handler while its target still lived, and the start of the dying pass then finds what that wrote (GPL 173's
@@ -6525,10 +6561,11 @@ def translate_inits(ctx, regions, src_dir):
             elif made_of is not None:
                 add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
                 guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
+            at_body = False
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
-                gone = beside_party(gone, oid)
+                gone, at_body = at_corpse(beside_party(gone, oid), oid, h.dying_pc, ctx)
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
@@ -6548,6 +6585,8 @@ def translate_inits(ctx, regions, src_dir):
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
+            if at_body:
+                text = note_corpse(text, h.dying_pc)
             if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
                 text = count_before_walk(text)
             if own:                               # the other copies run this script too: its resume point is this one's
