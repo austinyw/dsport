@@ -4309,8 +4309,7 @@ def on_screen_formula(ins, env, chunk):
     A creature's own script still asks OnScreen, from when the bit was read as "drawn in the view"
     (/tasks/ds2-request-45-animation-running.md)."""
     owner = env.get('_owner')
-    if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1] \
-            and unwrap(ins.args[1]) == ('var', 'gname', 6) and not env.get('_reg6'):
+    if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1]:       # they ask gname[6] only
         return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
