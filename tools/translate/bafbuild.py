@@ -138,6 +138,10 @@ DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
 # narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
 # DS portrait <id>; 000 = narration, no face), created at Player1 just before the dialog starts.
 NARRATOR_CRE, NARRATOR_NAME = 'D1NAR{:03d}', 'DSNAR{:03d}'
+# behind a DIALOG_START: the PORT id the script shows as it starts the dialog (its last SHOW_PIC, 0 after CLEAR_PIC),
+# which its first page has. `@<n>` until the walk is over: what the paths into resume point n show (resolve_faces)
+START_FACE = '  // face: {}'
+_FACE_LATER = re.compile(r'  // face: @(\d+)$')
 # A clicked exit marks the party as using it (IF_USEEXIT) until their next movement command, and while it is
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
@@ -895,7 +899,8 @@ class InitBuilder:
             a += i2.size
         if C.GAME == 'ds1' and (key[1], addr) == (C.SHOT_CHUNK, C.SHOT_DIALOG):
             actions += C.SHOT_ACTIONS
-        actions.append(DIALOG_START.format(name))
+        face = env.get('_face')
+        actions.append(DIALOG_START.format(name) + ('' if face is None else START_FACE.format(face)))
         return True
 
     def box_cells(self, key, addr, stack, env):
@@ -1258,6 +1263,7 @@ class InitBuilder:
         self.dying_units = {}                              # the units the area script runs (dying_cut): id -> living twin
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
+        self.faces = collections.defaultdict(set)     # resume point -> the '_face' of each path into it
         self.draws, self.kept = {}, {}                # kept: resume point -> its first actions (runtime.keep_locals)
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
@@ -1350,6 +1356,7 @@ class InitBuilder:
                 env['_owner'] = (self.owner, False)
             if uid:
                 env['_resumed'] = True                    # core.others_formula: who runs this unit
+                env['_face'] = f'@{uid}'
             if uid and env.get('_actor') == 'attacker':
                 env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
             if not uid and self.sight_range is not None:
@@ -1366,9 +1373,31 @@ class InitBuilder:
         for (k, a, st, locs), uid in self.resume_ids.items():
             if uid in self.dying_units:
                 self.dying_units[uid] = self.resume_ids.get((k, a, st, tuple(x for x in locs if x[0] != DEAD_OWNER)))
+        self.resolve_faces()
         if resets:
             self.keep_read_resets(self.cid(key), resets)
         return self.units
+
+    def resolve_faces(self):
+        """Write the picture on show in the resume points' dialog starts (START_FACE), where all paths into the point
+        agree on it. The points are not split by it: that would number them differently."""
+        def shown(uid, seen):
+            out = set()
+            for f in self.faces.get(uid, (None,)):
+                if isinstance(f, str):
+                    n = int(f[1:])
+                    if n not in seen:
+                        seen.add(n); out |= shown(n, seen)
+                else:
+                    out.add(f)
+            return out
+
+        def face(m):
+            got = shown(int(m[1]), {int(m[1])})
+            return START_FACE.format(*got) if len(got) == 1 and None not in got else ''
+        for _uid, paths in self.units:
+            for _f, acts in paths:
+                acts[:] = [_FACE_LATER.sub(face, a) for a in acts]
 
     @staticmethod
     def is_local(k):
@@ -1968,6 +1997,7 @@ class InitBuilder:
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
+        self.faces[self.resume_ids[rk]].add(env.get('_face'))
         pc, scope = (self.dying_pc, 'GLOBAL') if dying else (self.pc, self.scope)
         if env.get('_rt'):
             carried = dict(locs)
@@ -2198,7 +2228,7 @@ class InitBuilder:
 
     # env keys besides variables a callee may leave different on its paths (side_call): ACCUM state is checked
     # as 'accum' by dead_after, the rest is walk bookkeeping the caller sets again before it reads it
-    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side'}
+    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side', '_face'}
 
     def side_call(self, key, ins, nxt, stack, env, path, actions):
         """Task ds2-bcs-size-remaining: a call whose callee splits into paths that all return (no cut, end, text,
@@ -2545,6 +2575,11 @@ class InitBuilder:
                     self.finish(f_alive, [f'SetGlobal("{self.pc}","GLOBAL",0)'], reset=False)
                 return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
+                if n == 'SHOW_PIC':                        # a dialog the script starts opens with it (START_FACE)
+                    v = C.static(ins.args[0], env, cid)
+                    env['_face'] = v if type(v) is int and v > 0 else None
+                elif n == 'CLEAR_PIC':
+                    env['_face'] = 0
                 addr = nxt; continue
             if self.know_mode(key, ins, env):
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
@@ -2659,6 +2694,8 @@ class InitBuilder:
                         and (env.get('_side_next') == (key, env.get('accum_at')) or self.side_next(key, tgt)):
                     body = self.side_body(key, nxt, tgt, stack, env, cid)
                 if body is not None:
+                    if any(x.name in ('SHOW_PIC', 'CLEAR_PIC') for x in ch.ins[ch.index(nxt):ch.index(tgt)]):
+                        env.pop('_face', None)            # the paths meet again with different pictures on show
                     # the path so far ends in a Continue() block (its actions queue first), the body is a side block
                     # under `path & f`, and the walk goes on under `path` with no actions yet (blocks_baf keeps
                     # Continue() blocks in this order, above the rest)
@@ -6729,18 +6766,24 @@ _RESPONSE = re.compile(r'^  RESPONSE #.*?^END', re.M | re.S)
 
 def narrator_dialogs(ctx, src_dir, have):
     """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
-    Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
+    Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's: the one the
+    script shows as it starts the dialog (START_FACE), else narrator_choice. A dialog that sets a face of its own
+    before its first page always has narrator_choice's, which prefers that one.
     In <src>/baf: DIALOG_START -> CreateCreatureObjectOffset(helper CRE, Player1) + StartDialogOverride(dlg,
     helper). Player1 still speaks (the replies); BeginDialog swaps nothing (Player1 is the protagonist).
-    Returns {dialog: PORT id}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
+    Returns {dialog: {PORT id of a start}}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
     import re
     chosen = {d: narrator_choice(ctx.pics.get(d, {}), ctx.root_pics.get(d, {}), have) for d in ctx.dialog_hosts}
-    start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)[ \t]*$', re.M)
+    start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)(?:  // face: (\d+))?[ \t]*$', re.M)
+    used = collections.defaultdict(set)
 
     def sub(m):
         if m.group(2) not in chosen:
             return m.group(0)
         pid = chosen[m.group(2)]
+        if m.group(3) and not ctx.root_pics.get(m.group(2)):
+            pid = int(m.group(3)) if int(m.group(3)) in have else 0
+        used[m.group(2)].add(pid)
         return (f'{m.group(1)}CreateCreatureObjectOffset("{NARRATOR_CRE.format(pid)}",Player1,[0.0])\n'
                 f'{m.group(1)}ActionOverride(Player1,StartDialogOverride("{m.group(2)}","{NARRATOR_NAME.format(pid)}"))')
     bdir = os.path.join(src_dir, 'baf')
@@ -6757,6 +6800,8 @@ def narrator_dialogs(ctx, src_dir, have):
     paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
     wrapped = sum(sidejob.spread(wrap_file, [p for p in paths if os.path.exists(p)], weight=os.path.getsize))
     by_id = collections.defaultdict(list)
-    for d, pid in sorted(chosen.items()):
-        by_id[pid].append(d)
-    return chosen, dict(by_id), wrapped
+    starts = {d: used.get(d) or {pid} for d, pid in chosen.items()}
+    for d, pids in sorted(starts.items()):
+        for pid in pids | {chosen[d]}:                     # also its default's: a scenario may open it on that one
+            by_id[pid].append(d)
+    return starts, dict(by_id), wrapped
