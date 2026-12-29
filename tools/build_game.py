@@ -671,18 +671,18 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
     print(f'  {actors.set_portraits(bino, chosen, pic_prefix)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
-    actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # script dialogs: a helper owner shows their DS portrait (or none: narration) instead of Player1's face
-    have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
+    have = {p for p in range(1, 1000) if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
     starts, by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
+    actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen, starts)   # portrait_gaps.py
     actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
     print(f'  {ab.write_psi_scripts(os.path.join(src, "baf"))} psionic pool init scripts (DSPI<set><psp>)')
-    print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
-          f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
+    print(f'  script dialogs: {len(starts)} on helper owners '
+          f'({sum(0 in p for p in starts.values())} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
     # pages with another portrait than the owner's: the transition into them switches it
     owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
-    owners.update({d: {None: pid} for d, pid in starts.items()})
+    owners.update({d: {('start', p): p for p in pids} for d, pids in starts.items()})
     # ... and the name printed before its text: that face's creature's, or none (task dialog-second-speaker-name)
     names = {o: ab.cre_names.get(cre_name(o)) for oids in ctx.speakers.values() for o in oids}
     faces = dlgportraits.face_names({o: p for o, p in chosen.items() if p in have}, names)
