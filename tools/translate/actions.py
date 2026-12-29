@@ -2170,6 +2170,10 @@ def map_action(ins, env, chunk, ctx):
     return acts, why
 
 
+# TRANSFORMs whose new creature a dialog knows to be there from then on (env['_made']), each behind a RANGE that found the
+# old one: Ptar (GPL 47@0x0242). Not Dariya's (30@0x04b9): she would greet the party before it has come through the
+# tunnel (task ds2-dariya-greets-in-tunnel)
+KNOWN_MADE = frozenset({('ds2', 47, 0x0242)})
 _LEAVES = re.compile(r'DestroySelf\(|Kill\(|Deactivate\(|LeaveArea')
 _MOVES = re.compile(r'Move|Jump|Walk|Run')
 
@@ -2630,11 +2634,9 @@ def _map_action(ins, env, chunk, ctx):
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     new = f'"{C.obj_script_name(oid)}"'
                     env['_gone'] = (env.get('_gone') or frozenset()) - {new}
-                    if C.GAME == 'ds2' and getattr(ctx, 'in_dialog', False) and who != 'Myself' \
-                            and _unwrap(ins.args[1])[:2] == ('var', 'gname'):
+                    if (C.GAME, chunk, ins.addr) in KNOWN_MADE and getattr(ctx, 'in_dialog', False) and who != 'Myself':
                         # ... and is there for the rest of this walk (core.range_formula), on the old one's cell
-                        # or its start (GETXY above): the transition that makes it is chosen before it exists. Only an
-                        # object in a register, which a RANGE found: one by name may be missing, and nothing is made then
+                        # or its start (GETXY above): the transition that makes it is chosen before it exists
                         at = ctx.start_cell(ctx.region, src) if C.static(ins.args[3], env, chunk) else None
                         env['_made'] = frozenset(m for m in env.get('_made', ()) if m[0] != new) | {(new, at or who)}
                     C.set_register(env, C.REG_OTHER, new, oid)
