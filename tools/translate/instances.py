@@ -176,7 +176,8 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
 
 
 # area scripts whose init is one pass (bafbuild.ONE_PASS)
-ONE_PASS_AREAS = {'D2RG01'}
+ONE_PASS_AREAS = {'D2RG01', 'D2RG32', 'D2RG36', 'D2RG3B', 'D2RG3D', 'D2RG3E'}
+INIT_BLOCK = re.compile(r'^IF\n(?:  (?!Global\("PD).*\n)*  Global\("P(D[12]RG\w\w)","GLOBAL",(\d+)\)\n(?:  .*\n)*THEN\n  RESPONSE #100\n((?:    .*\n)*?)END$', re.M)
 REMOVAL = re.compile(r'\s*ActionOverride\("DS\d+",DestroySelf\(\)\)$')
 FADE_IN = re.compile(r'\s*(?:MoveViewObject|FadeFromColor)\(')
 
@@ -185,8 +186,8 @@ def _removals_apart(part, counts, stem):
     """A block of a one-pass init -> the same block with its removals of creatures in blocks of their own, each under
     Exists(target) as an atom's (_guarded_runs): the init's last block fades in, so no atom takes them, and an atom would
     run a pass after the fade. All blocks have the same triggers and run in the same pass, where the FadeToColor at the
-    init's start holds every write until its end. Order: what the block did before, the removals, the fade and the end."""
-    if part[0] != 'block' or f'  Global("P{stem}","GLOBAL",0)' not in part[1] or not any(map(REMOVAL.match, part[3])):
+    init's start (behind a cut: bafbuild.queue_holds) holds every write until its end. Order: what the block did before, the removals, the fade and the end."""
+    if part[0] != 'block' or not any(re.match(rf'  Global\("P{stem}","GLOBAL",\d+\)$', t) for t in part[1]) or not any(map(REMOVAL.match, part[3])):
         return [part]
     _, trig, resp, acts, end = part
     go_on = '    Continue()'
@@ -676,7 +677,23 @@ def renamed_oids(text, tested=frozenset()):
     for acts in _baf_lists(text):
         n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
         out |= {oid for oid, c in n.items() if c > 1 and (oid in anywhere or _ordered_after(acts, oid))}
+    for lists in _one_pass_lists(text):
+        n = set()
+        for acts in lists:
+            made = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
+            n |= {oid for oid, c in made.items() if c > 1}
+        out |= {oid for oid in n if _ordered_after([a for acts in lists for a in acts], oid)}
     return out
+
+
+def _one_pass_lists(text):
+    """The action lists of each unit of a one-pass init (ONE_PASS_AREAS), which run in one pass: the creates of an IF
+    stand in a block of their own, the orders behind its ENDIF in a later one (GPL 244@0x020d: five Yuan-ti 461)."""
+    units = collections.defaultdict(list)
+    for m in INIT_BLOCK.finditer(text):
+        if m[1] in ONE_PASS_AREAS:
+            units[m[1], m[2]].append(m[3].split('\n'))
+    return units.values()
 
 
 def copies_made(text, tested=frozenset()):
