@@ -81,7 +81,11 @@ FEW_PASSES = {'PD2RG33'}
 FEW_DEPTH, FEW_PATHS = 9, 128
 # inits whose IFs all run beside the path (InitBuilder.side_branch), so one pass does the work of the six that the
 # branch budget cut them into: the screen is black until the last (task ds2-d2rg01-arrival-black-longer)
-ONE_PASS = {'PD2RG01'}
+ONE_PASS = {'PD2RG01', 'PD2RG32', 'PD2RG36', 'PD2RG3B', 'PD2RG3D', 'PD2RG3E'}
+# ... and what is known of an object, a register or a cell behind such an IF is forgotten there, as at a cut
+ONE_SCRATCH = ('_reg', 'getxy', 'cell_ops', '_clock', '_sum', '_callv', '_copyu', '_randx', '_either')
+ONE_PATHS = 512
+MAX_WAYS = 8            # values of a variable behind such IFs (InitBuilder.ways)
 # (game, chunk, address of the loop's test) -> loops over object ids whose passes all run at once (InitBuilder.sweep)
 SWEEPS = {('ds2', 162, 0x0065)}
 
@@ -515,6 +519,8 @@ class InitBuilder:
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
+        self.side_from = None    # ONE_PASS: where the innermost side_walk began (its own IF parts there)
+        self.side_outer = ()     # ONE_PASS: the side_ret of the side_walks around this one
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
         self.still, self.split_at = False, None     # _run: is a join cut at an instruction that only split the path?
         self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
@@ -566,12 +572,41 @@ class InitBuilder:
             return (x[0], [sub(y) for y in x[1]]) if x[0] in ('and', 'or') else x
         return sub(f)
 
+    EITHER = '_either'                                # + repr(variable key): side_walk's (path, value) of each way
+
+    def eithers(self, x, env, cid):
+        """The variables read in `x` whose value depends on the way a side_walk took (EITHER), of those still so."""
+        from translate.dlgbuild import DialogBuilder
+        if self.pc not in ONE_PASS:
+            return []
+        reads = set()
+        DialogBuilder._reads(x, cid, reads)
+        return sorted((k for k in reads if env.get(k) is C.STALE and f'{self.EITHER}{k}' in env), key=repr)
+
+    @staticmethod
+    def with_value(env, k, v):
+        """env with variable k known to be v (None: what it was when the pass began, so a trigger reads it)."""
+        env = {x: y for x, y in env.items() if x not in (k, f'{InitBuilder.EITHER}{k}')}
+        return env if v is None else {**env, k: v}
+
+    def either_formula(self, e, env, cid):
+        """core.formula; a variable that the ways through an earlier IF left different (ONE_PASS) is tested once per way:
+        `way & test(its value there)`. All of them hold or fail on what the pass found when it began (holds_instants)."""
+        try:
+            return C.formula(e, env, cid)
+        except C.NeedsCut:
+            ks = self.eithers(e, env, cid)
+            if not ks:
+                raise
+            return C.simplify(('or', [C.simplify(('and', [f, self.either_formula(e, self.with_value(env, ks[0], v), cid)]))
+                                      for f, v in env[f'{self.EITHER}{ks[0]}']]))
+
     def cond(self, e, env, key, ins, actions):
         done = self.computed_result(env, key, ins)
         if done is not None:
             return done
         try:
-            return C.simplify(self.know_dead(C.formula(e, env, self.cid(key))))
+            return C.simplify(self.know_dead(self.either_formula(e, env, self.cid(key))))
         except C.NeedsCut:
             return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
@@ -1322,6 +1357,8 @@ class InitBuilder:
         env0['_other_copies'] = self.ctx.other_copies                           # core.other_copies_formula
         if self.walk_box is not None:
             env0['_walk_box'] = self.walk_box
+        if self.pc in ONE_PASS:
+            env0['_one_pass'] = True                       # core.bit_set_actions
         env0.update(self.seed)
         if self.handler and self.host == 'actor':
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
@@ -1334,12 +1371,12 @@ class InitBuilder:
         self.resets, self.dlg_code = set(resets), set()
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
-            self.unit, self.paths, self.max_depth = uid, [], FEW_DEPTH if self.pc in FEW_PASSES else MAX_DEPTH
+            self.unit, self.paths, self.max_depth = uid, [], FEW_DEPTH if self.pc in FEW_PASSES | ONE_PASS else MAX_DEPTH
             self.dying = (DEAD_OWNER, True) in locs
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
                 self.dying_units[uid] = None
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
-            self.max_paths = MAX_SWITCH_PATHS if self.wide else FEW_PATHS if self.pc in FEW_PASSES | ONE_PASS else MAX_PATHS
+            self.max_paths = MAX_SWITCH_PATHS if self.wide and self.pc not in ONE_PASS else FEW_PATHS if self.pc in FEW_PASSES else ONE_PATHS if self.pc in ONE_PASS else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             env.update(env.pop(CELLS, ()))                 # the cells a TELEPORT ahead reads (teleport_locals)
@@ -1729,6 +1766,14 @@ class InitBuilder:
             todo.extend(self.next_code(ch, ins))
         return False
 
+    @staticmethod
+    def counts_out(ch, tgt, env, cid):
+        """Is the test of the WHILE that a back edge returns to (`ACCUM <test>` at tgt) known here? Its counter then goes
+        from constant to constant (GPL 74@0x10d5: objects 3265..3292), and all passes go into this one (ONE_PASS)."""
+        k = ch.index(tgt)
+        return k is not None and ch.ins[k].name == 'ACCUM' and ch.ins[k + 1].name == 'WHILE' and \
+            type(C.static(ch.ins[k].args[0], env, cid)) in (int, bool)
+
     def loop_counter(self, key, addr, env, held):
         """The counter and last object of a loop over the camp's creatures (core.OBJECT_COUNTER), for a cut inside it:
         those two, the loop's flag lflag[0], which ends it, and the known locals that only the code after it reads (the
@@ -1853,7 +1898,7 @@ class InitBuilder:
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
-        if self.side_ret is not None:
+        if self.side_ret is not None and self.pc not in ONE_PASS:
             raise _SideAbort
         if self.pc == 'PD2RG33' and C.simplify(path) == ('const', False):
             # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
@@ -1980,8 +2025,8 @@ class InitBuilder:
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True, cont=False):
-        if self.side_ret is not None:                 # a callee path ended before returning: no side call
-            raise _SideAbort
+        if self.side_ret is not None and self.pc not in ONE_PASS:   # a callee path ended before returning: no side call
+            raise _SideAbort                          # (ONE_PASS: side_walk parts the paths that end from those that go on)
         if reset and self.unit:
             pc, scope = (self.dying_pc, 'GLOBAL') if self.dying else (self.pc, self.scope)
             actions.append(f'SetGlobal("{pc}","{scope}",0)')
@@ -2229,31 +2274,45 @@ class InitBuilder:
             return None
         return self.side_walk(('branch', key, end, stack), key, at, stack, key, end, stack, env, path, actions)
 
-    def holds_instants(self, path, actions):
-        """A FadeToColor is queued by a block of this pass that runs whenever `path` does, or by `actions`, the next
-        block: GemRB lets the instant actions behind a queued one wait for the pass to end, so none of them changes
-        what a block below tests."""
-        blocks = [actions] + [acts for f, acts in self.paths
-                              if f in (('const', True), C.simplify(path)) and acts[-1:] == [CONTINUE]]
-        return self.pc in ONE_PASS and any(a.startswith('FadeToColor(') for acts in blocks for a in acts)
+    def holds_instants(self, conds, acts):
+        """No instant write of this pass changes what a later block of it tests (ONE_PASS): a queued action stands before
+        it, the init's FadeToColor or the NoAction of queue_holds, and GemRB lets the instants behind one wait for the
+        pass to end. queue_holds looks at variables only, so not where `acts` turns a creature whose side `conds` test."""
+        if self.pc not in ONE_PASS:
+            return False
+        copy = lambda o: re.sub(r'_\d+$', '', o)
+        turned = {copy(m.group(1)) for a in acts if (m := _INSTANT_OBJ.match(a))}
+        return not turned or not turned & set(map(copy, tested_names(conds)[1]))
 
     def side_walk(self, ret, at_key, at, at_stack, key, nxt, stack, env, path, actions):
-        """side_call / side_branch: walk from (at_key, at, at_stack) until `ret`, then go on at (key, nxt, stack)."""
-        saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
-        self.paths, self.side_ret = [], ret
+        """side_call / side_branch: walk from (at_key, at, at_stack) until `ret`, then go on at (key, nxt, stack).
+        -> (env, actions, path) there, or None: no side blocks. In ONE_PASS some ways may end the script or cut (a
+        loop): they get blocks that end the pass, and the walk goes on under `path & none of them`. So do ways that leave
+        the code around it (side_outer). An IF in an IF gets a side_walk of its own, whose blocks come in `sides`."""
+        saved = self.paths, self.side_ret, self.side_outer, self.side_from
+        saved_paths, saved_ret, saved_outer, _ = saved
+        ntodo, nmoves = len(self.todo), len(self.moves)
+        points = dict(self.resume_ids), list(self.pending), dict(self.kept)
+        one = self.pc in ONE_PASS
+        self.paths, self.side_ret, self.side_outer = [], ret, (*saved_outer, saved_ret) if saved_ret else ()
+        self.side_from = (at_key, at, at_stack)
+        sides, ends, rets = [], [], []
         try:
             self.run(at_key, at, at_stack, dict(env), path, [])
-            rets = self.paths
+            for p in self.paths:
+                (sides if len(p) == 2 and p[1][-1:] == [CONTINUE] else rets if p[3:] == (ret,) else ends).append(p)
+            rets = [p[:3] for p in rets]
         except _SideAbort:
-            rets = None
+            rets = []
         finally:
-            self.paths, self.side_ret = saved_paths, None
-        ok = rets is not None and len(rets) >= 2 and len(self.paths) + len(rets) + 2 < self.max_paths
+            self.paths, self.side_ret, self.side_outer, self.side_from = saved
+        ok = len(rets) >= (1 if one else 2) and len(self.paths) + len(sides) + len(rets) + len(ends) + 2 < self.max_paths
         if ok:
             # ONE_PASS: an area script sends others away, never itself
-            ok = not any('DestroySelf' in a and not (self.pc in ONE_PASS and a.startswith('ActionOverride("DS'))
-                         or a.startswith(DIALOG_START[:40]) for _, acts, _ in rets for a in acts)
+            ok = not any('DestroySelf' in a and not (one and a.startswith('ActionOverride("DS'))
+                         or a.startswith(DIALOG_START[:40]) for acts in [p[1] for p in rets + sides] for a in acts)
         merged, differ, none = dict(rets[0][2]) if ok else {}, set(), object()
+        either = {}
         if ok:
             for _, _, e in rets[1:]:
                 for k in set(merged) | set(e):
@@ -2261,49 +2320,88 @@ class InitBuilder:
                     if x is not y and (type(x) is not type(y) or x != y):
                         differ.add(k)
             scratch = self.SIDE_SCRATCH | {k for k in differ if isinstance(k, str) and k.startswith('_mask')}
-            if self.pc in ONE_PASS:                     # what a cut there would lose too
-                scratch |= {k for k in differ if isinstance(k, str) and k.startswith(('_reg8', '_regid8', 'cell_ops'))}
+            if one:                                     # what a cut there would lose too
+                scratch |= {k for k in differ if isinstance(k, str) and k.startswith(ONE_SCRATCH)}
+                scratch |= {k for k in differ if isinstance(k, tuple) and k and re.match(r'f\d', str(k[0]))}
                 # a value a path only learned from a test (refine), not wrote: forgotten, so a later test reads the variable
-                text = '\n'.join(a for _, acts, _ in rets for a in acts)
+                text = '\n'.join(a for p in rets + sides for a in p[1])
                 learned = {k for k in differ if isinstance(k, tuple) and k[0] in ('gflag', 'gnum') and k not in env
                            and f'"{C._VAR_FORMATS[k[0]].format(k[1])}"' not in text}
                 differ -= learned
                 for k in learned:
                     merged.pop(k, None)
-            vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
-            ok = differ - vars_ <= scratch and \
-                self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+            vars_ = {k for k in differ - scratch if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
+            ok = differ - vars_ <= scratch
+            if ok and not self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack):
+                ok = one and self.dead_after({'accum'} & differ, key, nxt, stack)
+                for k in sorted(vars_, key=repr) if ok else ():
+                    if not self.dead_after({k}, key, nxt, stack):
+                        either[k] = self.ways(k, rets)
+                ok = ok and None not in either.values()
         # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
         # write there to what the path or a callee condition tests would change which of them match (instant_hits)
-        ok = ok and (self.holds_instants(path, actions) or not instant_hits(
-            [path] + [p for p, _, _ in rets], list(actions) + [a for _, acts, _ in rets for a in acts]))
+        if ok:
+            conds = [path] + [p[0] for p in rets + sides + ends]
+            acts = list(actions) + [a for p in rets + sides for a in p[1]]
+            ok = self.holds_instants(conds, acts) or not (ends or instant_hits(conds, acts))
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
+            self.resume_ids, self.pending, self.kept = points
             return None
         for k in sorted(differ, key=repr):
             if k in scratch:
                 merged.pop(k, None)
             else:
                 merged[k] = C.STALE
+        for k in [k for k in merged if isinstance(k, str) and k.startswith(self.EITHER)]:
+            if any(e.get(k) != merged[k] for _, _, e in rets):
+                del merged[k]
+        merged.update((f'{self.EITHER}{k}', v) for k, v in either.items())
         self.flush(env, actions)
-        gone = [a for a in actions if 'DestroySelf' in a]      # ONE_PASS: they stay with the path (instances.py's atoms)
+        if len(rets) == 1 and not ends and not sides:         # one way through, no split: as if walked in place
+            for k in ('text', '_side'):
+                if k in env and k not in merged:
+                    merged[k] = env[k]
+            return merged, actions + rets[0][1], rets[0][0]
+        # ONE_PASS: removals stay with the path (instances.py's atoms), or go before the blocks that end the pass
+        gone = [a for a in actions if 'DestroySelf' in a] if not ends else []
         actions = [a for a in actions if a not in gone]
         if any(not a.startswith('//') for a in actions):
             self.finish(path, actions, reset=False, cont=True)
             actions = []
         actions += gone
-        acted = False
-        for p, acts, _ in rets:
-            if any(not a.startswith('//') for a in acts):
-                self.finish(p, acts, reset=False, cont=True); acted = True
-            else:
-                actions.extend(acts)                      # TODOs only: keep them with the caller
-        if acted:
+        acted = bool(sides)
+        self.paths.extend(sides)
+        if len(rets) == 1:                                    # the only way that goes on: the path itself
+            path, acts, _ = rets[0]
+            actions += acts
+        else:
+            for p, acts, _ in rets:
+                if any(not a.startswith('//') for a in acts):
+                    self.finish(p, acts, reset=False, cont=True); acted = True
+                else:
+                    actions.extend(acts)                      # TODOs only: keep them with the caller
+            if ends:
+                path = C.simplify(('and', [path] + [C.negate(p[0]) for p in ends]))
+        self.paths.extend(ends)
+        if acted or ends:
             merged['_side'] = True
         for k in ('text', '_side'):
             if k in env and k not in merged:
                 merged[k] = env[k]
-        return merged, actions
+        return merged, actions, path
+
+    def ways(self, k, rets):
+        """What variable k holds behind an IF, for EITHER: ((path, value), ...), None as a value: not written. None: too
+        many. A value no trigger can test (STALE, OPAQUE) cuts or is noted when the path that has it reads it."""
+        out = []
+        for p, _, e in rets:
+            v = e.get(k)
+            if v is C.STALE and f'{self.EITHER}{k}' in e:
+                out += [(C.simplify(('and', [p, f])), w) for f, w in e[f'{self.EITHER}{k}']]
+            else:
+                out.append((p, v))
+        return tuple((f, v) for f, v in out if f != ('const', False)) if len(out) <= MAX_WAYS else None
 
     def sweep(self, key, addr, env):
         """Task ds2-rg33-camp-alarm-slow: the passes of a loop of SWEEPS as side blocks of one resume point, one
@@ -2429,10 +2527,10 @@ class InitBuilder:
                 return self.cut(key, addr, stack, env, path, actions, 'step limit')
             if self.stop is not None and not stack and (key, addr) == self.stop:
                 break                                     # end of the code a dialog called
-            if self.side_ret == ('branch', key, addr, stack):     # side_branch: this path has left the IF
-                if env.get('text'):
+            if self.side_ret and (ret := ('branch', key, addr, stack)) in (*self.side_outer, self.side_ret):
+                if env.get('text'):                           # side_branch: this path has left the IF (or one around it)
                     raise _SideAbort
-                self.paths.append((path, actions, env))
+                self.paths.append((path, actions, env, ret))
                 return
             ch = self.chunk(key); k = ch.index(addr)
             if k is None:
@@ -2565,6 +2663,20 @@ class InitBuilder:
                         self.run(key, addr, stack, e, C.simplify(('and', [path, f])), actions, depth + 1)
                     f, env = cases[-1]
                     path = C.simplify(('and', [path, f]))
+            if n not in ('IF', 'WHILE') and (n != 'ACCUM' or 'CLONE' in repr(ins.args)) and (ks := self.eithers(ins.args, env, cid)):
+                k = ks[0]                                     # used here, or changed from what it was: a path per value
+                ways = env[f'{self.EITHER}{k}']
+                if n == 'SET' and ins.args[0][0] == 'var' and C.var_key(ins.args[0], cid) == k and \
+                        k not in self.eithers(ins.args[1:], env, cid):
+                    env = {x: y for x, y in env.items() if x != f'{self.EITHER}{k}'}
+                else:
+                    ways = [(f, v) for f, v in ((C.simplify(('and', [path, f])), v) for f, v in ways) if f != ('const', False)]
+                    if len(self.paths) + len(ways) >= self.max_paths or depth >= self.max_depth or not ways:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    for f, v in ways[:-1]:
+                        self.run(key, addr, stack, self.with_value(env, k, v), f, actions, depth + 1)
+                    path, env = ways[-1][0], self.with_value(env, k, ways[-1][1])
+                    continue
             if n == 'ACCUM':
                 if (cells := self.cell_choices(key, ins, env)) and \
                         (path := self.fork_cells(cells, key, addr, stack, env, path, actions, depth)) is None:
@@ -2670,10 +2782,10 @@ class InitBuilder:
                         actions.extend(body)              # only TODOs: nothing to run either way
                     env['_side_next'] = (key, self.side_next(key, tgt))   # the run goes on at that IF
                     addr = tgt; continue
-                if n == 'IF' and self.pc in ONE_PASS and self.side_ret is None:
+                if n == 'IF' and self.pc in ONE_PASS and (key, ins.addr, stack) != self.side_from:
                     got = self.side_branch(key, ins, addr, stack, env, path, actions)
                     if got is not None:
-                        env, actions = got; addr = gplir.addr_of(ins.args[0])
+                        env, actions, path = got; addr = gplir.addr_of(ins.args[0])
                         if (j := ch.index(addr)) is not None and ch.ins[j].name == 'ELSE':
                             addr = gplir.addr_of(ch.ins[j].args[0])
                         continue
@@ -2697,6 +2809,8 @@ class InitBuilder:
                     addr = tgt; continue
                 if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
+                if tgt <= addr and self.pc in ONE_PASS and self.counts_out(ch, tgt, env, cid):
+                    addr = tgt; continue
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -2722,11 +2836,11 @@ class InitBuilder:
             if C.GAME == 'ds2' and (inner := NEVER_NESTED.get((key[1], ins.addr))) and \
                     any(k == ('GPL ', inner[0]) and at == inner[1] for k, at in stack):
                 addr = nxt; continue
-            if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and (self.side_ret is None or self.pc in ONE_PASS) \
                     and len(stack) < MAX_CALLS and (self.pc in ONE_PASS or not any('DestroySelf' in a for a in actions)):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
                 if got is not None:
-                    env, actions = got; addr = nxt; continue
+                    env, actions, path = got; addr = nxt; continue
             if n == 'CALL_LOCAL':
                 if len(stack) >= MAX_CALLS:
                     self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
@@ -2742,10 +2856,10 @@ class InitBuilder:
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     break
-                if stack == self.side_ret:                # side_call: this callee path is done
+                if stack == self.side_ret or stack in self.side_outer:    # side_call: this callee path is done
                     if env.get('text'):
                         raise _SideAbort
-                    self.paths.append((path, actions, env))
+                    self.paths.append((path, actions, env, stack))
                     return
                 (key, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
@@ -2844,7 +2958,7 @@ class InitBuilder:
                 if alts:                                  # SEARCH / RAND: one path per value
                     if len(self.paths) + len(alts) >= self.max_paths or depth >= self.max_depth:
                         return self.cut(key, addr, stack, env, path, actions, 'branch budget')
-                    if len(alts) > C.RAND_FORK and (self.paths or depth):
+                    if len(alts) > C.RAND_FORK and (self.paths or depth) and self.pc not in ONE_PASS:
                         # a wide random switch gets a unit of its own: its cases branch further, and a
                         # budget cut inside a case would lose what the case knows (the GETXY cell of a CLONE)
                         return self.cut(key, addr, stack, env, path, actions, 'random switch')
