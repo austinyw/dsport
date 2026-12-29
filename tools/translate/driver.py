@@ -538,6 +538,17 @@ def talk_triggers(gpldata, rid):
     return out
 
 
+def _reached(b, roots):
+    """The states a root reaches, all that is written: a dropped alternative (core.unsat in merge_alts) or a root cloned
+    with pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)."""
+    seen, todo = set(roots), list(roots)
+    while todo:
+        for t in b.states[todo.pop()]['trans']:
+            if t['next'] != END and t['next'] not in seen:
+                seen.add(t['next']); todo.append(t['next'])
+    return seen
+
+
 def dialog_source(b: DialogBuilder, todo_lines=()):
     """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
     root_of, late, why = {}, [], {}
@@ -567,13 +578,7 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         b.roots[:] = [r for r in b.roots if r[1] not in late] + [r for r in b.roots if r[1] in late]
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
-    # only states a root reaches: a dropped alternative (core.unsat in merge_alts) or a root cloned with
-    # pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)
-    seen, todo = set(order), list(order)
-    while todo:
-        for t in b.states[todo.pop()]['trans']:
-            if t['next'] != END and t['next'] not in seen:
-                seen.add(t['next']); todo.append(t['next'])
+    seen = _reached(b, order)
     rest = [i for i in range(len(b.states)) if i in seen and i not in root_of]
     remap = {old: new for new, old in enumerate(order + rest)}
     out = []
@@ -1143,8 +1148,47 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     except TooBig:
         tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0], holder[-1].runs)
         raise
+    b = holder[-1]
+    if built and b.saw_conds and b.settings.conds and not b.collapse and _big_conditions(b):
+        built = _try_computed(ctx, name, item, ch, off, stack, seed, holder, runs)
     tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0], holder[-1].runs)
     return built
+
+
+def _big_conditions(b):
+    """How many transitions of `b` lose their condition in dialog_source (too big for CNF)."""
+    n = 0
+    for i in _reached(b, {s for _, s in b.roots}):
+        for tr in b.states[i]['trans']:
+            try:
+                C.to_triggers(tr['cond'])
+            except C.Untranslatable:
+                n += C.simplify(tr['cond']) != ('const', False)
+    return n
+
+
+def _try_computed(ctx, name, item, ch, off, stack, seed, holder, runs):
+    """The try that fits (holder's) leaves conditions untranslated: the same try with the IFs that only assign constants
+    computed as the page opens (Try.conds False), kept when it fits, leaves fewer and has no more TODOs (DS2 S1002694).
+    Otherwise the first one is built again: the second has reset what it noted in ctx."""
+    first, big, todo = holder[-1].settings, _big_conditions(holder[-1]), len(set(holder[-1].todo))
+    runs[0] += holder[-1].runs
+    try:
+        b = _start_try(ctx, name, first._replace(conds=False), holder)
+        try:
+            other = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+            left = _big_conditions(b)
+            better = other and not b.marks_read() and left < big and len(set(b.todo)) <= todo
+        except (CellsTooBig, TooBig) as ex:
+            left, better = type(ex).__name__, False
+        print(f'  dialog {name}: {big} conditions too big, {left} with its constant IFs computed: '
+              f'{"kept" if better else "not kept"}', flush=True)
+        if better:
+            return other
+        runs[0] += b.runs
+        return _start_try(ctx, name, first, holder).build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+    finally:
+        C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
 
 
 def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
