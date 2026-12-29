@@ -412,6 +412,7 @@ def extract(regions=None, reason=None):
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
+    print(f'  {actors.door_hosts(areas, subs, bino)} doors with leaves to attack (d_hosts.2da)')
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))

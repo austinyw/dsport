@@ -524,6 +524,23 @@ def door_host_spots(area):
     return out
 
 
+def door_hosts(areas, subs, bino):
+    """Write d_hosts.2da: per area the doors whose leaves are actors, their boxes open and closed (area px) and the leaves'
+    ids. GUIScripts/darksun/DSDoorAttack.py turns an attack click on the door's picture into one on a leaf's actor (task
+    door-picture-attack-click). areas: {region: area}; subs: the areas cut out of them -> count of doors."""
+    box = lambda poly: [f(p[i] for p in poly) for f in (min, max) for i in (0, 1)]
+    rows = []
+    for a, region in [(a, a) for a in areas.values()] + [(s, areas[int(s.name[2:4], 16)]) for s in subs]:
+        placed = {oid for oid, _x, _y, _m in region.placements}
+        leaves = {name: [d.oid for d in grp if d.oid in placed] for name, grp, _t in region.door_groups if not grp[0].scenery}
+        rows += [[a.name, d['name'], *box(d['open']), *box(d['closed']), '.'.join(map(str, leaves[d['wed']]))]
+                 for d in a.doors if leaves.get(d['wed'])]
+    with open(os.path.join(bino, 'd_hosts.2da'), 'w', encoding='ascii', newline='\n') as f:
+        f.write('2DA V1.0\n0\n    AREA DOOR OX0 OY0 OX1 OY1 CX0 CY0 CX1 CY1 LEAVES\n'
+                + ''.join(f'{i} {" ".join(map(str, r))}\n' for i, r in enumerate(rows)))
+    return len(rows)
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its

@@ -3086,6 +3086,8 @@ def range_formula(ins, op, n, env, chunk):
         if op in ('==', '>=', '>'):
             return ('not', here)
     unit = 4 if (not script and a in TALKER_SIDE and b == 'Myself') else 3
+    if a == '[PC]' and n == 1 and op in ('<=', '>'):
+        unit = 4        # an attacker beside it: a melee swing lands from a cell (48 px) north or south, 4 search-map units
     near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
     if op == '<':
         return near(n - 1) if n > 0 else ('const', False)
