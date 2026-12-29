@@ -5082,7 +5082,7 @@ def use_point(a, poly):
     return (best[1], best[2]) if best is not None else (cx, cy)
 
 
-def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False):
+def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False, ds2=False):
     """Invisible host CRE for a placed non-actor object with INLOS/NOTINLOS/ATTACK triggers: reuses
     NARRATOR_ANIM (1x1 transparent BAM from actors.write_narrators), off the search map (DNJ_UNHINDERED),
     no name, no combat script, wide visual range for DS sight distances. Sight-only sensors carry
@@ -5093,7 +5093,7 @@ def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=Fals
     from ie import formats as F
     tpl = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
     effects = [F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
-               F.eff_v1(F.FX_SET_STAT, SENSOR_RANGE, (1 << 16) | IE_VISUALRANGE)]
+               F.eff_v1(F.FX_SET_STAT, SENSOR_RANGE, (1 << 16) | IE_VISUALRANGE)] + actors.missile_immune(ds2)
     b = bytearray(F.make_cre(tpl, -1, actors.NARRATOR_ANIM, script_name=script_name,
                              script_override=script_override, effects=effects))
     if not attack:
@@ -6678,7 +6678,7 @@ def translate_inits(ctx, regions, src_dir):
                 text = toggles.attack_blocks(ctx, a, oid) + text
             _write(bdir, name, f'// {name}: sight/attack host of object {oid} (T<kind>{oid} = handler)\n' + text)
             write_sensor_cre(os.path.join(src_dir, 'bin', 'override'), name, C.obj_script_name(oid), name,
-                             attack='AttackedBy(' in text)
+                             attack='AttackedBy(' in text, ds2=ctx.game == 'ds2')
             for j, (px, py) in enumerate(object_points(a, ctx.scale, oid), 1):
                 act = {'oid': -oid, 'name': f'Sensor{oid}', 'x': px, 'y': py, 'cre': name, 'orient': 0}
                 if j > 1:

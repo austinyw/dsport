@@ -47,6 +47,7 @@ MAX_LEVEL = 9
 # SPL secondary type (header 0x27) of every psionic power SPL (game 'psi'): psionic-immune monsters carry 0xCD
 # Protection:SecondaryType with it (actors.py PSI_IMMUNE_*). BG2 uses 1-13 and GemRB reads 4 as "pierce", so 14.
 PSI_SECTYPE = 14
+MISSILE_SECTYPE = 15            # DS2's scripted missiles (missile_spls): objects are immune (actors.missile_immune)
 # The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
 # and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
 # the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
@@ -242,6 +243,45 @@ DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dm
 def record_res(sid):
     """the SPL of DS2_RECORD_CASTS[sid]."""
     return f'DSMR{sid:03d}'
+
+
+# The area spells a script's MISSILE casts at a cell (translate.actions.ds2_missile; GPL 1, 16, 18, 86, 87, 89, 101, 164,
+# 185, 187, 188, 226, 312, 322, 325), each at the level in the script's number. DSUN.EXE rolls the dice at level 10 at
+# most (ovr24+0x1fc5). An SPL of its own per level: a creature's has headers for levels 1-9 only.
+DS2_MISSILE_AREAS = (23, 28, 33, 44, 59, 70, 84, 91, 94)
+MISSILE_MAX_LEVEL = 10
+MISSILE_CASTER, MISSILE_CASTER_CRE = 'DSMISSC', 'D1MISSC'     # who casts it: an invisible helper (build_game.py)
+# The helper goes by itself: core.order_actions moves the DestroySelf lines of a list to its end, where the name finds only
+# the newest of several helpers
+MISSILE_CASTER_BAF = '''// casts one scripted missile (translate/actions.py ds2_missile) and goes
+IF
+  Global("DSCAST","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSCAST","LOCALS",1)
+    SetGlobalTimer("DSGO","LOCALS",3)
+END
+
+IF
+  Global("DSCAST","LOCALS",1)
+  GlobalTimerExpired("DSGO","LOCALS")
+THEN
+  RESPONSE #100
+    DestroySelf()
+END
+'''
+
+
+def missile_res(sid, level):
+    """the SPL of area spell `sid` as a script's missile of `level`."""
+    level = min(max(level, 1), MISSILE_MAX_LEVEL) if DS2_SPELLS[sid][4] else 1
+    return f'DSMC{sid:03d}{level:X}'
+
+
+def missile_spls():
+    """{name: SPL} of every spell and level missile_res names."""
+    return {missile_res(sid, lv): spl(sid, -1, -1, 'ds2', at=lv)
+            for sid in DS2_MISSILE_AREAS for lv in range(1, MISSILE_MAX_LEVEL + 1 if DS2_SPELLS[sid][4] else 2)}
 
 
 def sub_spl(name_ref, effects, level):
@@ -1341,19 +1381,22 @@ def feature(e, level):
                        special)
 
 
-def spl(sid, name_ref, desc_ref, game='ds1', build=None):
+def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
     """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
-    by default `game` (game 'psi', the psionic powers, is built into either; by default DS1)."""
+    by default `game` (game 'psi', the psionic powers, is built into either; by default DS1). `at`: one header, which
+    any caster uses, with the effects of caster level `at` (its area is that of MAX_LEVEL at most): a scripted missile."""
     build = build or ('ds1' if game == 'psi' else game)
     table, area, _ = GAMES[game]
     name, kind, level, rng, levelled, effects = table[sid]
-    levels = range(1, MAX_LEVEL + 1) if levelled else [1]
+    levels = [at] if at else range(1, MAX_LEVEL + 1) if levelled else [1]
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
     struct.pack_into('<H', hdr, 0x1c, kind)
     if game == 'psi' or game == 'mons' and sid in MONS_PSI:   # secondary type: psionic-immune monsters block it
         hdr[0x27] = PSI_SECTYPE                                # (actors.py, 0xCD Protection:SecondaryType)
+    if at:
+        hdr[0x27] = MISSILE_SECTYPE
     struct.pack_into('<I', hdr, 0x34, level)
     struct.pack_into('<H', hdr, 0x38, 1)
     struct.pack_into('<ii', hdr, 0x50, desc_ref, desc_ref)
@@ -1380,9 +1423,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
-        struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), lv, level)   # range, level, cast time
+        struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, projectile_value(sid, lv, game, build))   # 1: none (instant)
+        struct.pack_into('<H', ext, 0x26, projectile_value(sid, min(lv, MAX_LEVEL), game, build))   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -1468,6 +1511,8 @@ def write(ovr, strref, game='ds1'):
     elif game == 'ds2':
         for name, fx in {**cond_spls(), **ds2_subs(), **request_subs()}.items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
+        for name, b in missile_spls().items():
+            open(os.path.join(ovr, name + '.SPL'), 'wb').write(b)
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     for name, fx in item_subs(game).items():
         open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
@@ -1736,6 +1781,11 @@ def selftest_ds2():
         fx = [f for f in heads[0][2] if f['op'] == 12]
         if m and int(m[1]) and fx and (fx[0]['n'], fx[0]['sides']) != (int(m[1]), int(m[2])):
             bad.append(f'ds2 {sid} {name}: dice {fx[0]["n"]}d{fx[0]["sides"]} vs catalogue {cat[sid][1]}')
+    made = missile_spls()
+    bolt = parse(made['DSMC028A'])[2]                     # a scripted Fireball at 10 or more: 10d6, for any caster
+    if len(bolt) != 1 or [(f['n'], f['sides']) for f in bolt[0][2] if f['op'] == 12] != [(10, 6)] or \
+            missile_res(28, 20) != 'DSMC028A' or missile_res(44, 15) != 'DSMC0441' or max(map(len, made)) > 8:
+        bad.append('ds2 scripted missiles')
     try:
         import creature_spells
         rules = creature_spells.CastRules('ds2')

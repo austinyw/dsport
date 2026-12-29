@@ -394,13 +394,24 @@ DS2_MISSILE_HEALS = {170: spells.resref(171), 194: spells.resref(195), 203: spel
 MISSILE_POINT = 'DSMISS'        # global: the point of a computed PROJECTILE_TARGET
 
 
+def _at(point, actions, ctx):
+    """`actions`, with [@] for the point, at `point`: (x, y), or the global that keeps a computed one."""
+    if isinstance(point, str):
+        from translate import runtime
+        return runtime.orders_at(point, actions, ctx)
+    return [a.replace('[@]', f'[{point[0]}.{point[1]}]') for a in actions]
+
+
 def ds2_missile(ins, env, chunk, ctx):
     """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source, cell a, and its missile
     sprite at the target: the object `who`, or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
     [45AA], and with it ovr24+0x55 takes the source from [43DB], cell a, whoever `who` is; ovr35+0x198F passes caster -1
     and `who` as the target. The healer of GPL 182@0x0bf3 is the source, the member the target.) b % 1000
     is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx. GemRB
-    has no caster-less projectile, so the missile does not fly (ds2-missile-projectile)."""
+    has no caster-less projectile, so the missile does not fly (ds2-missile-projectile).
+    At a cell, a record with an area (spells.DS2_MISSILE_AREAS) hits everyone in it, the party too: the caster is -1,
+    which ovr24+0x396 gives allegiance 11, and target 1 or 6 of the record asks for no side (ovr39+0xb8c). An invisible
+    helper at the source casts it and goes by its own script (spells.MISSILE_CASTER_BAF; ds2-missile-harm)."""
     b = C.static(ins.args[3], env, chunk)
     at_object = C.static(ins.args[1], env, chunk) != 9999
     tgt = getattr(ctx, 'missile_to', (None, None))
@@ -413,7 +424,11 @@ def ds2_missile(ins, env, chunk, ctx):
         why = NO_MISSILE.get((chunk, ins.addr))
         return [], 'MISSILE of a computed spell' + (f'; no effect: {why}' if why else '')
     cast, missile = ctx.missile_fx(b % 1000)
-    acts = []
+    sid = b % 1000 + 1
+    harm = None if at_object or not tgt or sid not in spells.DS2_MISSILE_AREAS else \
+        spells.missile_res(sid, b // 1000 % 100)
+    aimed = harm and spells.DS2_AREA[sid][0] != 'B'        # a line, cone or wall lies along the line of fire
+    acts, src = [], None
     healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
     if b % 1000 in DS2_MISSILE_HEALS and C.party_member_reg(ins.args[1], env):       # in a GETPARTY loop: all of them
         acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
@@ -425,26 +440,29 @@ def ds2_missile(ins, env, chunk, ctx):
         acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
     elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
-    if cast:
+    if cast or aimed:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
-            _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
-            acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
+            src = ctx.point(ctx.region, a // 1000, a % 1000)[1:]
         elif not isinstance(a, int):
             from translate import runtime
             kept = runtime.keep_code(MISSILE_POINT + 'S', ins.args[2], env, chunk, ctx)
             if kept is None:
                 return [], f'MISSILE of spell {b % 1000}: from a computed cell'
-            acts += kept + runtime.orders_at(MISSILE_POINT + 'S', [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
+            acts += kept
+            src = MISSILE_POINT + 'S'
+    if cast and src:
+        acts += _at(src, [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
     if tgt and (missile or cast):
         fx = ctx.missile(missile) if missile else ctx.effect(cast)
         if at_object:
             acts.append(f'CreateVisualEffectObject("{fx}",{tgt})')
-        elif tgt == MISSILE_POINT:
-            from translate import runtime
-            acts += runtime.orders_at(tgt, [f'CreateVisualEffect("{fx}",[@])'], ctx)
         else:
-            acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
+            acts += _at(tgt, [f'CreateVisualEffect("{fx}",[@])'], ctx)
+    if harm:
+        helper = [f'CreateCreatureImpassableAllowOverlap("{spells.MISSILE_CASTER_CRE}",[@],0)']
+        blast = [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{harm}",[@]))']
+        acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
     if not acts:
         return [], f'MISSILE of spell {b % 1000}: ' + (
             'no effect objects' if not (cast or missile) else 'at an unknown object' if at_object else 'no target cell')
