@@ -5,7 +5,8 @@ the dialog's owner (its CRE's small portrait), read at every page. dlgbuild tran
 dsrc.portrait_action; this pass, run once every owner's own portrait is known, keeps the ones that change what
 shows, puts them in front of their transition (so they run before the next page is drawn, dsrc.starts_immediate)
 and gives the owner its own portrait back at the end of the dialog. A dialog's first page always shows the owner's
-own portrait: no action runs before it, so default_pic prefers what DS shows there.
+own portrait: no action runs before it, so default_pic prefers what DS shows there. A script dialog's owner is a
+helper made for it, one per picture the starting scripts show (bafbuild.START_FACE): owners has an entry for each.
 GemRB also prints the owner's name before each page's text (DS prints none): where the face is another's, the same
 transition sets the owner's name to that face's creature's or to none (dsrc.name_actions, face_names), and the
 owner's own name comes back with its own face (task dialog-second-speaker-name).
@@ -133,6 +134,8 @@ def switch(states, owners, restore, have, names=None, faces=None, ref=None):
                 cur = [(name(o, own, now), name(o, own, pic)) for o, own, now in before]
                 after = {b for _, b in cur}
                 if any(a != b for a, b in cur) and None not in {a for a, _ in cur} | after:   # None: not known
+                    if len(after) > 1 and not restore:         # helpers that start with different faces: this one's name
+                        after = {(faces or {}).get(pic, ' ')}
                     if len(after) == 1:
                         set_name = dsrc.name_actions(ref(next(iter(after))))
                     elif t['next'] is None:
@@ -198,7 +201,7 @@ def _one(job):
     text to write if there are any: without them it is written here)."""
     p, name, owners, in_talk = job
     tra, have, names, faces = _shared
-    who = names if in_talk or names is None else {**names, None: ' '}
+    who = names if in_talk or names is None else {**names, **dict.fromkeys(owners, ' ')}
     with open(p, encoding='utf-8') as f:
         text = f.read()
     if 'DSPIC' not in text:
