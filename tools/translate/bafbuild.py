@@ -4977,6 +4977,36 @@ def searched_copies(oid, text, spots):
     return script
 
 
+# DS2 scenery, placed several times but for 3235, whose field 7 a dialog counts: (region, object id). REQUEST 48/49 take the slot of the
+# clicked copy (gname[7]) and the field lies in that slot's own item record, so each pile of the Sultan's treasure has a
+# count of its own (GPL 63@0x06a2; .okf/reference/ds2-request-codes.md "Field 7 belongs to one copy")
+OWN_COUNT = {(59, oid) for oid in range(3231, 3236)}
+MOST_FINDS = 4                  # no pile counts further (GPL 63@0x0670)
+
+
+def own_count_blocks(oid, j):
+    """Top blocks of the info point of copy `j` of an OWN_COUNT object. The handler and its dialogs keep reading
+    F7_<oid>; C7_<oid> says whose count that is (copy + 1), and that copy keeps F7_<oid>_<copy> up to date. A click on
+    another copy loads that one's, a number at a time: AddGlobals is queued in a script, and the handler's blocks test
+    the count in this very pass."""
+    f7, own, whose, click = C.field7_name(oid), f'{C.field7_name(oid)}_{j}', f'C7_{oid}', 'WalkedToTrigger([ANYONE])'
+    gone = A.clicked_gone_var(oid)
+
+    def block(tests, acts):
+        return ('IF\n' + ''.join(f'  {t}\n' for t in tests) + 'THEN\n  RESPONSE #100\n'
+                + ''.join(f'    {a}\n' for a in acts) + '    Continue()\nEND\n\n')
+    other = [click, f'!Global("{whose}","GLOBAL",{j + 1})']
+    return (f'// copy {j} of object {oid} has its own field 7 (bafbuild.OWN_COUNT)\n'
+            + block([f'Global("{gone}","GLOBAL",1)', f'Global("{whose}","GLOBAL",{j + 1})'],     # actions.PILE_GONE
+                    [f'SetGlobal("{gone}","GLOBAL",0)', A.POINT_OFF])
+            + block([f'Global("{whose}","GLOBAL",{j + 1})', f'!GlobalsEqual("{own}","{f7}")'],
+                    [f'SetGlobal("{own}","GLOBAL",0)', f'AddGlobals("{own}","{f7}")'])
+            + block(other, [f'SetGlobal("{f7}","GLOBAL",0)'])
+            + ''.join(block(other + [f'Global("{own}","GLOBAL",{v})'], [f'SetGlobal("{f7}","GLOBAL",{v})'])
+                      for v in range(1, MOST_FINDS + 1))
+            + block([click], [f'SetGlobal("{whose}","GLOBAL",{j + 1})']))
+
+
 def contents_block(oid, j):
     """Top block of the info point of copy `j` of DS2 scenery `oid`: the items inside it (actions.CONTENTS) come to lie on
     it with the first click, whatever its handlers do. In DS2 the player opens it; the port's scenery has no pack."""
@@ -6686,6 +6716,9 @@ def translate_inits(ctx, regions, src_dir):
                 copied = lambda j, loot, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j, loot)
             else:
                 copied = searched
+            if ctx.game == 'ds2' and k in OWN_COUNT:
+                counted = copied or (lambda j, loot, text=text: text)
+                copied = lambda j, loot, oid=oid, counted=counted: own_count_blocks(oid, j) + counted(j, loot)
             inside = ctx.game == 'ds2' and oid in A.CONTENTS
             if inside:
                 rest = copied or (lambda j, loot, text=text: text)
