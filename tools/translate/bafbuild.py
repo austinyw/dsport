@@ -3812,7 +3812,7 @@ def attack_last(acts, side=False):
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
-               busy=None):
+               busy=None, idle_on=False):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
@@ -3822,15 +3822,17 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     busy: a line of `guard` that the paths of the dying pass do not wait for (units_baf).
     chain: writes of the resume point after which a block goes on to that step in the same pass, when it only sets
     variables and gives orders (units_baf: a dying creature gets no second pass). `orders`, a list, takes the orders of
-    such a block and the block notes their place in it (units_baf writes them). go_on: every block ends in Continue()."""
+    such a block and the block notes their place in it (units_baf writes them). go_on: every block ends in Continue().
+    idle_on: so does a block with nothing to do (units_baf)."""
     if ATTACKED in guard:           # the paths of the dying pass have a guard of their own (death_paths)
         dying = [(f[1][1], acts) for f, acts in paths if f[0] == 'and' and f[1][0] == DIES]
         if dying:
             i = guard.index(ATTACKED)
             # first: AttackedBy may hold in the dying pass too, and a death spell leaves hit points (!HPLT)
-            return blocks_baf(dying, [g for g in guard[:i] + DYING + guard[i + 1:] if g != busy], tail, header, dlg_guard, head, arms, chain, orders, go_on) + \
+            return blocks_baf(dying, [g for g in guard[:i] + DYING + guard[i + 1:] if g != busy], tail, header, dlg_guard, head, arms, chain, orders, go_on,
+                              idle_on=idle_on) + \
                 blocks_baf([(f, acts) for f, acts in paths if not (f[0] == 'and' and f[1][0] == DIES)], guard, tail,
-                           '', dlg_guard, head, arms, chain, orders, go_on)
+                           '', dlg_guard, head, arms, chain, orders, go_on, idle_on=idle_on)
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -3895,6 +3897,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             elif acts and all(a.startswith('//') for a in acts):
                 # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
                 # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
+                acts = acts + [CONTINUE]
+            elif idle_on and all(a.startswith('//') or _RESET.match(a) for a in acts):
+                # a handler that waits (its timer runs, the party is not there yet) holds off no later handler
                 acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
@@ -4084,7 +4089,7 @@ def forget_block(clears, guard, pc):
 
 
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False, arm_out=None, fights=False, handover='', counting=()):
+              arm_sets=False, arm_out=None, fights=False, handover='', counting=(), idle_on=False):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
     unit n while PC = n (+ `resume_guard`; the units `counting` don't wait for ActionListEmpty: InitBuilder.counting). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top).
@@ -4097,7 +4102,10 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     GemRB run the script of a creature that carries one out.
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
     (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
-    follows unit 0: a pass that starts the handler does not go on with an older one."""
+    follows unit 0: a pass that starts the handler does not go on with an older one.
+    `idle_on`: a no-orders handler of an area script. Its guard is a state that lasts, so a path of it with nothing to do
+    (guard 1378's talk while the party is not near him) matches on every pass. In Dark Sun the handlers do not wait for
+    each other: that block ends in Continue(), or every handler below it would stand still until the wait is over."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     idle = f'Global("{pc}","GLOBAL",0)'
     guard_start = list(start_guard) + [idle]
@@ -4124,7 +4132,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         split = death_paths if attack else list
         if not resets or attack and C.ATTACKED_BY_PC in [x.strip() for x in cond]:
             return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms, chain, orders,
-                              busy=busy)
+                              busy=busy, idle_on=idle_on)
         drop = set(resets)
         paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
                  for f, acts in paths
@@ -4141,14 +4149,15 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
         entry += ['    Continue()', 'END', '']
         return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms, chain, orders,
-                                              busy=busy)
+                                              busy=busy, idle_on=idle_on)
 
     def resume(paths):
         return [g for g in resume_guard if not (quick(paths) and g == IDLE)]
     out = [start(paths) + handover
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + [g for g in resume(paths) if uid not in counting or g != IDLE] + held(paths), (),
-                      f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)))
+                      f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)),
+                      idle_on=idle_on)
            for uid, paths in units]
     for k, given in enumerate(orders[1], 1):
         out.append('\n'.join(['IF', f'  Global("{orders[0]}","LOCALS",{k})', 'THEN', '  RESPONSE #100',
@@ -6493,6 +6502,7 @@ def translate_inits(ctx, regions, src_dir):
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
+                             idle_on=letter == 'N' and hkey[0] in ('area', 'area-last'),
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
