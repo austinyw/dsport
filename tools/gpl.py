@@ -105,6 +105,9 @@ ADDED = {('GPL ', 245): _VANQUISHED, ('GPL ', 246): [((0x33, 'TELEPORT', None), 
          ('MAS ', 26): [((0x13c, 'CREATE_USEWITH_TRIGGER', [('name', 1350), ('name', 1344), ('num', 1), ('num', 83)]), _ALHENA)],
          ('GPL ', 58): [((a, 'SET', [('var', 'gflag', 245), ('num', 1)]), _AMBUSH) for a in (0x1a, 0x99, 0xcc)],
          ('GPL ', 204): [((0x1e, 'SET', None), _REJOIN)],
+         # DS1 GPL 110 (the city's guards at the oasis, see REWRITES): twelve of them share the handler, and those who see the
+         # party in the same tick would each open the page. The one who speaks ends the trigger; the warning sets it anew (0x00ed)
+         ('GPL ', 110): [((0x1e, 'SHOW_PIC', [('num', 28)]), [(0x1d, 'CLEAR_LOS', [('var', 'gname', 6)])])],
          # DS1 GPL 137 (the sewer grate): a hacked lock opens it, as a picked one does (0x0993, 0x0998)
          ('GPL ', 137): [((0xa14, 'PRINT_STRING', [('num', 98), ('str', '. ')]),
                           [(0x4f, 'PRINT_STRING', [('num', 98), ('var', 'lstr', 0)]), (0x16, 'SET', [('var', 'gflag', 505), ('num', 1)])]),
@@ -133,7 +136,21 @@ _GRATE = [(0xa65, 'ACCUM', None, lambda a, Instr: [a[0][1][0]]),
           (0xa28, 'PRINT_STRING', None, [('num', 98), ('str', 'weapon')]),
           (0xaa6, 'ACCUM', None, _ROLL), (0xb5c, 'ACCUM', None, _ROLL),
           (0xb9b, 'PRINT_STRING', None, [('num', 98), ('str', ' fails to damage the lock. ')])]
+# DS1 GPL 110 0x0001 (the city's guards at the oasis, 59, who come once the druid Arantarl is dead): `SET_OTHER(43) ||
+# RANGE(self, 91) < 10` has no brackets, and DS reads left to right: (0 or 1) < 10 always holds, so they left before
+# "This oasis belongs to the city." and "Get the bandits!". Now the test means what it says: they keep out of it while
+# Arantarl is there or the Announcer (91, who has a scene of his own) is near. gflag[340] says that Arantarl is dead: his
+# body still lies there when the party comes back, and GemRB finds it by its name (ds1-oasis-guards-never-speak).
+def _guards_keep_out(a, Instr):
+    """`x || y < n` as `x && gflag[340] == 0 || (y < n)`; another test (DS2 has one at this address) as it is."""
+    t = a[0][1] if a[0][0] == 'bin' else ()
+    if len(t) != 5 or (t[1], t[3]) != ('||', '<'):
+        return a
+    return [('bin', (('bin', (t[0], '&&', _flag(340, 0))), '||', ('bin', t[2:])))]
+
+
 REWRITES = {('GPL ', 137): _GRATE,
+            ('GPL ', 110): [(0x1, 'ACCUM', None, _guards_keep_out)],
             ('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
                             [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
                                                                      '&&', _bit(16, '==')))))])],

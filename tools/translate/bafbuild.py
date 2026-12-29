@@ -142,6 +142,10 @@ DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
 # narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
 # DS portrait <id>; 000 = narration, no face), created at Player1 just before the dialog starts.
 NARRATOR_CRE, NARRATOR_NAME = 'D1NAR{:03d}', 'DSNAR{:03d}'
+# behind a DIALOG_START: the PORT id the script shows as it starts the dialog (its last SHOW_PIC, 0 after CLEAR_PIC),
+# which its first page has. `@<n>` until the walk is over: what the paths into resume point n show (resolve_faces)
+START_FACE = '  // face: {}'
+_FACE_LATER = re.compile(r'  // face: @(\d+)$')
 # A clicked exit marks the party as using it (IF_USEEXIT) until their next movement command, and while it is
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
@@ -759,10 +763,13 @@ class InitBuilder:
             return None                               # the dialog notes it
 
     def know_mode(self, key, ins, env):
-        """Is `ins` the first of a click handler in core.MODE_CHUNKS to read gname[0], the mode? The script forks on
-        it: a dialog cannot tell, the fight's counter may run out while the text is open."""
-        return '_mode' not in env and self.handler and self.click_owner is not None and self.side_ret is None \
-            and (C.GAME, key[1]) in C.MODE_CHUNKS and C.reads_mode(ins)
+        """Is `ins` the first to read gname[0], the mode, of a click handler in core.MODE_CHUNKS or at one of
+        core.MODE_SITES? The script forks on it: a dialog cannot tell, the fight's counter may run out while the text
+        is open. Not in a sight handler: it only runs outside a fight (dispatch_guard)."""
+        if '_mode' in env or not self.handler or self.side_ret is not None or not C.reads_mode(ins):
+            return False
+        return (self.click_owner is not None and (C.GAME, key[1]) in C.MODE_CHUNKS) \
+            or (not self.sight and (C.GAME, key[1], ins.addr) in C.MODE_SITES)
 
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
@@ -927,7 +934,8 @@ class InitBuilder:
             a += i2.size
         if C.GAME == 'ds1' and (key[1], addr) == (C.SHOT_CHUNK, C.SHOT_DIALOG):
             actions += C.SHOT_ACTIONS
-        actions.append(DIALOG_START.format(name))
+        face = env.get('_face')
+        actions.append(DIALOG_START.format(name) + ('' if face is None else START_FACE.format(face)))
         return True
 
     def box_cells(self, key, addr, stack, env):
@@ -1290,6 +1298,7 @@ class InitBuilder:
         self.dying_units = {}                              # the units the area script runs (dying_cut): id -> living twin
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
+        self.faces = collections.defaultdict(set)     # resume point -> the '_face' of each path into it
         self.draws, self.kept = {}, {}                # kept: resume point -> its first actions (runtime.keep_locals)
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
@@ -1384,6 +1393,7 @@ class InitBuilder:
                 env['_owner'] = (self.owner, False)
             if uid:
                 env['_resumed'] = True                    # core.others_formula: who runs this unit
+                env['_face'] = f'@{uid}'
             if uid and env.get('_actor') == 'attacker':
                 env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
             if not uid and self.sight_range is not None:
@@ -1400,9 +1410,31 @@ class InitBuilder:
         for (k, a, st, locs), uid in self.resume_ids.items():
             if uid in self.dying_units:
                 self.dying_units[uid] = self.resume_ids.get((k, a, st, tuple(x for x in locs if x[0] != DEAD_OWNER)))
+        self.resolve_faces()
         if resets:
             self.keep_read_resets(self.cid(key), resets)
         return self.units
+
+    def resolve_faces(self):
+        """Write the picture on show in the resume points' dialog starts (START_FACE), where all paths into the point
+        agree on it. The points are not split by it: that would number them differently."""
+        def shown(uid, seen):
+            out = set()
+            for f in self.faces.get(uid, (None,)):
+                if isinstance(f, str):
+                    n = int(f[1:])
+                    if n not in seen:
+                        seen.add(n); out |= shown(n, seen)
+                else:
+                    out.add(f)
+            return out
+
+        def face(m):
+            got = shown(int(m[1]), {int(m[1])})
+            return START_FACE.format(*got) if len(got) == 1 and None not in got else ''
+        for _uid, paths in self.units:
+            for _f, acts in paths:
+                acts[:] = [_FACE_LATER.sub(face, a) for a in acts]
 
     @staticmethod
     def is_local(k):
@@ -2010,6 +2042,7 @@ class InitBuilder:
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
+        self.faces[self.resume_ids[rk]].add(env.get('_face'))
         pc, scope = (self.dying_pc, 'GLOBAL') if dying else (self.pc, self.scope)
         if env.get('_rt'):
             carried = dict(locs)
@@ -2240,7 +2273,7 @@ class InitBuilder:
 
     # env keys besides variables a callee may leave different on its paths (side_call): ACCUM state is checked
     # as 'accum' by dead_after, the rest is walk bookkeeping the caller sets again before it reads it
-    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side'}
+    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side', '_face'}
 
     def side_call(self, key, ins, nxt, stack, env, path, actions):
         """Task ds2-bcs-size-remaining: a call whose callee splits into paths that all return (no cut, end, text,
@@ -2640,6 +2673,11 @@ class InitBuilder:
                     self.finish(f_alive, [f'SetGlobal("{self.pc}","GLOBAL",0)'], reset=False)
                 return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
+                if n == 'SHOW_PIC':                        # a dialog the script starts opens with it (START_FACE)
+                    v = C.static(ins.args[0], env, cid)
+                    env['_face'] = v if type(v) is int and v > 0 else None
+                elif n == 'CLEAR_PIC':
+                    env['_face'] = 0
                 addr = nxt; continue
             if self.know_mode(key, ins, env):
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
@@ -2768,6 +2806,8 @@ class InitBuilder:
                         and (env.get('_side_next') == (key, env.get('accum_at')) or self.side_next(key, tgt)):
                     body = self.side_body(key, nxt, tgt, stack, env, cid)
                 if body is not None:
+                    if any(x.name in ('SHOW_PIC', 'CLEAR_PIC') for x in ch.ins[ch.index(nxt):ch.index(tgt)]):
+                        env.pop('_face', None)            # the paths meet again with different pictures on show
                     # the path so far ends in a Continue() block (its actions queue first), the body is a side block
                     # under `path & f`, and the walk goes on under `path` with no actions yet (blocks_baf keeps
                     # Continue() blocks in this order, above the rest)
@@ -3923,7 +3963,7 @@ def attack_last(acts, side=False):
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
-               busy=None):
+               busy=None, idle_on=False):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
@@ -3933,15 +3973,17 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     busy: a line of `guard` that the paths of the dying pass do not wait for (units_baf).
     chain: writes of the resume point after which a block goes on to that step in the same pass, when it only sets
     variables and gives orders (units_baf: a dying creature gets no second pass). `orders`, a list, takes the orders of
-    such a block and the block notes their place in it (units_baf writes them). go_on: every block ends in Continue()."""
+    such a block and the block notes their place in it (units_baf writes them). go_on: every block ends in Continue().
+    idle_on: so does a block with nothing to do (units_baf)."""
     if ATTACKED in guard:           # the paths of the dying pass have a guard of their own (death_paths)
         dying = [(f[1][1], acts) for f, acts in paths if f[0] == 'and' and f[1][0] == DIES]
         if dying:
             i = guard.index(ATTACKED)
             # first: AttackedBy may hold in the dying pass too, and a death spell leaves hit points (!HPLT)
-            return blocks_baf(dying, [g for g in guard[:i] + DYING + guard[i + 1:] if g != busy], tail, header, dlg_guard, head, arms, chain, orders, go_on) + \
+            return blocks_baf(dying, [g for g in guard[:i] + DYING + guard[i + 1:] if g != busy], tail, header, dlg_guard, head, arms, chain, orders, go_on,
+                              idle_on=idle_on) + \
                 blocks_baf([(f, acts) for f, acts in paths if not (f[0] == 'and' and f[1][0] == DIES)], guard, tail,
-                           '', dlg_guard, head, arms, chain, orders, go_on)
+                           '', dlg_guard, head, arms, chain, orders, go_on, idle_on=idle_on)
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -4006,6 +4048,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             elif acts and all(a.startswith('//') for a in acts):
                 # only a note of what is not translated: it changes nothing, so it would match on every pass and hold off
                 # everything below it (GPL 9@0x00cc, the grate of D2RG43 after a failed disarm)
+                acts = acts + [CONTINUE]
+            elif idle_on and all(a.startswith('//') or _RESET.match(a) for a in acts):
+                # a handler that waits (its timer runs, the party is not there yet) holds off no later handler
                 acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
@@ -4195,7 +4240,7 @@ def forget_block(clears, guard, pc):
 
 
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False, arm_out=None, fights=False, handover='', counting=()):
+              arm_sets=False, arm_out=None, fights=False, handover='', counting=(), idle_on=False):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
     unit n while PC = n (+ `resume_guard`; the units `counting` don't wait for ActionListEmpty: InitBuilder.counting). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top).
@@ -4208,7 +4253,10 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     GemRB run the script of a creature that carries one out.
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
     (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
-    follows unit 0: a pass that starts the handler does not go on with an older one."""
+    follows unit 0: a pass that starts the handler does not go on with an older one.
+    `idle_on`: a no-orders handler of an area script. Its guard is a state that lasts, so a path of it with nothing to do
+    (guard 1378's talk while the party is not near him) matches on every pass. In Dark Sun the handlers do not wait for
+    each other: that block ends in Continue(), or every handler below it would stand still until the wait is over."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     idle = f'Global("{pc}","GLOBAL",0)'
     guard_start = list(start_guard) + [idle]
@@ -4235,7 +4283,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         split = death_paths if attack else list
         if not resets or attack and C.ATTACKED_BY_PC in [x.strip() for x in cond]:
             return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms, chain, orders,
-                              busy=busy)
+                              busy=busy, idle_on=idle_on)
         drop = set(resets)
         paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
                  for f, acts in paths
@@ -4252,14 +4300,15 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
         entry += ['    Continue()', 'END', '']
         return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms, chain, orders,
-                                              busy=busy)
+                                              busy=busy, idle_on=idle_on)
 
     def resume(paths):
         return [g for g in resume_guard if not (quick(paths) and g == IDLE)]
     out = [start(paths) + handover
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + [g for g in resume(paths) if uid not in counting or g != IDLE] + held(paths), (),
-                      f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)))
+                      f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)),
+                      idle_on=idle_on)
            for uid, paths in units]
     for k, given in enumerate(orders[1], 1):
         out.append('\n'.join(['IF', f'  Global("{orders[0]}","LOCALS",{k})', 'THEN', '  RESPONSE #100',
@@ -4491,6 +4540,13 @@ def death_sync_block(tv, i, dead, dh):
     return (f'// DS2 death handler {i + 1} not registered: deaths so far are not its own\n'
             f'IF\n  !Global("{tv}","GLOBAL",{i + 1})\n  GlobalsGT("{dead}","{dh}")\n'
             f'THEN\n  RESPONSE #100\n    IncrementGlobal("{dh}","GLOBAL",1)\n    Continue()\nEND\n')
+
+
+def death_names(area, oid):
+    """The script names whose deaths are deaths of object `oid` in `area`: DS<oid>, which creatures made by scripts bear
+    too (instances.forward_copy_deaths adds the renamed ones to it), and those of its further placed copies (DS<oid>_2)."""
+    name = C.obj_script_name(oid)
+    return list(dict.fromkeys([name] + [act.get('script_name') or name for act in area.actors if act.get('oid') == oid]))
 
 
 def death_compared(chunk, off):
@@ -5184,7 +5240,7 @@ def use_point(a, poly):
     return (best[1], best[2]) if best is not None else (cx, cy)
 
 
-def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False):
+def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False, ds2=False):
     """Invisible host CRE for a placed non-actor object with INLOS/NOTINLOS/ATTACK triggers: reuses
     NARRATOR_ANIM (1x1 transparent BAM from actors.write_narrators), off the search map (DNJ_UNHINDERED),
     no name, no combat script, wide visual range for DS sight distances. Sight-only sensors carry
@@ -5195,7 +5251,7 @@ def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=Fals
     from ie import formats as F
     tpl = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
     effects = [F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
-               F.eff_v1(F.FX_SET_STAT, SENSOR_RANGE, (1 << 16) | IE_VISUALRANGE)]
+               F.eff_v1(F.FX_SET_STAT, SENSOR_RANGE, (1 << 16) | IE_VISUALRANGE)] + actors.missile_immune(ds2)
     b = bytearray(F.make_cre(tpl, -1, actors.NARRATOR_ANIM, script_name=script_name,
                              script_override=script_override, effects=effects))
     if not attack:
@@ -5486,11 +5542,6 @@ def walk_blocks(ctx, oid):
 SEED_FLAGS = {('ds1', 8, 0x01e1), ('ds2', 63, 0x02be)}
 
 COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
-
-
-# talk handlers that never say anything, {(game, chunk, address): why}
-SILENT_TALKS = {('ds1', 110, 0x0001): '; no effect: its first test, `SET_OTHER(..) || RANGE(..) < 10`, read left to right '
-                                      'is (0 or 1) < 10, so it always leaves (task ds1-oasis-guards-never-speak)'}
 
 
 def copy_talks(ctx, regions, placed_in):
@@ -6346,15 +6397,17 @@ def translate_inits(ctx, regions, src_dir):
                     # one copy per creature it waits for, gname[6] bound to it, run once per death: copies share a
                     # script name, so SPRITE_IS_DEAD<name> counts their deaths (bout_over) and DH.. the ones handled
                     # (GPL 325@0x0cbb counts down the umber hulks 404 that GPL 324 clones)
-                    variants = [(n, [f'GlobalsGT("SPRITE_IS_DEAD{C.obj_script_name(n)}","DH{ch}_{off}_{n}")'],
-                                 [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
-                                for n in dead]
-                    for n in dead:
-                        add(blocks, ('area', rid), (-5, death_sync_block(
-                            tv, i, f'SPRITE_IS_DEAD{C.obj_script_name(n)}', f'DH{ch}_{off}_{n}')))
-                for owner, guard, tail, sfx, why in variants:
+                    # ... and one per further placed copy, whose name DS<n>_<k> has a death variable of its own
+                    variants = []
+                    for n, name in [(n, name) for n in dead for name in death_names(a, n)]:
+                        sfx = name[len('DS'):]
+                        dv, dh = f'SPRITE_IS_DEAD{name}', f'DH{ch}_{off}_{sfx}'
+                        variants.append((n, [f'GlobalsGT("{dv}","{dh}")'], [f'IncrementGlobal("{dh}","GLOBAL",1)'],
+                                         f'_{sfx}', f'object {n} died' + (f' ({name})' if '_' in sfx else ''), name))
+                        add(blocks, ('area', rid), (-5, death_sync_block(tv, i, dv, dh)))
+                for owner, guard, tail, sfx, why, *name in variants:
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
-                    corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
+                    corpse = f'"{name[0]}"' if name else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                                     host='area', owner=owner,
                                     pc=f'P{letter}{oid}_{i + 1}{sfx}' + (f'_{rid:02X}' if rid != first else ''),
@@ -6604,6 +6657,7 @@ def translate_inits(ctx, regions, src_dir):
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
+                             idle_on=letter == 'N' and hkey[0] in ('area', 'area-last'),
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
@@ -6656,7 +6710,7 @@ def translate_inits(ctx, regions, src_dir):
         elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
                 f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}',
-                COPY_TALK_TODO + SILENT_TALKS.get((ctx.game, ch, off), ''))))
+                COPY_TALK_TODO)))
     for oid, t in talks.items():     # after its side, before its handlers
         blocks.setdefault(('actor', oid), []).append((-2.9, copy_talk_blocks(ctx, oid, t)))
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
@@ -6779,7 +6833,7 @@ def translate_inits(ctx, regions, src_dir):
                 text = toggles.attack_blocks(ctx, a, oid) + text
             _write(bdir, name, f'// {name}: sight/attack host of object {oid} (T<kind>{oid} = handler)\n' + text)
             write_sensor_cre(os.path.join(src_dir, 'bin', 'override'), name, C.obj_script_name(oid), name,
-                             attack='AttackedBy(' in text)
+                             attack='AttackedBy(' in text, ds2=ctx.game == 'ds2')
             for j, (px, py) in enumerate(object_points(a, ctx.scale, oid), 1):
                 act = {'oid': -oid, 'name': f'Sensor{oid}', 'x': px, 'y': py, 'cre': name, 'orient': 0}
                 if j > 1:
@@ -6835,18 +6889,24 @@ _RESPONSE = re.compile(r'^  RESPONSE #.*?^END', re.M | re.S)
 
 def narrator_dialogs(ctx, src_dir, have):
     """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
-    Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
+    Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's: the one the
+    script shows as it starts the dialog (START_FACE), else narrator_choice. A dialog that sets a face of its own
+    before its first page always has narrator_choice's, which prefers that one.
     In <src>/baf: DIALOG_START -> CreateCreatureObjectOffset(helper CRE, Player1) + StartDialogOverride(dlg,
     helper). Player1 still speaks (the replies); BeginDialog swaps nothing (Player1 is the protagonist).
-    Returns {dialog: PORT id}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
+    Returns {dialog: {PORT id of a start}}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
     import re
     chosen = {d: narrator_choice(ctx.pics.get(d, {}), ctx.root_pics.get(d, {}), have) for d in ctx.dialog_hosts}
-    start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)[ \t]*$', re.M)
+    start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)(?:  // face: (\d+))?[ \t]*$', re.M)
+    used = collections.defaultdict(set)
 
     def sub(m):
         if m.group(2) not in chosen:
             return m.group(0)
         pid = chosen[m.group(2)]
+        if m.group(3) and not ctx.root_pics.get(m.group(2)):
+            pid = int(m.group(3)) if int(m.group(3)) in have else 0
+        used[m.group(2)].add(pid)
         return (f'{m.group(1)}CreateCreatureObjectOffset("{NARRATOR_CRE.format(pid)}",Player1,[0.0])\n'
                 f'{m.group(1)}ActionOverride(Player1,StartDialogOverride("{m.group(2)}","{NARRATOR_NAME.format(pid)}"))')
     bdir = os.path.join(src_dir, 'baf')
@@ -6863,6 +6923,8 @@ def narrator_dialogs(ctx, src_dir, have):
     paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
     wrapped = sum(sidejob.spread(wrap_file, [p for p in paths if os.path.exists(p)], weight=os.path.getsize))
     by_id = collections.defaultdict(list)
-    for d, pid in sorted(chosen.items()):
-        by_id[pid].append(d)
-    return chosen, dict(by_id), wrapped
+    starts = {d: used.get(d) or {pid} for d, pid in chosen.items()}
+    for d, pids in sorted(starts.items()):
+        for pid in pids | {chosen[d]}:                     # also its default's: a scenario may open it on that one
+            by_id[pid].append(d)
+    return starts, dict(by_id), wrapped
