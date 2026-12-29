@@ -714,7 +714,7 @@ _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
 CELL_OF = '_getxy_of'           # the register whose object GETXY read, when only the game knows who that is (actions GETXY)
-GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near')) + (CELL_OF,)   # ... on gname[1..2]
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near', 'getxy_at')) + (CELL_OF,)   # ... on gname[1..2]
 
 
 def reads_cell_from(ctx, chunk, addr, stack=(), stop=None):
@@ -3017,6 +3017,12 @@ def range_formula(ins, op, n, env, chunk):
     if gone and (a in gone or b in gone) and op in _RANGE_OPS:
         # transformed earlier in this walk (actions TRANSFORM): DS's RANGE to a removed object is 999
         return ('const', _RANGE_OPS[op](999, n))
+    made = env.get('_made') if n >= REGION_REACH and op in _RANGE_OPS else None
+    if made and a != b and any(new in (a, b) for new, _ in made):
+        # made earlier in this walk of a dialog (actions TRANSFORM): it is here, though not yet when the page's
+        # triggers are tested (GPL 40@0x0496 after 47@0x0242: Ptar comes with his friends). Not
+        # RANGE(it, its own kind): DS skips the source, so that asks for another one (GPL 30@0x04dc)
+        return ('const', _RANGE_OPS[op](0, n))
     if script and owner and owner[1] and actor_pair and a == b == 'Myself' and n < RANGE_ABSENT and op in _CMP:
         # the actor of the event against its object, in a handler hosted by a creature (actor_formula's kinds)
         who, reach = env.get('_actor'), None
@@ -3302,8 +3308,8 @@ def _box_cmp(items, env, chunk):
     box: DS1 GPL 143@0x15dc, a guard more than a cell off its post) -> one global for the whole box, else None.
     A global per comparison forks 2^n transitions (S141525B grew from 1 to 33 MB)."""
     ops = set(items[1::2])
-    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'}:
-        return None
+    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'} or env.get('_reg_getxy_at'):
+        return None                                        # (a cell known by itself: _pos_cmp answers each comparison)
     who = cell_owner(env.get('getxy') or env.get('_reg_getxy'))
     if who is None:
         return None
@@ -3434,6 +3440,10 @@ def _pos_cmp(l, op, r, env, chunk):
                         return ('const', hit) if isinstance(hit, bool) else _cells_in(hit)
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
+                at = env.get('getxy_at') or env.get('_reg_getxy_at')   # just made there of another (actions GETXY)
+                if isinstance(at, tuple):
+                    return ('const', _CMP[o](at[AXIS[a[2]]], c))
+                ref = at or ref
                 who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
                 if who is not None:
                     return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
@@ -4227,6 +4237,12 @@ def _subst_rand(e, env, chunk):
     return out if out != e else e
 
 
+# DS2 rolls whose median no character reaches, though DSUN.EXE lets the strongest pass now and then: by GPL chunk, the
+# score of the best character there can be (a half-giant's STR, 20 + 4). 40@0x1910 `STR > 20 + RAND(10)`: only who snaps
+# Magnolia's chain hears "Too late! Here he comes." and meets Ptar with her free (task ds2-present-after-transform)
+BEST_SCORE_PASSES = {('ds2', 40): 24}
+
+
 def _ability_roll_cmp(l, op, r, env, chunk):
     """`(RAND(m) +/- b) op (obj_special(0x25|0x26).<ability> +/- c)` -> deterministic CheckStatGT at the
     distribution median (`base + (n - 1) // 2`), else None."""
@@ -4237,6 +4253,9 @@ def _ability_roll_cmp(l, op, r, env, chunk):
             stat, off = ab
             n, base = rl
             mid = base + (n - 1) // 2
+            best = BEST_SCORE_PASSES.get((GAME, chunk))
+            if best is not None and base < best + off <= mid:
+                mid = best + off - 1
             return party_ability_formula(stat, o, mid - off)
     return None
 
