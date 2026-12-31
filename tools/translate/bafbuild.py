@@ -6824,6 +6824,8 @@ def translate_inits(ctx, regions, src_dir):
                 for block in patrol.patrol_blocks(ctx, rid, a, oid, var, blocks_baf, DISPATCH_ORDER.index('N')):
                     add(blocks, ('actor', oid), block)
                 continue
+            if S.active(ctx) and oid in S.TOWNSFOLK and (letter, ch, off) == ('N', 196, 1):
+                continue    # TN<oid> is served by the city area, even when the clone is idle off screen
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
