@@ -369,6 +369,9 @@ class World:
                             if self.homes[r1].get(n) and any(self.way(r1, p) for p in self.homes[r1][n] | {q}):
                                 self.homes[r1][n].add(q)
             for r in self.areas if self.game == 'ds2' else ():     # a Kartang sent into a room falls asleep there (D2RG36's
+                # GPL 89's serving slave takes a temporary name. Its walks still use the kitchen's origin.
+                if r == 0x3a and self.homes[r].get('DS254'):
+                    self.homes[r]['DS285'] |= self.homes[r]['DS254']
                 for x, y in turns:                                 # 550 -> 6550) and must be found there to wake
                     if y not in self.mobile and self.homes[r].get(x):
                         self.homes[r][y] |= self.homes[r][x]
@@ -570,6 +573,10 @@ class World:
             pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
             over, verb = OVER.match(ln), VERB.match(ln)
             obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
+            # The soup call can open outside the kitchen. Mail the script and id with SetScriptName.
+            if self.game == 'ds2' and r == 0x3a and ln in ('ForceAIScript("DS285","DS254",2)',
+                                                          'ApplySpellRES("DSI00285","DS254")'):
+                obj = 'DS254'
             if MAIL_FROM.match(ln) and pts:
                 p = pts[0]
                 m = CREATED.match(ln)
@@ -1299,6 +1306,9 @@ class World:
                     block(ready + check, list(group))
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
             else:
+                if self.game == 'ds2' and r == 0x3a and 'ForceAIScript("DS285","DS254",2)' in acts:
+                    # Remember which GPL 96 removals predate this serving shift.
+                    acts = ['SetGlobal("DSSoupStart","GLOBAL",0)', 'AddGlobals("DSSoupStart","DSK3A_DS285")', *acts]
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n in sorted(self.crossers[r, p]):              # come from the other side: near nobody yet (script)
             for v in self.counts(n):
@@ -1485,6 +1495,12 @@ class World:
         for n, ctx in sorted(self.ctx.items()):            # the mail is numbered as it is met: never in a set's order
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
+                if self.game == 'ds2' and n == 'DS285' and 0x3a in regions:
+                    # 0.9.6 stores the original CRE name (DS254) but keeps the
+                    # SPECIFICS script. A reloaded runner can miss the room's
+                    # named DestroySelf. Check the same recall before resuming.
+                    t = ('IF\n  GlobalsGT("DSK3A_DS285","DSSoupStart")\nTHEN\n  RESPONSE #100\n'
+                         '    DestroySelf()\nEND\n\n' + t)
                 if t != self.dlgs.get(n, self.bafs.get(n)):
                     files[n] = t
         for r in regions:
