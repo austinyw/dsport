@@ -241,6 +241,7 @@ def Commit(pc, plan, profs=None, skills=None, powers=None):
 		print("[DSLevelUp] PC %d learned power %s" % (pc, spl))
 	import DSSpellbook
 	DSSpellbook.SetupSlots(pc)
+	DSSpellbook.LearnPriestPages(pc, plan["members"], plan["new"])
 	print("[DSLevelUp] PC %d now %s" % (pc, [GemRB.GetPlayerStat(pc, s) for s in LEVEL_STATS]))
 
 

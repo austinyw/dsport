@@ -84,6 +84,38 @@ def SetupSlots(pc):
 	return raised
 
 
+def LearnPriestPages(pc, members, levels):
+	"""DS2 DSUN.EXE 0x62b45. Clerics and rangers get 0x10 + element, druids also 0x20.
+	The port has no element field. Match populated pages to the four possible books.
+	For a new, empty book follow DSExpr.CLASSES (first code, air)."""
+	from ie_restype import RES_2DA
+	if not GemRB.HasResource("dspriest", RES_2DA):
+		return
+	tables = {"CLERIC": "mxsplprs", "DRUID": "mxspldru", "RANGER": "mxsplran"}
+	for member, level in zip(members, levels):
+		row, old = member["row"], member["level"]
+		if row not in tables or level <= old:
+			continue
+		mx = GemRB.LoadTable(tables[row])
+		opened = {i for i in range(mx.GetColumnCount())
+		          if mx.GetValue(level - 1, i, GTV_INT) > 0 and
+		          (not old or mx.GetValue(old - 1, i, GTV_INT) <= 0)}
+		if not opened:
+			continue
+		book = GemRB.LoadTable("dspriest")
+		spells = [(book.GetRowName(i).upper(), book.GetValue(i, 0, GTV_INT) - 1, book.GetValue(i, 1, GTV_INT))
+		          for i in range(book.GetRowCount())]
+		known = {ref.upper() for lv in range(7) for ref in Known(pc, IE_SPELL_TYPE_PRIEST, lv)}
+		pages = {lv for ref, lv, sphere in spells if ref in known}
+		common = 0x30 if row == "DRUID" else 0x10
+		def differences(mask):
+			return sum((ref in known) != bool(sphere & mask) for ref, lv, sphere in spells if lv in pages)
+		mask = min((common | bit for bit in (1, 2, 4, 8)), key=differences)
+		for ref, lv, sphere in spells:
+			if lv in opened and sphere & mask and ref not in known:
+				GemRB.LearnSpell(pc, ref, 0)
+
+
 def SetupPartySlots():
 	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
 	rest (DSMenuButtons, DSStore), so a level raised outside DSLevelUp (whose Done sets them: a script, the console) has its
