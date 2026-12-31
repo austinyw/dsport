@@ -851,6 +851,13 @@ class DialogBuilder:
             if n not in ('IF', 'WHILE'):
                 C.HERE[:] = chunk, addr
             root = self.depth == 0                        # no state yet: nothing to attach actions to
+            # TALKTO can enter the dialog directly, without a BCS handler to
+            # sample combat. Keep a script's answer when it supplied one.
+            if '_mode' not in env and (chunk, addr) in C.MODE_REFUSALS[C.GAME] and C.reads_mode(ins):
+                calm = ('lit', 'CombatCounter(0)')
+                return self.fork(chunk, stack, [
+                    (C.negate(calm), addr, {**env, '_mode': 1}, actions),
+                    (calm, addr, {**env, '_mode': 0}, actions)])
             if (C.GAME, chunk, addr) == ('ds2', 30, 0x057c):
                 # The tunnel's move and the room's 6081 -> 81 mail are still queued.
                 # Let D20102 test for her, run her regular GPL 33 and then arm

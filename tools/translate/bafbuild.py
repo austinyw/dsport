@@ -773,7 +773,8 @@ class InitBuilder:
         if '_mode' in env or not self.handler or self.side_ret is not None or not C.reads_mode(ins):
             return False
         return (self.click_owner is not None and (C.GAME, key[1]) in C.MODE_CHUNKS) \
-            or (not self.sight and (C.GAME, key[1], ins.addr) in C.MODE_SITES)
+            or (not self.sight and ((C.GAME, key[1], ins.addr) in C.MODE_SITES
+                                   or (key[0] == 'GPL ' and (key[1], ins.addr) in C.MODE_REFUSALS[C.GAME])))
 
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
