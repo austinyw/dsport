@@ -15,7 +15,7 @@
 import random
 
 import GemRB
-from GUIDefines import GTV_STR, SV_HEIGHT, SV_WIDTH
+from GUIDefines import GTV_STR
 
 RESULT = "DSOV"
 ABSENT = 999          # DS's RANGE to an object that is not in the region
@@ -420,19 +420,6 @@ def _rise(oid, r, me, *geometry):
 
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
-
-
-def _seen(who, *geometry):
-	"""DS2's REQUEST 45: is a match of `who` in the view? No Python function tells where the view is, and the trigger
-	OnScreen asks it of the script's own creature only. The view follows the leader, so: within half a window of him."""
-	me = _by_id(PC + 1, *geometry)
-	if not me:
-		raise ExprError("no leader")
-	at = _row("AT")
-	cell = CELL * (int(at.split(".")[2]) if at else geometry[2])
-	x, y = me[0][0]
-	return int(any(abs(a - x) * cell <= GemRB.GetSystemVariable(SV_WIDTH) // 2 and
-		abs(b - y) * cell <= GemRB.GetSystemVariable(SV_HEIGHT) // 2 for (a, b), _p in _objects(who, *geometry)))
 
 
 def _names_back():
@@ -1293,7 +1280,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "seen": _seen, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
 }
 
 

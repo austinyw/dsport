@@ -451,9 +451,12 @@ class _Encoder:
             return 'level()'
         if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 20):
             return self.population(ins)
-        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 45):      # is it drawn in the view now?
-            self.reads.add('@')
-            return f'seen({self.objects(ins.args[1])},{self.geometry()})'
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 45):
+            # These value expressions poll scenery (including 3511's placed proxies).
+            # No pending walk or timed SCMD in the port. Keep unknown targets explicit.
+            if self.chunk in (1, 9, 45, 101, 185):
+                return '0'
+            raise _No('REQUEST 45 animation of another object')
         if ins.name == 'REQUEST' and C.GAME == 'ds2' and [C.unwrap(a) for a in ins.args[:3]] == \
                 [('num', 24), ('var', 'gname', 5), ('num', DETECT_TRAPS)]:     # GPL 9@0x0fdc, 137@0x02fb
             self.reads.add('@')
