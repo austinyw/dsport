@@ -720,12 +720,14 @@ def mons_blocks(gate, iso_areas=()):
     """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
     creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
     spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
-    check as area spells, a power centred on the caster with an enemy inside it. When DS2 itself uses a mode-0
-    power (ovr4+0x15D6) is not traced: the port uses it once a fight."""
+    check as area spells, a power centred on the caster with an enemy inside it. DS2.EXE ovr29+0x41D and
+    +0x549 gate and consume codes 1-4, 6 and 17. Other powers still use one copy (monster-defenses.md)."""
     enemy, out = 'NearestEnemyOf(Myself)', []
     for pid in sorted(set(spells.MONS_OWN.values())):
         r = spells.mons_resref(pid)
         base = gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HaveSpellRES("{r}")']
+        if pid in (289, 290, 291, 293, 27):
+            base.append('HPPercentLT(Myself,50)')
         if pid in spells.MONS_SELF:
             who, aims = 'Myself', [[f'Range({enemy},{area_reach(pid, "mons")})']]
         else:
