@@ -331,3 +331,4 @@ IDS
 0x14C DamageBonusModifier2
 0x1B1 Blink
 0x1B2 TransferHP
+0x1B3 VampiricTouch

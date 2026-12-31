@@ -383,6 +383,10 @@ def stage_a(game, regions, local, reason=None, remote=True, attempt=None, clock=
     the local build judges (remote_local_ok). remote=False: local only (a small partial Stage A).
     attempt/clock: for the selftest."""
     global _remote_retry, _timer
+    if remote and attempt is None:
+        import diskspace
+        # Reserve the local copy-back before a remote lane can take the job.
+        diskspace.before_build(paths.DS1 if game == 'ds1' else paths.DS2, 'a')
     attempt = attempt or (lambda quiet: remote_stage_a(game, regions, reason=reason, quiet=quiet))
     if remote and attempt(False):
         return
