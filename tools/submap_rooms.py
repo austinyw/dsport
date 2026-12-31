@@ -139,6 +139,7 @@ class World:
         self.table, self.entry = submaps.table(game), entry or {}    # {(region, room): its Entry}
         self.problems = collections.defaultdict(lambda: collections.defaultdict(set))
         self.mail = collections.defaultdict(dict)         # (r, place) -> {tuple(actions): number}
+        self.pending_walks = collections.defaultdict(set)  # walker -> (handler, destination area, mail flag)
         self.recall = collections.defaultdict(set)        # region -> names
         self.pull = collections.defaultdict(set)          # region -> names the party is jumped to from another place
         self.crossed, self.crossers = {}, collections.defaultdict(set)   # the line that takes someone out -> his name; (r, part) -> names
@@ -803,7 +804,7 @@ class World:
                 # not behind the list's Continue(): it goes on only as the last action, and the pass would end here
                 last = max(j for j, a in enumerate(out) if a != 'Continue()')
                 at[last].append(f'SetGlobal("DSQ{r:02X}M_{self.number(r, MAIN, acts)}","GLOBAL",1)')
-        self.arm(r, who, here, made, out, post, first, recalls, at, taken)
+        either = self.arm(r, who, here, made, out, post, first, recalls, at, taken)
         for q, x in dict.fromkeys((q, x) for _, a, x, _, _ in taken for q in post if a == self.name(r, q)):
             his = [a for a in post[q] if to(a, x)]
             if any(map(WALKS.match, his)):                # and his arrival behind his walk (arm)
@@ -826,6 +827,8 @@ class World:
                      dict.fromkeys(int(x[0]) for a in acts for x in CREATED.findall(a))
                      for what in (('AT', 'AL') if f'DSAL{n}' in self.counts(f'DS{n}') else ('AT',))]
             q = f'DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{self.number(r, p, acts)}'
+            for o, handler in either.get(p, ()):
+                self.pending_walks[o].add((handler, self.name(r, p), q))
             at[max([first[p]] + recalls)] += there + [f'SetGlobal("{q}","GLOBAL",1)']
         out = [x for k, ln in enumerate(out) for x in ([ln] if ln else []) + at[k]]
         if out != lines:
@@ -869,25 +872,39 @@ class World:
     def arm(self, r, who, here, made, out, post, first, recalls, at, taken):
         """A walk that goes by mail takes along what tells his handler to wait for its end (TN<oid>): set in the list, the
         handler found him with no orders and noted him as arrived before his first step (Nortemus, DS2 object 64). Until
-        the mail is read no handler of his is on. Only for one who is where the mail goes: one who may stand here,
-        with no way there on foot, has no walk to wait for."""
+        the mail is read no handler of his is on. Return the uncertain cases for wait_for_walk instead."""
+        either = collections.defaultdict(list)
         for o in dict.fromkeys(f'DS{m[1]}' for m in map(ARMED.fullmatch, filter(None, out)) if m):
             walks = lambda acts: any(m and base(m[1]) == o for m in map(WALKS.match, filter(None, acts)))
             to = [p for p in post if walks(post[p])]
             if len(to) != 1 or base(who) == o or walks(out):
                 continue
             p, = to
-            if not (o in made and made[o] == p or any(base(x) == o and a == self.name(r, p) for _, a, x, _, _ in taken)
-                    or self.homes[r].get(o, set()).isdisjoint(here)):
-                continue
             sets = [k for k, ln in enumerate(out) if ln and (ARMED.fullmatch(ln) or [0, 0])[1] == o[2:]]
             last = out[sets[-1]]
-            if ARMED.fullmatch(last)[2] == '0':
+            handler = ARMED.fullmatch(last)[2]
+            if handler == '0':
+                continue
+            if not (o in made and made[o] == p or any(base(x) == o and a == self.name(r, p) for _, a, x, _, _ in taken)
+                    or self.homes[r].get(o, set()).isdisjoint(here)):
+                either[p].append((o, handler))
                 continue
             for k in sets:
                 out[k] = None
             post[p].append(last)
             at[max([first[p]] + recalls)].append(f'SetGlobal("TN{o[2:]}","GLOBAL",0)')      # before the mail is posted
+        return either
+
+    def wait_for_walk(self, o, text):
+        """Only the walker in the destination area has a walk to wait for. Elsewhere the point is
+        unreachable and NOORDERS must still run at once. Apply after all senders have numbered their mail."""
+        guards = collections.defaultdict(list)
+        for handler, area, flag in sorted(self.pending_walks[o]):
+            guards[handler].append(f'  OR(2)\n  !AreaCheck("{area}")\n  Global("{flag}","GLOBAL",0)\n')
+        for handler, tests in guards.items():
+            start = f'  Global("TN{o[2:]}","GLOBAL",{handler})\n  ActionListEmpty()\n'
+            text = text.replace(start, start + ''.join(tests))
+        return text
 
     def opening(self, r, script, i):
         """Does the move box that runs `script` lie in an opening from the region area to part i (submaps.Link: it holds
@@ -1415,6 +1432,9 @@ class World:
             on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
             got = {k: self.age(t, ageing) for k, t in got.items()}
             scripts[r, p] = {**got, s: self.deserted(r, p) + self.post_office(r, p) + on + got[s]}
+        for o in self.pending_walks:
+            if o in self.bafs:
+                files[o] = self.wait_for_walk(o, files.get(o, self.bafs[o]))
         return {k: self.age(t, ageing) for k, t in files.items()}, scripts
 
 

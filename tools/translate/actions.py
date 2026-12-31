@@ -602,6 +602,8 @@ def owner_id(e, ctx, env=None):
             return None
         if ctx.owner is not None:
             return ctx.owner
+        if env and '_reg_speaker_id' in env:
+            return env['_reg_speaker_id']
         ref = C.GNAME_OBJECT.get(e[2])                     # script dialog started by actor/sensor: "DS<oid>"/"TN<oid>"
         if ref:
             m = re.fullmatch(r'"(?:DS|TN)(\d+)"', ref)
@@ -3334,6 +3336,9 @@ def rename_actions(ref, value, env, chunk):
     if not who:
         return [], None
     name = C.obj_script_name(abs(n))
+    speaker = C.GAME == 'ds1' and not env.get('_owner') and ref[1] in (('special', 0x26), ('special', 0x27))
+    if speaker and who != 'Myself' and '_reg_speaker_id' in env:
+        who = f'"{C.obj_script_name(env["_reg_speaker_id"])}"'
     if abs(n) in C.renamed_ids():
         own = env.get('_owner')
         fo = C.field_obj(ref[1], env)
@@ -3346,6 +3351,10 @@ def rename_actions(ref, value, env, chunk):
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
+        if speaker:
+            # Orders follow the guide (GPL 196/204). Leave the other register's
+            # reference alone: dialog cell conditions were sampled before the rename.
+            env['_reg_speaker_id'] = abs(n)  # dlgbuild.widen keeps _reg keys across pages
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
         return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
