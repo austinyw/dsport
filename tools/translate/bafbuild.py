@@ -6806,7 +6806,10 @@ def translate_inits(ctx, regions, src_dir):
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
             if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
                 text = count_before_walk(text)
-            if own:                               # the other copies run this script too: its resume point is this one's
+            # The plants share a sight trigger, but only the copy that measured
+            # the party may consume the result and change allegiance on resume.
+            plant_range = (C.GAME, letter, ch, off) == ('ds2', 'L', 39, 0x03bf)
+            if own or plant_range:
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
             if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:
