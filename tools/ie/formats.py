@@ -353,7 +353,9 @@ def write_tlk(strings) -> bytes:
     enc = [s.encode('cp1252', 'replace') for s in strings]
     n = len(enc)
     off0 = 18 + 26 * n
-    entries, blob = b'', b''
+    # DS2's runtime expressions add megabytes before the last dialog strings.
+    # Grow in place instead of copying the whole prefix for each new entry.
+    entries, blob = bytearray(), bytearray()
     for e in enc:
         fl = (1 | (4 if TLK_TOKEN.search(e) else 0)) if e else 0
         entries += struct.pack('<H8sIIII', fl, b'\0' * 8, 0, 0, len(blob), len(e))

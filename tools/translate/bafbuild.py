@@ -2603,6 +2603,21 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if self.ctx.game == 'ds2' and self.rid == 0x34 and key == ('GPL ', 319) and self.walk_box:
+                # MAS 52's two entry boxes each have a single nearest grate throughout.
+                # Bind OTHER before GETXY and the toggle subroutine, even for the first
+                # copy (instances would otherwise expand the toggle to all six).
+                if addr == 0x49:
+                    box = self.walk_box.boxes[0][0]
+                    grate = {(40, 2): '"DS5870"', (70, 5): '"DS5870_4"'}[box[0], box[2]]
+                    C.set_register(env, C.REG_OTHER, grate, 5870)
+                    addr = nxt; continue
+                if addr == 0x76:
+                    # OTHER is now the last clone at (56,3). Grate two at (57,1)
+                    # always wins and is within ten cells. Testing a pre-spawn
+                    # 406 here would instead miss REQUEST 49 and its second call.
+                    C.set_register(env, C.REG_OTHER, '"DS5870_2"', 5870)
+                    addr = 0x86; continue
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.ATTACKED) and addr == patrol.HEIR \
                     and patrol.group_of(self.owner):          # a dead leader's escorts walk on without it
                 actions.extend(patrol.promote(self.owner)); addr = patrol.HEIR_END; continue
@@ -2739,6 +2754,19 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
+                if (self.ctx.game, key, addr) == ('ds2', ('GPL ', 188), 0x057e):
+                    # RANGE < 4 and DAMAGE(gname[8],17) are one selection. The
+                    # rock's fixed cell survives the handoff to the area on Die().
+                    from actors import instance_name
+                    placed = self.ctx.times_placed(self.rid, 211)
+                    names = [instance_name(211, i) for i in range(1, placed + 1)]
+                    cases = {i: [f'ApplyDamage("{name}",17,0)'] for i, name in enumerate(names)}
+                    hit = R.nearest(self.owner, names, cases, env, cid, self.ctx, limit=4)
+                    if hit:
+                        self.flush(env, actions)
+                        actions.extend(hit)
+                        addr = tgt
+                        continue
                 if n == 'IF' and env.get('_rt') != (key, ins.addr) and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes). The unit that resumes
@@ -4069,7 +4097,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts = acts + [CONTINUE]
             elif idle_on and all(a.startswith('//') or _RESET.match(a) for a in acts):
                 # a handler that waits (its timer runs, the party is not there yet) holds off no later handler
-                acts = acts + [CONTINUE]
+                # A random exit (DS2 GPL 25) must still stop this handler. Each later branch rolls again.
+                if idle_on != 'actor' or not any(t.lstrip('!').startswith('RandomNum') for t in tests):
+                    acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
@@ -4308,7 +4338,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
     (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
     follows unit 0: a pass that starts the handler does not go on with an older one.
-    `idle_on`: a no-orders handler of an area script. Its guard is a state that lasts, so a path of it with nothing to do
+    `idle_on`: the area or actor host of a no-orders handler. Its guard is a state that lasts, so a path with nothing to do
     (guard 1378's talk while the party is not near him) matches on every pass. In Dark Sun the handlers do not wait for
     each other: that block ends in Continue(), or every handler below it would stand still until the wait is over."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
@@ -5182,6 +5212,7 @@ def own_count_blocks(oid, j, values):
     F7_<oid>; C7_<oid> says whose count that is (copy + 1), and that copy keeps F7_<oid>_<copy> up to date. A click on
     another copy loads that one's, a number at a time: AddGlobals is queued in a script, and the handler's blocks test
     the count in this very pass."""
+    import doors
     f7, own, whose, click = C.field7_name(oid), f'{C.field7_name(oid)}_{j}', f'C7_{oid}', 'WalkedToTrigger([ANYONE])'
     gone = A.clicked_gone_var(oid)
 
@@ -5194,7 +5225,7 @@ def own_count_blocks(oid, j, values):
         other.append(f'!Global("{whose}","GLOBAL",0)')
     return (f'// copy {j} of object {oid} has its own field 7 (bafbuild.OWN_COUNT)\n'
             + block([f'Global("{gone}","GLOBAL",1)', f'Global("{whose}","GLOBAL",{j + 1})'],     # actions.PILE_GONE
-                    [f'SetGlobal("{gone}","GLOBAL",0)', A.POINT_OFF])
+                    [f'SetGlobal("{gone}","GLOBAL",0)', f'AmbientActivate("{doors.picture_name(oid)}",0)', A.POINT_OFF])
             + block([f'Global("{whose}","GLOBAL",{j + 1})', f'!GlobalsEqual("{own}","{f7}")'],
                     [f'SetGlobal("{own}","GLOBAL",0)', f'AddGlobals("{own}","{f7}")'])
             + block(other, [f'SetGlobal("{f7}","GLOBAL",0)'])
@@ -6666,6 +6697,10 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
                     guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
+                if letter == 'L' and (C.GAME, oid, ch, off) == ('ds2', 59, 138, 0x0001):
+                    # Behind closed DR2497 both walks fail in sight. Let GPL 23@002f
+                    # remove Fayina before another rebuff can preempt it.
+                    guard = guard + ['!Global("TN59","GLOBAL",2)']
                 if (C.GAME, oid, ch, off) == ('ds1', 41, 14, 0x01bb) and letter in ('L', 'N'):
                     # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
                     # Let the party walk until the guard takes over, even on a sight pass.
@@ -6816,7 +6851,7 @@ def translate_inits(ctx, regions, src_dir):
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
-                             idle_on=letter == 'N' and hkey[0] in ('area', 'area-last'),
+                             idle_on=hkey[0] if letter == 'N' and hkey[0] in ('area', 'area-last', 'actor') else False,
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
@@ -6985,7 +7020,7 @@ def translate_inits(ctx, regions, src_dir):
                 copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
             if ctx.game == 'ds2' and (len(ks) > 1 or any(ks)):
                 import doors
-                # point_turn_blocks names the first picture. Only hide the vein mined at this point.
+                # point_turn_blocks and own_count_blocks name the first picture. Hide only this copy.
                 if oid in doors.PICTURES.get(rid, ()):
                     shared = copied or (lambda j, loot, text=text: text)
 

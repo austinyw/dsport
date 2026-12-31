@@ -217,7 +217,9 @@ def parse_baf(src, where='<baf>'):
             raise BafError(f'{where}:{line_of(i)}: expected {word}, got {src[i:i + 40].strip()!r}')
         i = m.end()
 
-    while src[i:].strip():
+    # Don't slice and strip the remaining megabytes again for every block.
+    nonspace = re.compile(r'\S')
+    while nonspace.search(src, i):
         expect('IF')
         trig = []
         while True:
