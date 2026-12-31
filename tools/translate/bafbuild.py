@@ -141,6 +141,8 @@ MOVE_GROUP = {('ds1', 0x0B): (0x0167, 'DSMV0B_MAS')}
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 TRAP_NPC = 64                    # the region fires for actors outside the party only (InfoPoint::Entered)
 WALKER_ANY = 2                   # a move box's gate (its highest *who*): creatures set it off too
+# MAS 28 reaches all ten CREATEs together unless GPL 15@03c3 ends init.
+MOVE_GROUP['ds1', 0x1C] = (0x0139, 'DSMV1C')
 DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
 # A script dialog's owner is the one GemRB shows (its portrait and name, DialogHandler/DisplayStringName), so
 # narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
@@ -6979,7 +6981,7 @@ def translate_inits(ctx, regions, src_dir):
                     arm_blocks.setdefault(('area', rid), []).append(
                         f'IF\n  Global({flag},1)\nTHEN\n  RESPONSE #100\n'
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
-            if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
+            if letter == 'N' and host == 'actor':
                 text = count_before_walk(text)
             # The plants share a sight trigger, but only the copy that measured
             # the party may consume the result and change allegiance on resume.
