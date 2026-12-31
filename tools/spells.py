@@ -1043,6 +1043,8 @@ def psi_subs():
     Disease's disease for its user (DSP148G), and the port's disease (DISEASE_SPL)."""
     out = {f'DSP147G{k}': [on_caster(dict(op=18, p1=k, p2=0, timing=0, dur=HOUR, save=None))] for k in range(1, 7)}
     out['DSP148G'] = [on_caster(e) for e in DISEASE_FX]
+    # Removing a recipient's Borrowed bonus must leave their own Lent penalty in place.
+    out['DSPS158B'] = [buff(44, HOUR, p1=3)]
     out[DISEASE_SPL] = DISEASE_FX
     out.update(psi_defence_subs())
     return out
@@ -1092,7 +1094,7 @@ PSIONICS.update({
     # A fixed a = 3: opcode 326 tests only the actor it lands on, and no effect carries a value from the user
     # to the target, so neither side can see both Strengths
     158: ('Share Strength', INNATE, 1, -2, False,
-          lambda L: [buff(44, HOUR, p1=3), on_caster(buff(44, HOUR, p1=-6))]),
+          lambda L: [apply_if(SPLPROT_ANY, 0, 'DSPS158B'), on_caster(buff(44, HOUR, p1=-6))]),
 })
 
 
