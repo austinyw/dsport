@@ -8293,6 +8293,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS165",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-5)
     IncrementGlobal("DSU165","GLOBAL",1)
@@ -8431,6 +8432,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
@@ -8465,6 +8467,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS165",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-5)
     IncrementGlobal("DSU165","GLOBAL",1)
@@ -8499,6 +8502,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS170",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-10)
     IncrementGlobal("DSU170","GLOBAL",1)
@@ -8683,6 +8687,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
@@ -8721,6 +8726,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS164",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-4)
     IncrementGlobal("DSU164","GLOBAL",1)
@@ -8759,6 +8765,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS170",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-10)
     IncrementGlobal("DSU170","GLOBAL",1)
@@ -8906,6 +8913,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS159",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-3)
     IncrementGlobal("DSU159","GLOBAL",1)
@@ -8945,6 +8953,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS159",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-8)
     IncrementGlobal("DSU159","GLOBAL",1)
@@ -8985,6 +8994,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS159",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-13)
     IncrementGlobal("DSU159","GLOBAL",1)
@@ -9024,6 +9034,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS159",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-18)
     IncrementGlobal("DSU159","GLOBAL",1)
@@ -9062,6 +9073,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-3)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -9101,6 +9113,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-8)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -9141,6 +9154,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-13)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -9180,6 +9194,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-18)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -9224,6 +9239,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
@@ -9300,6 +9316,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
@@ -9371,6 +9388,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS164",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-4)
     IncrementGlobal("DSU164","GLOBAL",1)
@@ -10298,6 +10316,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-3)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -10333,6 +10352,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-8)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -10369,6 +10389,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-13)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -10404,6 +10425,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-18)
     IncrementGlobal("DSU160","GLOBAL",1)
@@ -10437,6 +10459,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
@@ -10501,6 +10524,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS165",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-5)
     IncrementGlobal("DSU165","GLOBAL",1)
@@ -10545,6 +10569,7 @@ IF
 THEN
   RESPONSE #100
     StopMoving()
+    ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)
     SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-7)
     IncrementGlobal("DSU161","GLOBAL",1)
