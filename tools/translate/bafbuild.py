@@ -2879,6 +2879,13 @@ class InitBuilder:
                 C.learn_attacker(e, t_env, True); C.refine_other1(e, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                # GPL 114@0a76. A dead DS156 can hide a living clone or placed slime.
+                # On the failed name test let each survivor set the flag before leaving,
+                # as in dlgbuild.cull_gate. GN085 starts at zero here (no subtraction).
+                if C.GAME == 'ds1' and cid == 114 and n == 'IF' and A.cull_present_test(e, env, cid) == ('"DS156"',):
+                    counted = A.cull_overrides(actions, ('"DS156"',), ['IncrementGlobal("GF429","GLOBAL",1)'])
+                    if counted is not None:
+                        actions = counted + ['SetGlobal("DSWAIT156","GLOBAL",1)']
                 C.learn_attacker(e, env, False); C.refine_other1(e, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
@@ -7160,6 +7167,11 @@ def translate_inits(ctx, regions, src_dir):
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
+        if ctx.game == 'ds1' and rid == 0x28:
+            # The area can run before the slimes execute their queued increments.
+            # End this pass before TN1373 can read GF429 and disarm itself.
+            song += ('IF\n  Global("DSWAIT156","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
+                     '    SetGlobal("DSWAIT156","GLOBAL",0)\nEND\n\n')
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]) + area_last.get(rid, ''))
     for rid in area_text:                       # every dialog is built: what each one tests is known
