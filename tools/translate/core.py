@@ -63,6 +63,16 @@ def missile_name(oid):
     return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
 
 
+def guard_call_region(dlg, chunk, entry):
+    """City setup after the temple guard admits the party. The caller can
+    recall the guard or leave his room before his script gets a turn."""
+    if GAME == 'ds2' and dlg in ('G2070469', 'G2090001') and chunk == 210:
+        if entry in (0x06ce, 0x06f5):  # road patrol and GPL 211 meeting
+            return 0x3e
+        if entry in (0x0714, 0x0886, 0x08e0, 0x0923, 0x093c):
+            return 0x3d
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
