@@ -625,13 +625,13 @@ DS2_SPELLS = {
          lambda L: [buff(102, L * ROUND, p1=lv) for lv in range(1, 5)]),
     76: ('Improved Slow', WIZARD, 6, 1080, True, lambda L: [cond(40, (1 + L) * ROUND)]),   # one target (wall shape)
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
-    91: ('Prismatic Spray', WIZARD, 7, 0, True,       # condition 70 Petrified (DS2 timer 0d1 rounds = 0, see
-                                                      # ds2-petrified-duration); the text's random colours: not traced
-         lambda L: [dmg(1, 4), cond(134, 0, timing=1)]),
+    # Condition 70 uses DSCA070's hold. Opcode 134 would permanently eject a PC.
+    91: ('Prismatic Spray', WIZARD, 7, 0, True,       # timer 0 expires at the round poll, approximated by one round
+         lambda L: [dmg(1, 4), cond(109, ROUND)]),
     94: ('Incendiary Cloud', WIZARD, 8, 360, False,   # a cloud of 80: 1d4 fire each round for 5d2 rounds
          lambda L: [dmg(1, 4, kind='fire', save='spells')]),
     101: ('Prismatic Wall', WIZARD, 8, 120, True,     # a wall of 1 + 160/level for L turns: Petrified
-           lambda L: [cond(134, 0, timing=1)]),
+           lambda L: [cond(109, L * TURN)]),
     105: ('Level Drain', WIZARD, 9, -2, False, lambda L: [cond(216, 0, None, p1=2, timing=1)]),   # 2 levels (2e)
     106: ('Meteor Swarm', WIZARD, 9, 480, False, lambda L: [dmg(10, 4, kind='fire', save='spells')]),
     116: ('Bless', PRIEST, 1, 180, False, bless),                                         # allies in the area
