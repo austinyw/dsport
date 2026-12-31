@@ -105,8 +105,8 @@ def touch_checks(enemy, iso_areas):
 # only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
 # NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
 # NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
-# The caster itself is spared (every area PRO has PSF_IGNORE_CENTER; a cone never hits its caster), so with the
-# caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
+# Aim ignores the caster even for DS1 bursts and lines that can hit it (ds1-area-aim-caster). With the caster
+# within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
 # 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy, 'O' never cast (any_side_buff). Range(o,n) is true within n + 1
