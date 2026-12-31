@@ -141,6 +141,8 @@ MOVE_GROUP = {('ds1', 0x0B): (0x0167, 'DSMV0B_MAS')}
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 TRAP_NPC = 64                    # the region fires for actors outside the party only (InfoPoint::Entered)
 WALKER_ANY = 2                   # a move box's gate (its highest *who*): creatures set it off too
+# MAS 28 reaches all ten CREATEs together unless GPL 15@03c3 ends init.
+MOVE_GROUP['ds1', 0x1C] = (0x0139, 'DSMV1C')
 DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
 # A script dialog's owner is the one GemRB shows (its portrait and name, DialogHandler/DisplayStringName), so
 # narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
