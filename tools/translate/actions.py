@@ -2683,7 +2683,7 @@ def _map_action(ins, env, chunk, ctx):
                 if acts:
                     return acts, None
                 tomb = re.fullmatch(r'"DS(\d+)"', who) if '_placed' in env and (
-                    C.GAME == 'ds1' or (chunk, ins.addr) == (8, 0x03d3)) else None
+                    C.GAME == 'ds1' or (chunk == 8 and ins.addr in (0x03d3, 0x0413))) else None
                 if tomb and not ctx.placed_actor(int(tomb[1])):
                     # a tomb (1358, 1359 at GPL 104@0x04d1): a door, no actor that could make the creature at its place.
                     # The open tomb stays. 1358 is placed three times: one TRANSFORM replaces one object (the scripts loop
@@ -2693,7 +2693,10 @@ def _map_action(ins, env, chunk, ctx):
                     cells = env['_placed'](src)
                     if cells and ctx.door(src) is not None:
                         x, y = cells[0]
-                        return _create_at(ctx.creature(oid), ('num', x), ('num', y), env, chunk, ctx)
+                        acts, err = _create_at(ctx.creature(oid), ('num', x), ('num', y), env, chunk, ctx)
+                        if C.GAME == 'ds2' and src == 1343 and not err:
+                            acts.append('SetGlobal("DS1343GONE","GLOBAL",1)')
+                        return acts, err
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
                 # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
