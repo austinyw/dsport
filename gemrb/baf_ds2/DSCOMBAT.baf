@@ -17,7 +17,8 @@
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 // A creature with a missile weapon shoots while its nearest enemy is far and fights in melee up close
 // (tools/dscombat.py missile_blocks).
-// Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
+// Casters step back before non-touch spells within five cells on every difficulty.
+// Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
 // tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
 // range, skip a spell the target already suffers; on Hideous also use a heal item, finish the helpless, guard a
@@ -5689,9 +5690,8 @@ THEN
 END
 
 IF
-  DifficultyGT(3)
   Global("DSSTEP","LOCALS",0)
-  Range(NearestEnemyOf(Myself),6)
+  Range(NearestEnemyOf(Myself),15)
   OR(21)
     Global("DSPICK","LOCALS",9)
     Global("DSPICK","LOCALS",33)
@@ -5723,7 +5723,6 @@ THEN
 END
 
 IF
-  DifficultyGT(3)
   Global("DSSTEP","LOCALS",1)
   GlobalTimerNotExpired("DSSTPT","LOCALS")
   GlobalGT("DSPICK","LOCALS",0)
