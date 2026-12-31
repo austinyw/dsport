@@ -948,7 +948,7 @@ class InitBuilder:
         cell tests of the dialog a region script starts. Its DSC globals tell where Player1 is by then: one who walked
         straight through a one-cell strip got the wrong page (task move-box-dialog-cell-late). Boxes that answer
         differently get a script each (core.WalkBoxes.split), and so a dialog of their own."""
-        if self.walk_box is None or env.get('getxy') not in C.WalkBoxes.WALKER:
+        if self.walk_box is None or self.walker is not None or env.get('getxy') not in C.WalkBoxes.WALKER:
             return {}
         out = []
         for axis, op, c in sorted(self.cell_tests([(key, addr), *stack])):
@@ -1357,6 +1357,7 @@ class InitBuilder:
             if self.actor == 'attacker' and self.owner in getattr(self.ctx, 'scenery_actors', ()):
                 C.set_register(env0, 6, 'Player1')         # no creature attacks a door (GPL 138: who breaks it down)
         if self.walker is not None:
+            env0['_walk_creature'] = self.gname[6]
             C.set_register(env0, 6, f'"{C.obj_script_name(self.walker)}"', self.walker)
         elif self.party_walker:
             env0['_party_walker'] = True               # core.field_formula: no name(-N) is gname[6]
@@ -6053,16 +6054,29 @@ def translate_inits(ctx, regions, src_dir):
                 out += box_scripts(ch, off, kind, grp, name, every, creatures)
             return out
 
-        def creature_script(ch, off, ids):
+        def creature_script(ch, off, ids, boxes, extra=False):
             """The handler of a box of gate WALKER_ANY, run for each of the creatures `ids` it names; None when it
             does nothing for any of them (GPL 312@0x0001 names 496 only to leave)."""
-            if (ch, off) not in walkers:
-                name = f'{a.name}W{sum(map(bool, walkers.values())):X}'     # its own series: the other scripts keep their names
+            nonlocal n_walkers, n_extra
+            snap = ctx_state.ctx_snapshot()
+            walk = C.WalkBoxes(boxes)
+            # Allocate splits from the other end so existing handlers keep their PC globals.
+            name = f'{a.name}W{15 - n_extra if extra else n_walkers:X}'
+            built = []
+            for oid in ids:
+                h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}_{oid}')
+                h.set_walker(oid)
+                h.walk_box = walk
+                built.append((oid, h, h.build_handler(ch, off)))
+            groups = walk.groups()
+            if len(groups) > 1:
+                ctx_state.ctx_restore(snap)
+                return [pair for i, grp in enumerate(groups)
+                        for pair in creature_script(ch, off, ids, grp, extra or i > 0)]
+
+            def emit():
                 latches, texts, n = [], [], 0
-                for oid in ids:
-                    h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}_{oid}')
-                    h.set_walker(oid)
-                    hu = h.build_handler(ch, off)
+                for oid, h, hu in built:
                     if not h.todo and all(a == CONTINUE or _RESET.match(a) for _u, paths in hu for _f, acts in paths
                                           for a in acts):
                         continue
@@ -6074,14 +6088,19 @@ def translate_inits(ctx, regions, src_dir):
                     todo[rid] += [(f'{name}.baf', t) for t in h.todo]
                     n += len(h.todo)
                 if not texts:
-                    walkers[(ch, off)] = None
                     return None
                 region_text[name] = (f'// {name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), creature '
                                      f'region script; {len(texts)} creature(s), {n} TODO(s).\n\n'
                                      + '\n'.join(latches + texts))
                 _write(bdir, name, region_text[name])
-                walkers[(ch, off)] = name
-            return walkers[(ch, off)]
+                return name
+
+            script = emit()
+            if script and extra:
+                n_extra += 1
+            elif script:
+                n_walkers += 1
+            return [(boxes, script)]
 
         def handler_script(ch, off, kind, box, boxes, creatures=False):
             """The script of the ARE region `box` (a tuple of cell_box parts), one of the handler's `boxes`."""
@@ -6113,7 +6132,8 @@ def translate_inits(ctx, regions, src_dir):
                     seen.update(h.todo)
             scripts[(ch, off, kind)] = [(grp, name) for grp, name, _h, _u in made]
             return handler_script(ch, off, kind, box, boxes)
-        by_creature, walkers = [], {}                     # regions for the creatures; (chunk, off) -> script
+        by_creature, creature_boxes = [], {}
+        n_walkers = n_extra = 0
         latched = [m for m in movelatch.boxes(ctx.g, ctx.game, rid) if m not in b.moves]   # the init never registers them
         move_boxes = {}                                   # (chunk, off) -> its move boxes as cells
         for box, off, ch, gate in dict.fromkeys([*b.moves, *latched]):
@@ -6138,8 +6158,10 @@ def translate_inits(ctx, regions, src_dir):
                               'script': handler_script(ch, off, 'proximity region', (cell_box(a, box),),
                                                        move_boxes[(ch, off)], bool(ids))})
             if ids:
+                cells = (cell_box(a, box),)
+                creature_boxes.setdefault((ch, off), (ids, []))[1].append(cells)
                 by_creature.append(({**a.regions[-1], 'name': f'Move{k}C',
-                                     'flags': TRAP_INVISIBLE | TRAP_RESET | TRAP_NPC}, ch, off, ids))
+                                     'flags': TRAP_INVISIBLE | TRAP_RESET | TRAP_NPC}, ch, off, cells))
         # Exit regions: GemRB runs a travel region's script instead of travelling when it has no destination
         # (Map::UseExit, once the party is gathered); the handler's party TELEPORT then moves the party
         # Walking into an exit: GemRB takes a travel region only for an actor ordered to use it (an exit click;
@@ -6184,8 +6206,11 @@ def translate_inits(ctx, regions, src_dir):
                        'flags': TRAP_INVISIBLE | TRAP_RESET,
                        'script': handler_script(ch, off, 'proximity region', (cell_box(a, box),), move_boxes[(ch, off)])}
                       for k, (box, off, ch, gate) in enumerate(latched) if not leaves(ch, off)]
-        a.regions += [{**r, 'script': name} for r, ch, off, ids in by_creature
-                      for name in [creature_script(ch, off, ids)] if name]
+        walkers = {(ch, off): creature_script(ch, off, ids, boxes)
+                   for (ch, off), (ids, boxes) in creature_boxes.items()}
+        a.regions += [{**r, 'script': name} for r, ch, off, cells in by_creature
+                      for grp, name in walkers[ch, off] if name and cells in grp]
+        a.regions += carriers(a, ctx, rid, [{n for _grp, n in made if n} for made in walkers.values()], region_text)
         a.regions += carriers(a, ctx, rid, [{n for _grp, n in made} for made in scripts.values()], region_text)
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
