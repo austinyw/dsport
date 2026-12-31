@@ -58,7 +58,7 @@ RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{
 
 
 def expand_line(line, counts):
-    if line.endswith(CULLED) or OWN_CELL.match(line):
+    if line.endswith((CULLED, ' // range target')) or OWN_CELL.match(line):
         return [line]
     for new, pat in RENAME_COPIES:
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
