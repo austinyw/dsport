@@ -284,9 +284,9 @@ PSI_IMMUNE_DS1_TYPES = {2, 10, 12, 15, 23}
 PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
 # The tarrasques are psionic-immune in the 2e book only ("immune to ... all psionics", MM p1907); DS2.EXE's code 5
 # word has no psionic bit and also covers Traxiss and the Giant Snake, so by name (monster-psionic-immunity-books,
-# the user's call, 2026-12-11). The Beasthead Giant is not here: MC p46 gives giants a save vs spells that negates a
-# psionic attack, not immunity, and GemRB has no per-attack save protection (task beasthead-giant-psionic-save).
-PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque"}
+# the user's call, 2026-12-11). MC p46 gives the Beasthead Giant a save vs spells against each psionic attack.
+# GemRB lacks that per-attack protection, so use full immunity (user decision 2026-12-24).
+PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque", 'Beasthead Giant'}
 _PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
 # DS2: a scripted missile's area takes creatures only (DSUN.EXE ovr4+0x39e2: kind 2), so an object's actor (the rubble
 # GPL 89 lays where its Fireball struck) and the port's own helpers are immune to it (ds2-missile-harm)

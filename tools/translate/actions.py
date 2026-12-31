@@ -2328,6 +2328,10 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if (ctx.game, chunk, ins.addr) == ('ds2', 45, 0x0614):
+            # Magnolia's exit runs both on her no-orders and on the end of combat
+            # (2975). It is her walk to (124,88) that ends with TELEPORT(4).
+            C.set_register(env, C.REG_OTHER, '"DS4"', 4)
         if (C.GAME, chunk, ins.addr) in CLICKED_CELLS:          # gname[1..3] = the cell of the clicked copy
             src = CLICKED_CELLS[(C.GAME, chunk, ins.addr)][1]
             for k in C.GETXY_KEYS:
@@ -2359,6 +2363,12 @@ def _map_action(ins, env, chunk, ctx):
             # An object only the game knows by its id, and nothing tells Python where an actor stands. The statement does
             # nothing but fill gname[1..3]: each reader of the cell has its own TODO, but GOXY to the object's own cell
             env[C.CELL_OF] = src[2] if src[0] == 'var' and src[1] == 'gname' else -1
+        if (ctx.game, chunk, ins.addr) == ('ds2', 29, 0x039c):
+            # Ptar can move before "Ergo! Gorik!" (0479), even across a script/dialog cut.
+            from translate import runtime
+            saved = runtime.store('DSPTARX', ('var', 'gname', 1), env, chunk, ctx)
+            if saved:
+                return saved[0], None
         return [], None
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
@@ -3399,7 +3409,15 @@ def rename_actions(ref, value, env, chunk):
             env['_reg_speaker_id'] = abs(n)  # dlgbuild.widen keeps _reg keys across pages
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
-        return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+        acts = [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who)]
+        if C.GAME == 'ds1' and abs(n) == 254:
+            # MAS 30 registers this before any 254 exists. Every patroller takes it from the start.
+            acts += _who_actions(who, f'SetDialog("{C.dlg_name(197, 0x0566)}")')
+        return acts + [f'SetScriptName({who},"{name}")'], None
+    if C.GAME == 'ds2' and chunk == 89 and abs(n) == 254:
+        # GPL 89@0x0f81 ends the soup run. The original override script and talk are still on this copy.
+        return [_stamp(254, 'Myself'), 'SetScriptName(Myself,"DS254")',
+                f'ForceAIScript("NONE",Myself,{SCR_SPECIFICS})'], None
     own, fo = env.get('_owner'), C.field_obj(ref[1], env)
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':

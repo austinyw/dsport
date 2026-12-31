@@ -5569,6 +5569,11 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
             yield (ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
                                                  'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}), dlg, hosts
     for c, dlg, hosts in items():
+        city = C.guard_call_region(dlg, c['chunk'], c['entry'])
+        if city is not None:
+            if city not in ctx.areas:
+                continue
+            hosts = {('area', None, city)}
         targets, bad = call_targets(ctx, dlg, actors, placed_in, hosts)
         for oid in bad:
             if (c['var'], ('bad', oid)) not in done:
