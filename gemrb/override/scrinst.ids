@@ -24,4 +24,5 @@
 248 SetTokenObject(S:Token*,O:Object*)
 149 EquipMostDamagingMelee()
 174 EquipRanged()
+257 PickUpItem(S:ResRef*)
 417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
