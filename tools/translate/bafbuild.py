@@ -4015,6 +4015,28 @@ def attack_last(acts, side=False):
     return rest + ([f'ActionOverride(Myself,{own})', CONTINUE] if side else [own])
 
 
+_SUM_ROLL = re.compile(r'SetGlobalRandom\("DSRND","GLOBAL",(\d+),(\d+)\)$')
+
+
+def independent_rolls(acts):
+    """Repeated RAND additions in one response share RandomNumValue in the four-argument form.
+    Use Roll(1, width, -1) for a fresh zero-based die (Plus=0 selects the shared form),
+    then restore the lower bound before AddGlobals consumes DSRND."""
+    rolls = {i: m for i, a in enumerate(acts) if (m := _SUM_ROLL.match(a))}
+    if len(rolls) < 2:
+        return acts
+    out = []
+    for i, a in enumerate(acts):
+        if i not in rolls:
+            out.append(a)
+            continue
+        lo, hi = map(int, rolls[i].groups())
+        out.append(f'SetGlobalRandom("DSRND","GLOBAL",1,{hi - lo + 1},-1)')
+        if lo:
+            out.append(f'IncrementGlobal("DSRND","GLOBAL",{lo})')
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
                busy=None, idle_on=False, travel_joins=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
@@ -4085,7 +4107,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             out.append('\n' + submaps.clear_for_travel(tests).rstrip())
         out += ['', 'IF'] + ['  ' + x for x in tests]
         out += ['THEN', '  RESPONSE #100']
-        acts = C.script_shakes(list(acts))
+        acts = independent_rolls(C.script_shakes(list(acts)))
         if side:
             out += ['    ' + a for a in (first or ([HOLD] if held else [])) + attack_last(C.drop_idle_gathers(drop_dead_sets(list(acts))), True)]
         else:
@@ -4489,13 +4511,13 @@ WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks 
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
-def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
+def dispatch_guard(letter, kind, rng, host, armed_hostile=False, geom=areaproj.SHARED):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
     if host not in ('actor', 'sensor'):
         return None
     if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
-        r = 3 * max(rng or 0, 0)
+        r = geom.range_units() * max(rng or 0, 0)
         # DS runs sight scripts from the map update outside a fight only (they re-run while the sight
         # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
@@ -6777,7 +6799,8 @@ def translate_inits(ctx, regions, src_dir):
                              [A.trig_check(letter, oid, i + 1)])
                 continue
             else:
-                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
+                geom = areaproj.of(a, ctx.scale) if a is not None and hasattr(a, 'crop') else areaproj.SHARED
+                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight, geom)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
