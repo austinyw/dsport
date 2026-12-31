@@ -35,6 +35,7 @@ import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficu
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
+import timed_encounters
 from ie import formats as F
 import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
@@ -449,10 +450,12 @@ def extract(regions=None, reason=None):
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     submap_rooms.guard_areas(list(areas.values()) + subs, src)
     bafbuild.leave_range_counts(ctx, src)
+    timed_encounters.scripts(src, 'ds1')
     # area sources: <src>/areas/<AREA>.yaml + png
     for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
+        timed_encounters.populate(a)
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
     print(f'  {actors.door_hosts(areas, subs, bino)} doors with leaves to attack (d_hosts.2da)')
@@ -647,7 +650,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
                 for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
                     ctx.spawn_regions.setdefault(int(o), set()).update(rids)
-            for oid in sorted(ctx.creatures.difference(made_items)):
+            for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
                 try:
                     ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
@@ -1048,6 +1051,7 @@ def compile_game(lay=paths.DS1):
         # DS2 compiles gemrb/baf_ds2 over it (its own DSCOMBAT: DS2 spell ids and weights; ds2-dscombat)
         import dscombat
         sgame = 'ds2' if lay.name == 'ds2' else 'ds1'
+        timed_encounters.copies(sgame, lay.ovr, strref)
         assert open(dscombat.out_path(sgame), encoding='utf-8').read() == dscombat.baf(sgame), \
             'DSCOMBAT.baf is stale: run tools/dscombat.py'
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
