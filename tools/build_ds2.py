@@ -311,7 +311,7 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
-    print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
+    print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src, ab.monsters)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     submap_rooms.guard_areas(list(areas.values()) + subs, src)
