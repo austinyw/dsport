@@ -309,6 +309,34 @@ def closed_hours(oid):
                     ('not', ('lit', 'Time(6)'))])
 
 
+def limit_hours(b):
+    """Split finished SHOP exits before adding service replies. Forking during GPL
+    traversal changes path expansion and loses Notaku's stock check (153@04a2)."""
+    if not b.shop_hours:
+        return
+    refusal = len(b.states)
+    for state in b.states:
+        exits = []
+        for t in state['trans']:
+            actions = t['actions']
+            closed = b.shop_hours.get(actions[-1]) if actions else None
+            if not closed:
+                exits.append(t)
+                continue
+            exits.append(dict(t, cond=C.simplify(('and', [t['cond'], C.negate(closed)]))))
+            # Keep pre-trade actions, but don't queue text for a store that never opens.
+            before = [a for a in actions[:-1] if not a.startswith('SetToken("DSCLOSE",')]
+            exits.append(dict(t, cond=C.simplify(('and', [t['cond'], closed])),
+                              actions=before, next=refusal))
+        state['trans'] = exits
+    reset = []
+    if C.GAME == 'ds2':
+        from translate import ds2req
+        reset = [f'SetGlobal("{v}","GLOBAL",0)' for v in ds2req.PRICES]
+    b.states.append({'text': 'Come back in the morning.',
+                     'trans': [{'text': None, 'cond': ('const', True), 'actions': reset, 'next': 'END'}]})
+
+
 def open_shop(oid, ctx):
     if oid is None:
         return [], 'SHOP of a computed object'

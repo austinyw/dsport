@@ -460,6 +460,7 @@ class DialogBuilder:
         self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
+        self.shop_hours = {}
         self.run_memo = {}          # see _memo_run
         self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
@@ -1090,19 +1091,9 @@ class DialogBuilder:
                     actions = actions + away
                 from translate import fields
                 closed = stores.closed_hours(oid)
-                trade = Alt(C.negate(closed), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)
-                if closed == ('const', False):
-                    return [trade]
-                key = ('shop_closed',)
-                if key not in self.memo:
-                    idx = self.new_state(key, 'Come back in the morning.')
-                    # No store window to clear this visit's price modifiers on close.
-                    reset = []
-                    if C.GAME == 'ds2':
-                        from translate import ds2req
-                        reset = [f'SetGlobal("{v}","GLOBAL",0)' for v in ds2req.PRICES]
-                    self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), reset, END)])
-                return [trade, Alt(closed, actions, self.memo[key])]
+                if closed != ('const', False):
+                    self.shop_hours[acts[0]] = closed
+                return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
                 if sw:                                     # menu reply texts picked by a switch: no fork
@@ -3268,6 +3259,7 @@ class DialogBuilder:
         if resets:
             self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
+        stores.limit_hours(self)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         self.blank_pages()
