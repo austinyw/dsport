@@ -84,6 +84,60 @@ def SetupSlots(pc):
 	return raised
 
 
+# DS2 CHARSAVE.GFF class bytes at +27: Terrannus 2 (earth), Thy'rokh 7 (fire).
+# Script names survive a save and party reordering. Other PCs may have only a
+# common first page. Save their Training choice like the psionic power ranks.
+import DSSlots
+ELEMENTS = {1: "Air", 2: "Earth", 4: "Fire", 8: "Water"}
+_ELEMENT_VAR = "DSPEL%d"
+DSSlots.Register(lambda pc: [_ELEMENT_VAR % pc])
+
+
+def PriestPages(pc, members, levels):
+	"""Return the newly available spells by possible element, in SPIN order."""
+	from ie_restype import RES_2DA
+	if not GemRB.HasResource("dspriest", RES_2DA):
+		return {}
+	tables = {"CLERIC": "mxsplprs", "DRUID": "mxspldru", "RANGER": "mxsplran"}
+	opened = {}
+	for member, level in zip(members, levels):
+		row, old = member["row"], member["level"]
+		if row not in tables or level <= old:
+			continue
+		mx = GemRB.LoadTable(tables[row])
+		for i in range(mx.GetColumnCount()):
+			if mx.GetValue(level - 1, i, GTV_INT) > 0 and (not old or mx.GetValue(old - 1, i, GTV_INT) <= 0):
+				opened[i] = opened.get(i, 0) | (0x30 if row == "DRUID" else 0x10)
+	if opened:
+		book = GemRB.LoadTable("dspriest")
+		spells = [(book.GetRowName(i).upper(), book.GetValue(i, 0, GTV_INT) - 1, book.GetValue(i, 1, GTV_INT))
+		          for i in range(book.GetRowCount())]
+		known = {ref.upper() for lv in range(7) for ref in Known(pc, IE_SPELL_TYPE_PRIEST, lv)}
+		pages = {lv for ref, lv, sphere in spells if ref in known}
+		common = max(opened.values())
+		def differences(mask):
+			return sum((ref in known) != bool(sphere & mask) for ref, lv, sphere in spells if lv in pages)
+		bit = GemRB.GetGameVar(_ELEMENT_VAR % pc)
+		if not bit:
+			bit = {"DSPG12": 2, "DSPG13": 4}.get(GemRB.GetPlayerName(pc, 2).upper())
+		if bit in ELEMENTS:
+			choices = [bit]
+		else:
+			scores = {b: differences(common | b) for b in ELEMENTS}
+			choices = [b for b in scores if scores[b] == min(scores.values())]
+		return {b: [ref for ref, lv, sphere in spells
+		            if lv in opened and sphere & (opened[lv] | b) and ref not in known]
+		        for b in choices}
+	return {}
+
+
+def LearnPriestPages(pc, pages, element):
+	if pages:
+		GemRB.SetGlobal(_ELEMENT_VAR % pc, "GLOBAL", element)
+		for ref in pages[element]:
+			GemRB.LearnSpell(pc, ref, 0)
+
+
 def SetupPartySlots():
 	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
 	rest (DSMenuButtons, DSStore), so a level raised outside DSLevelUp (whose Done sets them: a script, the console) has its
