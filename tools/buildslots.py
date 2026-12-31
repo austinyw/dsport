@@ -39,10 +39,8 @@ from ctypes import wintypes
 
 import installprogress, paths
 
-# 3 since build-pool-third-slot (2026-12-19): with workers at 1.3 GB, a pool opening beside two others got 5-8
-# workers in every sample (a trial DS2 Stage A on slot 3: 8 workers, 1887 s, no wait); with three open, a fourth
-# would get 1 in 18 of 26 samples, so 4 would only add serial builds.
-SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '3')))
+# Four local Stage A pools (build-slot-candidates). resources.reserve_pool still limits workers by memory.
+SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '4')))
 WAIT_MIN = 30
 PROGRESS_S = 300          # a slot wait and the long translation loops print a line this often
 LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
