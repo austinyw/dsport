@@ -21,8 +21,8 @@ has rooms in submaps.OPEN_ROOMS:
  - meetings: who is told to walk to someone does so where both stand: DS2's camera border keeps the party in its room
    (submaps.OPEN_ROOMS), and what follows it there comes by a TELEPORT of its own. The view goes to a creature the block's tests find beside the party.
  - pull: a region script that jumps the party to a creature (DS1's Wyrmias at Gedron's exits) sets DSJ<rr>_<name>; the
-   area script takes the party to the place where the creature is. (In a dialog the jump stays: the one there is, the
-   genie's S0824A53, is followed by the party's travel at once.)
+   area script takes the party to the place where the creature is. It also handles the genie's onward trip after
+   the stop at Wyrmias.
  - walk-out: a creature of a DS1 house whose own script walks it to a point on the street (Linara of Gedron) walks to
    its doorway, and the house's area script sends it on outside (DSW<rr>_<name>).
  - walk across: a creature that goes somewhere after a talk (GOXY: Chahl of Teaquetzl to his own house) walks to the
@@ -141,6 +141,7 @@ class World:
         self.pending_walks = collections.defaultdict(set)  # walker -> (handler, destination area, mail flag)
         self.recall = collections.defaultdict(set)        # region -> names
         self.pull = collections.defaultdict(set)          # region -> names the party is jumped to from another place
+        self.genie_trips = {}                             # Gedron: party travel orders after Wyrmias's warning
         self.crossed, self.crossers = {}, collections.defaultdict(set)   # the line that takes someone out -> his name; (r, part) -> names
         self.leaves = collections.defaultdict(set)        # (r, house) -> names that walk out to the street
         self.goes = collections.defaultdict(dict)         # (r, name) -> {(from place, x, y): number} of walks to another place
@@ -1188,7 +1189,29 @@ class World:
         def option(m):
             return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
-        return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+        text = re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+        if self.game == 'ds1' and 'JumpToObject("DS32")' in text:
+            text = self.genie_departure(text)
+        return text
+
+    def genie_departure(self, text):
+        """GPL 73@09b0, then GPL 82. Both pages run their orders on dialog close.
+        Keep the jump (it works at the well), and let the same pull as at the
+        village exits reach the house before dispatching the chosen trip."""
+        pages = set(re.findall(r'JumpToObject\("DS32"\)\)\s*~ GOTO (\w+)', text))
+
+        def defer(m):
+            self.pull[3].add('DS32')
+            key = self.genie_trips.setdefault(m[0], len(self.genie_trips) + 1)
+            return ('      SetGlobal("DSJ03_DS32","GLOBAL",1)\n'
+                    f'      SetGlobal("DSGENIETRIP","GLOBAL",{key})\n')
+
+        def page(m):
+            if m[1] not in pages:
+                return m[0]
+            return re.sub(r'(?m)^(?:      ActionOverride\(Player\d,LeaveAreaLUA\(.*\)\)\n){6}', defer, m[0])
+
+        return re.sub(r'(?ms)^IF ~~ THEN BEGIN (\w+)\n.*?^END$', page, text)
 
     def post_office(self, r, p):
         """The blocks place p's area script starts with: recalls, mail, presence."""
@@ -1206,6 +1229,15 @@ class World:
                   ['AddGlobals("DSDARIYALOS","DSDARIYA")', 'SetGlobal("DSDARIYA","GLOBAL",0)',
                    'ActionOverride("DS81",StartDialogNoSet(Player1))'])
         mine = lambda n: p in self.homes[r].get(base(n), ())
+        if r == 3 and self.genie_trips:
+            # Start the pause on arrival. An unloaded area's queue cannot finish a trip.
+            ready = ['Global("DSJ03_DS32","GLOBAL",0)', 'InMyArea(Player1)']
+            block(ready + ['GlobalGT("DSGENIETRIP","GLOBAL",0)', 'Global("DSGENIETIME","GLOBAL",0)'],
+                  ['SetGlobalTimer("DSGENIETIME","GLOBAL",2)'])
+            for orders, key in self.genie_trips.items():
+                block(ready + [f'Global("DSGENIETRIP","GLOBAL",{key})', 'GlobalTimerExpired("DSGENIETIME","GLOBAL")'],
+                      ['SetGlobal("DSGENIETRIP","GLOBAL",0)', 'SetGlobal("DSGENIETIME","GLOBAL",0)']
+                      + [line.strip() for line in orders.splitlines()])
         gone = {n for n in self.recall[r] if mine(n)}
         mail = self.mail.get((r, p), {}).items()
         early = lambda acts: (len(acts) == 1 and TRANSFORM.match(acts[0])
