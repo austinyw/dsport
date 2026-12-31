@@ -35,6 +35,7 @@ PAD = 30
 BTN_W, BTN_H = 130, 40
 TITLE_ID, NEWS_ID = 1, 2
 PROFS_ID, SKILLS_ID, DONE_ID, CANCEL_ID, POWERS_ID = 20, 21, 22, 23, 24
+ELEMENT_ID = 25
 PSIONICIST = "CLASS13"   # the psionicist's class row (character-rules: the spare slot CLASS13)
 YELLOW = {'r': 255, 'g': 230, 'b': 40}
 LEVEL_STATS = (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)
@@ -205,6 +206,10 @@ def Plan(pc):
 	        # lore.2da RATE per gained level of each class (party-lore-rule; LUCommon.SetupLore's rule)
 	        "lore": sum(_T("lore").GetValue(m["row"], "RATE", GTV_INT) * (b - a) for m, a, b in zip(members, old, new)),
 	        "powers": PowerPicks(pc, members, old, new)}
+	import DSSpellbook
+	pages = DSSpellbook.PriestPages(pc, members, new)
+	plan["pages"] = pages
+	plan["element"] = next(iter(pages)) if len(pages) == 1 else None
 	print("[DSLevelUp] plan PC %d %s: levels %s -> %s, HP +%d, THAC0 %d, saves %s, prof slots +%d, thief points +%d, "
 	      "power picks +%d" % (pc, row, old, new, plan["hp"], plan["thac0"], plan["saves"], plan["profs"],
 	                           plan["skills"], plan["powers"]))
@@ -215,6 +220,8 @@ def Commit(pc, plan, profs=None, skills=None, powers=None):
 	"""Apply `plan`: levels, max and current HP, THAC0, lore, saves, the picked proficiency stars ({weapprof row:
 	stars}), thief skill values ({skills row: base value}) and psionic powers ([SPL]; learned as chargen teaches
 	them, DSPsionics readies them on first sight), then the classes' spell slots."""
+	if plan["pages"] and not plan["element"]:
+		raise ValueError("Choose a priest element before Training")
 	for m, n in zip(plan["members"], plan["new"]):
 		GemRB.SetPlayerStat(pc, m["stat"], n)
 	GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1) + plan["hp"])
@@ -241,7 +248,7 @@ def Commit(pc, plan, profs=None, skills=None, powers=None):
 		print("[DSLevelUp] PC %d learned power %s" % (pc, spl))
 	import DSSpellbook
 	DSSpellbook.SetupSlots(pc)
-	DSSpellbook.LearnPriestPages(pc, plan["members"], plan["new"])
+	DSSpellbook.LearnPriestPages(pc, plan["pages"], plan["element"])
 	print("[DSLevelUp] PC %d now %s" % (pc, [GemRB.GetPlayerStat(pc, s) for s in LEVEL_STATS]))
 
 
@@ -389,6 +396,14 @@ def News(pc, plan):
 	return "\n".join(lines)
 
 
+def CycleElement():
+	plan = S["plan"]
+	choices = list(plan["pages"])
+	old = plan["element"]
+	plan["element"] = choices[(choices.index(old) + 1) % len(choices)] if old else choices[0]
+	_Refresh()
+
+
 def _Refresh():
 	win = GemRB.GetView("WIN_LVLUP")
 	if not win:
@@ -398,6 +413,10 @@ def _Refresh():
 	win.GetControl(SKILLS_ID).SetVisible(bool(plan["skills"]))
 	win.GetControl(POWERS_ID).SetVisible(bool(plan["powers"]))
 	ok = _spent("profs") and _spent("skills") and _spent("powers")
+	if len(plan["pages"]) > 1:
+		import DSSpellbook
+		win.GetControl(ELEMENT_ID).SetText(DSSpellbook.ELEMENTS.get(plan["element"], "Pick element"))
+		ok = ok and bool(plan["element"])
 	win.GetControl(DONE_ID).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
 	win.Focus()
 
@@ -423,6 +442,8 @@ def _create():
 	step = (inner - 2 * PAD - BTN_W) // 3
 	# Powers sits top right, beside the gains' short lines: the bottom row already holds four buttons at this width
 	_button(win, POWERS_ID, inner - PAD - BTN_W, 64, "Powers", OpenPowers)
+	if len(S["plan"]["pages"]) > 1:
+		_button(win, ELEMENT_ID, inner - PAD - BTN_W, 112, "Pick element", CycleElement)
 	_button(win, PROFS_ID, PAD, by, "Proficiencies", OpenProfs)
 	_button(win, SKILLS_ID, PAD + step, by, "Thief Skills", OpenSkills)
 	_button(win, DONE_ID, PAD + 2 * step, by, "Done", Done)
@@ -457,6 +478,8 @@ def Close():
 
 
 def Done():
+	if S["plan"] and S["plan"]["pages"] and not S["plan"]["element"]:
+		return
 	if not S["plan"] or not (_spent("profs") and _spent("skills") and _spent("powers")):
 		return
 	pc = S["pc"]

@@ -586,8 +586,9 @@ DS2_SPHERES = bytes.fromhex("""
 """)
 DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
 # Page entries whose effects still need translation (ds2-priest-higher-effects).
-DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 190, 191, 192, 193, 194,
-                  197, 198, 201, 202, 204, 213, 214, 216, 218, 219, 220, 221, 222, 225}
+DS2_BOOK_STUBS = {166, 167, 168, 169, 175, 176, 177, 178, 179, 180, 182, 183, 184, 185, 186, 188,
+                  190, 191, 192, 193, 194, 196, 197, 198, 200, 201, 202, 203, 204, 205, 206, 207,
+                  208, 210, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 226, 227, 228}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -729,20 +730,20 @@ DS2_SPELLS = {
     229: ('Symbol of Hopelessness', PRIEST, 7, 28, False, lambda L: no_attacks(45 * ROUND, 'spells')),  # 3d4 turns
     230: ('Symbol of Pain', PRIEST, 7, -2, False, lambda L: [cond(74, 66 * ROUND)]),   # condition 10 Blind, 2d10 turns
     231: ('Symbol of Persuasion', PRIEST, 7, -2, False, lambda L: [cond(5, 15 * ROUND)]),   # Charmed 1d4 turns
-    # Remaining level 4-7 priest pages. Damage and conditions on a single target where available.
+    # Remaining level 4-7 priest pages. Casting effects belong to ds2-priest-higher-effects.
     166: ('Abjure', PRIEST, 4, 30, False, NONE),
-    167: ('Blood Flow', PRIEST, 4, -2, False, same(109)),
-    168: ('Cloak of Bravery', PRIEST, 4, -2, False, lambda L: [buff(161, 0, timing=1), buff(101, FIGHT, p2=24)]),
+    167: ('Blood Flow', PRIEST, 4, -2, False, NONE),
+    168: ('Cloak of Bravery', PRIEST, 4, -2, False, NONE),
     169: ('Cloak of Fear', PRIEST, 4, -2, False, NONE),
-    175: ('Focus Heat', PRIEST, 4, 180, True, lambda L: [dmg(2, 6, L, 'fire')]),
-    176: ('Free Action', PRIEST, 4, -2, True, lambda L: [buff(101, L * TURN, p2=op) for op in (40, 109, 176)]),
+    175: ('Focus Heat', PRIEST, 4, 180, False, NONE),
+    176: ('Free Action', PRIEST, 4, -2, False, NONE),
     177: ('Lungs of Water', PRIEST, 4, 60, False, NONE),
     178: ('Magma Blade', PRIEST, 4, -1, False, NONE),
-    179: ('Neutralize Poison', PRIEST, 4, -2, False, lambda L: [buff(11, 0, timing=1), dict(buff(321, 0, timing=1), res='DSSP180')]),
-    180: ('Poison', PRIEST, 4, -2, False, same(120)),
+    179: ('Neutralize Poison', PRIEST, 4, -2, False, NONE),
+    180: ('Poison', PRIEST, 4, -2, False, NONE),
     182: ('Quench Fire', PRIEST, 4, 120, False, NONE),
-    183: ('Protection from Evil 10', PRIEST, 4, -2, True, lambda L: [buff(219, L * TURN, p1=a, p2=IDS_ALIGNMENT) for a in IE_ALIGN_EVIL]),
-    184: ('Protection from Lightning', PRIEST, 4, -2, True, lambda L: [buff(29, L * TURN, p1=50)]),
+    183: ('Protection from Evil 10', PRIEST, 4, -2, False, NONE),
+    184: ('Protection from Lightning', PRIEST, 4, -2, False, NONE),
     185: ('Protection from Weather', PRIEST, 4, -2, False, NONE),
     186: ('Intensification of Weather', PRIEST, 4, -2, False, NONE),
     188: ('Soothe', PRIEST, 4, -2, False, NONE),
@@ -751,34 +752,34 @@ DS2_SPELLS = {
     192: ('Conjure Earth Elemental', PRIEST, 5, 960, False, NONE),
     193: ('Conjure Water Elemental', PRIEST, 5, 240, False, NONE),
     194: ('Crumble', PRIEST, 5, 0, False, NONE),
-    196: ('Cause Critical Wounds', PRIEST, 5, -2, False, lambda L: [dmg(3, 9)]),
+    196: ('Cause Critical Wounds', PRIEST, 5, -2, False, NONE),
     197: ('Deflection', PRIEST, 5, -1, False, NONE),
     198: ('Dispel Evil', PRIEST, 5, -2, False, NONE),
-    200: ('Insect Plague', PRIEST, 5, 1440, True, lambda L: [cond(24, 2 * L * ROUND)]),
+    200: ('Insect Plague', PRIEST, 5, 1440, False, NONE),
     201: ('Iron Skin', PRIEST, 5, -2, False, NONE),
     202: ('Rainbow', PRIEST, 5, -1, False, NONE),
-    203: ('Quicksand', PRIEST, 5, 180, False, lambda L: stuck(ROUND)),
+    203: ('Quicksand', PRIEST, 5, 180, False, NONE),
     204: ('Raise Dead', PRIEST, 5, 90, False, NONE),
-    205: ('Slay Living', PRIEST, 5, 90, False, same(137)),
-    206: ('Sandstorm', PRIEST, 5, 180, False, lambda L: [dmg(2, 6)]),
-    207: ('Spike Stones', PRIEST, 5, 90, False, lambda L: [dmg(1, 4)]),
-    208: ('Wall of Fire', PRIEST, 5, 960, False, lambda L: [dmg(4, 4, 1, 'fire')]),
-    210: ('Fire Seeds', PRIEST, 6, 480, False, lambda L: [dmg(2, 8, kind='fire')]),
+    205: ('Slay Living', PRIEST, 5, 90, False, NONE),
+    206: ('Sandstorm', PRIEST, 5, 180, False, NONE),
+    207: ('Spike Stones', PRIEST, 5, 90, False, NONE),
+    208: ('Wall of Fire', PRIEST, 5, 960, False, NONE),
+    210: ('Fire Seeds', PRIEST, 6, 480, False, NONE),
     213: ('Heartseeker', PRIEST, 6, -2, False, NONE),
     214: ('Sunstroke', PRIEST, 6, 0, False, NONE),
-    215: ('Wall of Thorns', PRIEST, 6, 240, False, lambda L: [dmg(8, 1)]),
+    215: ('Wall of Thorns', PRIEST, 6, 240, False, NONE),
     216: ('Waters of Life', PRIEST, 6, 0, False, NONE),
-    217: ('Confusion', PRIEST, 7, 240, True, lambda L: [cond(128, L * TURN)]),
+    217: ('Confusion', PRIEST, 7, 240, False, NONE),
     218: ('Conjure Greater Air Elemental', PRIEST, 7, 90, False, NONE),
     219: ('Conjure Greater Fire Elemental', PRIEST, 7, 90, False, NONE),
     220: ('Conjure Greater Earth Elemental', PRIEST, 7, 90, False, NONE),
     221: ('Conjure Greater Water Elemental', PRIEST, 7, 90, False, NONE),
     222: ('Creeping Doom', PRIEST, 7, 960, False, NONE),
-    224: ('Glass Storm', PRIEST, 7, 120, True, lambda L: [dmg(2, 8), cond(74, L * ROUND)]),
+    224: ('Glass Storm', PRIEST, 7, 120, False, NONE),
     225: ('Restore', PRIEST, 7, -2, False, NONE),
-    226: ('Energy Drain', PRIEST, 7, -2, False, lambda L: [cond(216, 0, None, p1=2, timing=1)]),
-    227: ('Scirocco', PRIEST, 7, 1, False, lambda L: [dmg(2, 10)]),
-    228: ('Sunray', PRIEST, 7, 0, False, lambda L: [cond(74, 7 * ROUND)]),
+    226: ('Energy Drain', PRIEST, 7, -2, False, NONE),
+    227: ('Scirocco', PRIEST, 7, 1, False, NONE),
+    228: ('Sunray', PRIEST, 7, 0, False, NONE),
 }
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
 DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
