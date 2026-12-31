@@ -288,6 +288,11 @@ class World:
                     add(d, p)
                 if x.get('dialog'):
                     add(x['dialog'], p)
+        # G0400001 creates Magnolia by offset from DS146, without an absolute
+        # point for moves(). Her walk to the exit runs on the street before
+        # GPL 45@0614 sends her to the room in 3B.
+        if self.game == 'ds2' and 1 in self.areas and 'DS4' in self.bafs:
+            add('DS4', {(1, MAIN)})
         # creatures made by scripts: their homes need the maker's region, so settle both together
         made = [(n, t) for n, t in list(self.bafs.items()) + list(self.dlgs.items()) if 'CreateCreature' in t or 'MoveGlobal' in t]
         walkers = {n for n, t in self.bafs.items() if self.game == 'ds1' and any(m[0] == n for m in WALK.findall(t))}
