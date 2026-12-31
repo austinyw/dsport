@@ -3999,6 +3999,28 @@ def attack_last(acts, side=False):
     return rest + ([f'ActionOverride(Myself,{own})', CONTINUE] if side else [own])
 
 
+_SUM_ROLL = re.compile(r'SetGlobalRandom\("DSRND","GLOBAL",(\d+),(\d+)\)$')
+
+
+def independent_rolls(acts):
+    """Repeated RAND additions in one response share RandomNumValue in the four-argument form.
+    Use Roll(1, width, -1) for a fresh zero-based die (Plus=0 selects the shared form),
+    then restore the lower bound before AddGlobals consumes DSRND."""
+    rolls = {i: m for i, a in enumerate(acts) if (m := _SUM_ROLL.match(a))}
+    if len(rolls) < 2:
+        return acts
+    out = []
+    for i, a in enumerate(acts):
+        if i not in rolls:
+            out.append(a)
+            continue
+        lo, hi = map(int, rolls[i].groups())
+        out.append(f'SetGlobalRandom("DSRND","GLOBAL",1,{hi - lo + 1},-1)')
+        if lo:
+            out.append(f'IncrementGlobal("DSRND","GLOBAL",{lo})')
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
                busy=None, idle_on=False, travel_joins=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
@@ -4069,7 +4091,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             out.append('\n' + submaps.clear_for_travel(tests).rstrip())
         out += ['', 'IF'] + ['  ' + x for x in tests]
         out += ['THEN', '  RESPONSE #100']
-        acts = C.script_shakes(list(acts))
+        acts = independent_rolls(C.script_shakes(list(acts)))
         if side:
             out += ['    ' + a for a in (first or ([HOLD] if held else [])) + attack_last(C.drop_idle_gathers(drop_dead_sets(list(acts))), True)]
         else:
