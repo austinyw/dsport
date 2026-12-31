@@ -1022,7 +1022,7 @@ HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: 
 INNATE = 4
 PSIONICS = {
     # Detonate: the record's own damage is 0d1; its handler applies effect 196, shrapnel 1d10 bludgeoning (element
-    # 8), no save, in an area of 40 about the target, then may break the target's item (not ported)
+    # 8), no save, in an area of 40 about the target. DS1 wraps this burst to break only the primary target's item.
     139: ('Detonate', INNATE, 1, 180, False, lambda L: [dmg(1, 10, kind='crushing')]),
     140: ('Disintegrate', INNATE, 1, 150, False,     # unsaved (vs poison): 10 000 damage (80F5:0D32); 0x8200
           lambda L: [dmg(0, 0, 10000, 'magic', 'poison', half=False)]),
@@ -1558,12 +1558,13 @@ def feature(e, level):
                        special)
 
 
-def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
+def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False):
     """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
     by default `game` (game 'psi', the psionic powers, is built into either; by default DS1). `at`: one header, which
     any caster uses, with the effects of caster level `at` (its area is that of MAX_LEVEL at most): a scripted missile."""
     build = build or ('ds1' if game == 'psi' else game)
     table, area, _ = GAMES[game]
+    detonate = game == 'psi' and sid == 139 and build == 'ds1' and not shrapnel
     name, kind, level, rng, levelled, effects = table[sid]
     levels = [at] if at else range(1, MAX_LEVEL + 1) if levelled else [1]
     hdr = bytearray(0x72)
@@ -1586,11 +1587,17 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
             own = psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
             own = effects(lv)
-        fx = [feature(e, level) for e in hit_effects(sid, build) + own]
+        if detonate:
+            # 146 mode 1 launches the original burst (including hit FX) at the victim.
+            # 82 installs the item check just on that actor, in the unused SCR_RESERVED.
+            fx = [feature(dict(op=op, res=res, p1=0, p2=mode, timing=1, dur=0, resist=NO_RESIST), level)
+                  for op, res, mode in [(146, 'DSSHRAP', 1), (82, 'DSDETON', 3)]]
+        else:
+            fx = [feature(e, level) for e in hit_effects(sid, build) + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
-        elif sid in area:
+        elif sid in area and not detonate:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
         elif sid in {'ds2': DS2_SELF, 'psi': PSI_SELF}.get(game, SELF):
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
@@ -1602,7 +1609,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, projectile_value(sid, min(lv, MAX_LEVEL), game, build))   # 1: none (instant)
+        struct.pack_into('<H', ext, 0x26, 1 if detonate else projectile_value(sid, min(lv, MAX_LEVEL), game, build))
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -1692,6 +1699,8 @@ def write(ovr, strref, game='ds1'):
     for name in HIT_SOUNDS + (DS1_WEAPON_SOUNDS if game == 'ds1' else []):
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':
+        with open(os.path.join(ovr, 'DSSHRAP.SPL'), 'wb') as f:
+            f.write(spl(139, -1, -1, 'psi', shrapnel=True))
         for sid, oids in SUMMONED.items():
             if len(oids) > 1:
                 for oid in oids:
@@ -2138,10 +2147,10 @@ def selftest():
         b = spl(sid, 100, 101)
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
               sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
-    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate (area) and Disintegrate '
+    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate and Disintegrate '
           'work silenced',
           [splspec_flags(b) for b in (spl(9, 1, 2), spl(28, 1, 2), spl(139, 1, 2, 'psi'), spl(140, 1, 2, 'psi'))] ==
-          [SPEC_AREA, 0, SPEC_SILENCE, SPEC_SILENCE | SPEC_AREA])
+          [SPEC_AREA, 0, SPEC_SILENCE | SPEC_AREA, SPEC_SILENCE | SPEC_AREA])
     kind, level, heads = parse(spl(9, 1, 2))
     check('MM wizard level 1', (kind, level) == (WIZARD, 1))
     check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))
@@ -2166,6 +2175,9 @@ def selftest():
           and DS2_IMPORT[i][5](ITEM_LEVEL) == ITEM_SPELLS['ds2'][i][1](ITEM_LEVEL)
           for i in DS2_IMPORT.keys() & ITEM_SPELLS['ds2'].keys()))
     kind, level, heads = parse(spl(139, 1, 2, 'psi'))
+    check('DS1 Detonate marks just the primary actor', heads[0][3:5] == (1, 1) and
+          [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(146, 1, 'DSSHRAP'), (82, 3, 'DSDETON')])
+    kind, level, heads = parse(spl(139, 1, 2, 'psi', shrapnel=True))
     check('Detonate: innate, 1d10 crushing burst of 40 at range 135, DS1 hit effects',
           (kind, level, len(heads)) == (INNATE, 1, 1) and heads[0][1] == 135 and len(heads[0][5]) == 2 and
           projectiles()[heads[0][4] - 2][0] == 'DSPB040' and
