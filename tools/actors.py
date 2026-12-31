@@ -911,7 +911,7 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
     return len(ids)
 
 
-ITEM_DROP_SCRIPT, ITEM_MARK_SCRIPT = 'DSIDROP', 'DSIMARK'
+ITEM_DROP_SCRIPT = 'DSIDROP'
 ITEM_DROP_BAF = '''// A script made a new item (CLONE/TRANSFORM of a carryable object): this helper lays it on the ground.
 IF
   Global("DSIDROP","LOCALS",0)
@@ -923,6 +923,33 @@ THEN
 '''
 
 
+# A drop can join an existing named ARE pile. Probe the actual square with PickUpItem
+# (scrinst.ids), returning the item in the same pass if it was still there.
+ITEM_MARK_BAF = ITEM_DROP_BAF % '' + '''
+IF
+  ActionListEmpty()
+THEN
+  RESPONSE #100
+    PickUpItem("%s")
+    Continue()
+END
+
+IF
+  HasItem("%s",Myself)
+THEN
+  RESPONSE #100
+    DropInventory()
+END
+
+IF
+  ActionListEmpty()
+THEN
+  RESPONSE #100
+    DestroySelf()
+END
+'''
+
+
 def write_item_drops(ab, out_dir, baf_dir, ids):
     """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
     DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
@@ -930,19 +957,39 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     stays as the object's place mark instead. Invisible, except for an object a script tests with See(), which
     skips invisible actors. IE_NOCIRCLE lets clicks through to the pile under the mark: GemRB offers a click to
     hidden actors too before it looks for a container. Returns (count, sorted place marks)."""
+    # Only now do we know which objects actually have a drop helper. A converted ITM
+    # alone is insufficient (e.g. DS1 30029). Keep pickup adjacent to the final removal.
+    drops = set(ids)
+    destroy = re.compile(r'(?m)^([ \t]*)ActionOverride\("DS(\d+)",DestroySelf\(\)\)')
+
+    def take(match):
+        indent, oid = match.groups()
+        if int(oid) not in drops:
+            return match[0]
+        return f'{indent}ActionOverride("DS{oid}",PickUpItem("{items.itm_name(int(oid))}"))\n' + match[0]
+
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
-        for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
+        for path, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
+            if ',DestroySelf())' in t:
+                updated = destroy.sub(take, t)
+                if updated != t:
+                    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                        f.write(updated)
             named.update(map(int, re.findall(r'"DS(\d+)"', t)))
             seen.update(map(int, re.findall(r'See(?<=\bSee)\("DS(\d+)"', t)))
-    for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
-        with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(ITEM_DROP_BAF % end)
+    with open(os.path.join(baf_dir, ITEM_DROP_SCRIPT + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(ITEM_DROP_BAF % '    DestroySelf()\n')
     for oid in ids:
+        script = ITEM_DROP_SCRIPT
+        if oid in named:
+            script = f'D1I{oid:05d}'
+            with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(ITEM_MARK_BAF % (items.itm_name(oid), items.itm_name(oid)))
         rec = ab.item_recs.get(oid, {})
         n = items.made_count(ab.types, rec)
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
-                                 script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
+                                 script_override=script,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
                                  effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
                                           F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]
@@ -950,7 +997,7 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
-    return len(ids), sorted(named & set(ids))
+    return len(ids), sorted(named & drops)
 
 
 ITEM_ROLL_BAF = '''// A search finds one of the items %d-%d (core.roll_name): this helper makes it and lays it on the ground.
