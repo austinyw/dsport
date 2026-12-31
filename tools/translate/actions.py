@@ -2157,7 +2157,9 @@ def _damage_actions(ins, env, chunk, ctx):
         oid = C.obj_id(ins.args[0], env, chunk)
         if oid is not None and abs(oid) not in C.MINDS:
             ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
-    amt = _damage_amount(ins.args[1], env, chunk)
+    # The falling rock rolls RAND(19) + 6 on impact. Let DSExpr evaluate it.
+    debris = (C.GAME, chunk, ins.addr) == ('ds2', 188, 0x0562)
+    amt = None if debris else _damage_amount(ins.args[1], env, chunk)
     if amt is None:
         from translate import fields
         acts = fields.damage_actions(ins, env, chunk, ctx)
@@ -3085,9 +3087,9 @@ def _follow_nearest(ins, env, chunk, ctx, ask=False):
     return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] + acts
 
 
-def flee_actions(who):
-    """A one-shot story flee needs a longer walk than the repeating civilian AI."""
-    return dscombat.retreat_point(who, 'Player1', shift=2) + _who_actions(who, 'ReturnToSavedLocation(Myself)')
+def flee_actions(who, *, distant=False):
+    """Use the long one-shot walk up close. From farther away even twice the gap clears the party."""
+    return dscombat.retreat_point(who, 'Player1', shift=0 if distant else 2) + _who_actions(who, 'ReturnToSavedLocation(Myself)')
 
 # ARENA_BOUT (REQUEST 14, DSUN.EXE): around the active member's cell, Celgor (296) at (-3, +18), the rampager (171)
 # at (+3, +18) and two of 269 (the Slig) at (+3, +16) and (+3, +20); Celgor gets allegiance 1 (the party's side), the party 4
