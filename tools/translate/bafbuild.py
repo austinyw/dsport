@@ -5573,6 +5573,11 @@ def follow_blocks(ctx, oid):
                 + (f'  Global("{C.FOLLOWS_ALONE}","LOCALS",1)\n' if alone else ''))
         ghost = '' if mates else follow_ghost(1)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
+            if not mates:
+                # Already walking through others. Jumping to our own spot again
+                # interrupts the old path before the next search can replace it.
+                out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\nTHEN\n'
+                        f'  RESPONSE #100\n    {walk}\nEND\n')
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
     if out and not mates:
