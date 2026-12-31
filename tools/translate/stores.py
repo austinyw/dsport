@@ -296,6 +296,20 @@ def merchant(e, ctx, dialog=None, env=None):
 def shop_action(ins, ctx, dialog=None, env=None):
     """SHOP(x) -> ([actions], why)."""
     oid = merchant(ins.args[0], ctx, dialog, env)
+    return open_shop(oid, ctx)
+
+
+def closed_hours(oid):
+    """Only merchandise closes. Inn and tavern inventories remain accessible too."""
+    from translate import rumours
+    if oid in ROOMS.get(C.GAME, {}) or oid in rumours.TAVERNS.get(C.GAME, {}):
+        return ('const', False)
+    # Ship-096 dusk is 21:00-21:59, night 22:00-05:59. Time(6) starts at 05:30.
+    return ('and', [('or', [('lit', 'TimeOfDay(1)'), ('lit', 'TimeOfDay(2)')]),
+                    ('not', ('lit', 'Time(6)'))])
+
+
+def open_shop(oid, ctx):
     if oid is None:
         return [], 'SHOP of a computed object'
     if oid not in getattr(ctx, 'stores', {}):

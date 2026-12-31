@@ -1077,7 +1077,8 @@ class DialogBuilder:
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
-                acts, why = stores.shop_action(ins, self.ctx, self.name, env)
+                oid = stores.merchant(ins.args[0], self.ctx, self.name, env)
+                acts, why = stores.open_shop(oid, self.ctx)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
                 after = ch.ins[k + 1] if k + 1 < len(ch.ins) else None
@@ -1088,7 +1089,20 @@ class DialogBuilder:
                         self.note(chunk, after, why)
                     actions = actions + away
                 from translate import fields
-                return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
+                closed = stores.closed_hours(oid)
+                trade = Alt(C.negate(closed), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)
+                if closed == ('const', False):
+                    return [trade]
+                key = ('shop_closed',)
+                if key not in self.memo:
+                    idx = self.new_state(key, 'Come back in the morning.')
+                    # No store window to clear this visit's price modifiers on close.
+                    reset = []
+                    if C.GAME == 'ds2':
+                        from translate import ds2req
+                        reset = [f'SetGlobal("{v}","GLOBAL",0)' for v in ds2req.PRICES]
+                    self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), reset, END)])
+                return [trade, Alt(closed, actions, self.memo[key])]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
                 if sw:                                     # menu reply texts picked by a switch: no fork
