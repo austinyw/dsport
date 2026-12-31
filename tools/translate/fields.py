@@ -232,6 +232,10 @@ def carrier(enc, e):
     from translate import actions as A
     if A._is_party(e, enc.env, enc.chunk):
         return 'party'
+    return _actor(enc, e)
+
+
+def _actor(enc, e):
     ref = ref_of(enc, e)
     if ref is None:
         n = C.unwrap(e)
@@ -473,8 +477,15 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
 
 
 def damage_actions(ins, env, chunk, ctx):
-    from translate import runtime as R
-    return _run(ctx, env, chunk, lambda enc: f'dmg({carrier(enc, ins.args[0])},{R._coord(enc, ins.args[1])})')
+    from translate import actions as A, runtime as R
+    target, amount = ins.args[:2]
+
+    def damage(enc):
+        # Only explicit PARTY hits everyone. gname[5] acts for the shared pack alone.
+        who = 'party' if C.static(target, env, chunk) == A.PARTY else _actor(enc, target)
+        return f'dmg({who},{R._coord(enc, amount)})'
+
+    return _run(ctx, env, chunk, damage)
 
 
 def target(enc, base):
