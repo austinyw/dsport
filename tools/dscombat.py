@@ -28,6 +28,7 @@ Usage: dscombat.py            writes gemrb/baf/DSCOMBAT.baf and gemrb/baf_ds2/DS
        dscombat.py --selftest simulates the pick blocks against DS's rule
 """
 import math
+import areaproj
 import os
 import random
 import sys
@@ -87,7 +88,19 @@ DS2_ORDER = [9, 33, 28, 44, 59, 64, 70, 74, 84, 91, 94, 106, 105, 115, 34, 54, 7
 MIN_ROLL = {'ds1': 0, 'ds2': 1}
 # "In reach" for a touch spell: DS one cell (48 port px). Range(o,n) is true within n + 1 search-map cells
 # (16 x 12 px, squared distance), so a diagonal neighbour cell (3, 4) needs n = 4.
-TOUCH_RANGE = 4
+TOUCH_RANGE = areaproj.SHARED.range_units(broad=True)
+
+
+def touch_checks(enemy, iso_areas):
+    near = f'Range({enemy},{TOUCH_RANGE})'
+    if not iso_areas:
+        return [near]
+    # The shared script follows the caster across areas. Only the extra
+    # search square along an iso diamond's wide diagonal needs AreaCheck.
+    return [f'Range({enemy},{areaproj.ISO.range_units(broad=True)})',
+            f'OR({1 + len(iso_areas)})', near, *(f'AreaCheck("{a}")' for a in iso_areas)]
+
+
 # Area aim (creature-spell-area-score; user decision 2026-12-06: presence, not DS's HP score): an area spell rolls
 # only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
 # NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
@@ -105,7 +118,7 @@ TOUCH_RANGE = 4
 # DS's HP sums and its search of the cells within 2 of a target. DS1's step back before a cast is difficulty
 # tactic 3 (step_blocks).
 AIM2 = 'SecondNearestEnemyOf(Myself)'
-CONE_AIM = 240
+CONE_AIM = areaproj.SHARED.length(5 * areaproj.CELL)
 SEARCH_UNIT = 16
 # A creature's IE_VISUALRANGE (Range units; CREImporter sets VOODOO_VISUAL_RANGE, 28 outside PST): a spell range
 # this long never needs a range gate.
@@ -675,7 +688,7 @@ def heal_blocks():
     return out
 
 
-def mons_blocks(gate):
+def mons_blocks(gate, iso_areas=()):
     """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
     creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
     spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
@@ -690,7 +703,7 @@ def mons_blocks(gate):
         else:
             who, aims = enemy, area_conds(pid, 'mons')
             if spells.MONS[pid][3] < 0:
-                base.append(f'Range({enemy},{TOUCH_RANGE})')
+                base.extend(touch_checks(enemy, iso_areas))
         for aim in aims:
             out.append(block(base + aim, [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'StopMoving()',
                                           f'SpellRES("{r}",{who})', f'IncrementGlobal("DSM{pid:03d}","GLOBAL",1)']))
@@ -808,7 +821,7 @@ def psi_check_sim(blocks, slot, roll_, ab, score, force):
     return var['DSPSF']
 
 
-def psi_blocks(sids):
+def psi_blocks(sids, iso_areas=()):
     """DS1 monster psionics (DSUN.EXE "The AI" step 4, 6466:0453; creature-psionic-use). A monster whose init
     script (actors.psi_script, GENERAL slot) set LOCALS DSPSET (its set) and DSPSP (its pool) and that has no set
     spell memorised (DS tries its spells first) draws one of its set's 10 bytes once a round (the cast timer):
@@ -829,7 +842,9 @@ def psi_blocks(sids):
             cond = [f'Global("DSPSET","LOCALS",{s})', SEE_ENEMY]
             cond += [f'Global("DSPSI","LOCALS",{slots[0]})'] if len(slots) == 1 else \
                 [f'OR({len(slots)})'] + [f'  Global("DSPSI","LOCALS",{v})' for v in slots]
-            if psi_range(p):
+            if p in PSI_TOUCH:
+                cond.extend(touch_checks(enemy, iso_areas))
+            elif psi_range(p):
                 cond.append(f'Range({enemy},{psi_range(p)})')
             for extra, cost in psi_costs(p):
                 gate = cond + extra + ([f'GlobalGT("DSPSP","LOCALS",{cost - 1})'] if cost else [])
@@ -847,7 +862,7 @@ def psi_blocks(sids):
     return out
 
 
-def baf(game='ds1'):
+def baf(game='ds1', iso_areas=()):
     sids, w = castable(game), weights(game)
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
     enemy = 'NearestEnemyOf(Myself)'
@@ -859,7 +874,7 @@ def baf(game='ds1'):
     out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
-        out += mons_blocks(gate)
+        out += mons_blocks(gate, iso_areas)
     # an OR of the castable spells, not HaveAnySpells() (works since GemRB #2632): creatures also memorise spells
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
@@ -872,7 +887,7 @@ def baf(game='ds1'):
     for s in sids:
         cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
-            cond.append(f'Range({enemy},{TOUCH_RANGE})')
+            cond.extend(touch_checks(enemy, iso_areas))
         aims = [([f'Detect({AIM2})'] + r + a, [f'SetGlobal("{aim_var(s)}","LOCALS",2)'])
                 for r in range_conds(s, game, AIM2) for a in area_conds(s, game, AIM2)] if area_reach(s, game) else []
         reset = [f'SetGlobal("{aim_var(s)}","LOCALS",0)'] if aims else []
@@ -902,7 +917,7 @@ def baf(game='ds1'):
                                  cast_actions(s, e, count)))
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
-        out += psi_blocks(sids)
+        out += psi_blocks(sids, iso_areas)
     out += missile_blocks(gate) + archer_blocks(gate) + guard_blocks(gate)
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends

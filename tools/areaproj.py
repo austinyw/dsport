@@ -66,6 +66,19 @@ class Proj:
             return (dx - dy) * s, (dx + dy) * s // 2
         return dx * s, dy * s
 
+    def length(self, pixels):
+        """Equal-area radius in area px. Both transforms have determinant scale squared."""
+        return pixels * self.scale
+
+    def range_units(self, broad=False):
+        """Range units per DS cell. Sight uses one axial step, close checks allow
+        the longest neighbour (Range includes one extra search square)."""
+        x, y = self.vec(CELL, 0)
+        if not broad:
+            return round(math.hypot(x / 16, y / 12))
+        return max(math.ceil(math.hypot(x / 16, y / 12)) - 1
+                   for x, y in (self.vec(CELL, dy) for dy in (-CELL, CELL)))
+
     def from_px(self, X, Y):
         """Area px -> original px (ints, floored; numpy arrays work too). ds: X // SCALE + x0 as rgn2area
         always sampled; iso: the inverse of to_px."""
@@ -114,6 +127,11 @@ class Proj:
         return out
 
 
+# Lengths need no crop. Shared resources use the equal-area scale.
+SHARED = Proj((0, 0, CELL, CELL))
+ISO = Proj(SHARED.crop, iso=True)
+
+
 def of(area, scale=SCALE):
     """The projection of a converted area (rgn2area.Area or driver._AreaLite: .name and .crop)."""
     p = getattr(area, 'proj', None)
@@ -123,6 +141,8 @@ def of(area, scale=SCALE):
 
 
 def _selftest():
+    assert [p.length(CELL) for p in (SHARED, ISO)] == [48, 48]
+    assert [(p.range_units(), p.range_units(True)) for p in (SHARED, ISO)] == [(3, 4), (4, 5)]
     import random
     rnd = random.Random(7)
     for iso in (False, True):
