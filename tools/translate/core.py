@@ -888,7 +888,7 @@ def _clobber_walk(x, env):
             if copy:
                 ref, near = copy, None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-            if near:
+            if near and not _own_chest_point(env, oid):
                 env[f'_reg{REG_OTHER}_near'] = near
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]) and not _sleeper_field(x[1], env):
             for k in REG_CLOBBERED_BY_CALLS:
@@ -2955,6 +2955,12 @@ def talk_presence(ins, env):
     return ('const', True) if scenery_of(ref, env) or dialog_door(ref, env) else here_formula(ref)
 
 
+def _own_chest_point(env, oid):
+    # GPL 38's berry handler runs on three targets. Only 2202 runs on the single placed
+    # point itself: RANGE finds that point and gname[8] needs no nearest-copy selector.
+    return GAME == 'ds2' and oid == 2202 and env.get('_usewith_point') == oid
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -2971,6 +2977,9 @@ def range_formula(ins, op, n, env, chunk):
             and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
         return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     regs = [_reg_side(x) for x in ins.args[:2]] if ins.name == 'RANGE' else []
+    if regs and regs[0] == 5 and op == '<' and n == RANGE_ABSENT and \
+            _own_chest_point(env, obj_id(ins.args[1], env, chunk)):
+        return ('const', True)       # 38@0x051f: the clicked chest is here, but has no actor for InMyArea
     if script and (GAME, chunk, ins.addr) == ('ds1', 137, 0x0f8e) and env.get('_actor') in ('attacker', 'attacked') \
             and env.get(f'_reg{REG_OTHER1}') == 'Myself':
         # SET_OTHER(gname[7]) at 137@0x0f34, the only way here: gname[12] is the creature hit (kept by bafbuild.cut)
