@@ -416,6 +416,10 @@ class Ctx:
         area = self.areas.get(region)
         return 0 if area is None else placed_counts(area).get(oid, 0)
 
+    def max_times_placed(self, oid):
+        """A partial build can add regions without changing any previous region's count."""
+        return max((self.times_placed(r, oid) for r in self.areas), default=0)
+
     def on_one_spot(self, region, oid):
         """Does `region` place object `oid` at one spot only, once or as several pictures of one thing (one_spot)?"""
         area = self.areas.get(region)
@@ -876,6 +880,9 @@ class _RecordCtx:
 
     def times_placed(self, region, oid):
         return self._lookup('times_placed', region, oid)
+
+    def max_times_placed(self, oid):
+        return self._lookup('max_times_placed', oid)
 
     def on_one_spot(self, region, oid):
         return self._lookup('on_one_spot', region, oid)
