@@ -183,8 +183,7 @@ FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit
 # Melee weapons too (task weapon-effect-ids-melee): the damage routine (DS2 0x5CE80) reads the id from its item
 # argument, the attack item 0x5D73B picked from the hand slots (the same item 0x98:0x3B1 takes the to-hit from), so
 # every hand weapon, gloves included, but never the ammo: a bow's shot casts the bow's id, an arrow's id is never
-# read. Not ported: bows (GemRB applies a shot's ammo header only; the bow needs a ranged-hit effect, task
-# weapon-effect-ids-bows); DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
+# read. Not ported: DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
 # weapon with a negative enchantment (+0x16), never from the +3 Jasmine and +3 Promere hammer; DS2 323 and 327 lie
 # past the power table (RESOURCE.GFF 0x120E8 holds text there); DS2 315-317 are innate powers with no damage and
 # no port in spells.MONS; DS1 ids >= 0xC4 are a no-op in the router (+1 Draketooth 250, +3 Dag's Dagger 255).
@@ -215,7 +214,8 @@ WEAPON_EFFECTS = {
             38: _cast(spells.DS2_SPELLS, 37), 40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
-    'ds2': {33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
+    'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1
+            33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
             175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2),   # 2-12 + 1 a level
             2: _burning_hands(), 11: _shocking_grasp(), 37: _cast(spells.DS2_SPELLS, 37), 39: _vampiric(),
             64: _cast(spells.DS2_SPELLS, 64), 132: _cast(spells.DS2_SPELLS, 132),
@@ -389,9 +389,9 @@ def made_count(types, rec):
 
 def weapon_effect(bt, rec, ds2):
     """(name, packed on-hit features) of a hand weapon (melee, thrown or self-contained missile weapon, gloves) that
-    carries a ported effect id (WEAPON_EFFECTS), or None: never ammo (the exe reads the attack item only) or a bow
-    (task weapon-effect-ids-bows). The features target the creature hit (preset target)."""
-    if bt.placement == 11 or uses_ammo(bt) or not (bt.is_weapon or bt.placement == 12):
+    carries a ported effect id (WEAPON_EFFECTS), or None. Only the launcher counts, never ammo.
+    The features target the creature hit (preset target)."""
+    if bt.placement == 11 or not (bt.is_weapon or bt.placement == 12):
         return None
     hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(effect_id(rec, ds2))
     if hit is None:
@@ -433,6 +433,15 @@ def icon_frame(chunk):
     y0, x0 = (32 - h) // 2, (32 - w) // 2
     out[y0:y0 + h, x0:x0 + w] = img
     return out
+
+
+def external_effect(feature):
+    """Expand a spells.feature V1 block into a standalone EFF V2 for SetRangedEffect."""
+    op, target, power, p1, p2, timing, resist, duration, high, low, res, *tail = struct.unpack(
+        '<HBBiiBBIBB8siiiiI', feature)
+    data = struct.pack('<8s8sIIIiiIIHH8siiiiI16xI', b'EFF V2.0', b'EFF V2.0', op, target, power,
+                       p1, p2, timing, duration, high, low, res, *tail, resist)
+    return data.ljust(0x110, b'\0')
 
 
 def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0, res=''):
@@ -984,8 +993,18 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                             launcher if kind == 2 else 0, eflags, icon=F.resref(icon), qualifier=qualifier,
                             charges=1 if ammo else 0, depletion=2 if ammo else 0)
             brk = kind == 1 and breakable(bt, rec, ds2)
-            exts.append((ex, ([effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else [])
-                         + (list(on_hit[1]) if on_hit else [])))
+            features = list(on_hit[1]) if on_hit else []
+            if kind == 4:
+                # GemRB takes the shot's header from the ammo. Add the bow's effects while wielded.
+                for i, feature in enumerate(features):
+                    ref = itm_name(rdff) + str(i)
+                    with open(os.path.join(out_dir, ref + '.EFF'), 'wb') as stream:
+                        stream.write(external_effect(feature))
+                    hit_fx.append(effect(249, res=ref))
+                features = []
+            if brk:
+                features.insert(0, effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS))
+            exts.append((ex, features))
             if brk:
                 breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
