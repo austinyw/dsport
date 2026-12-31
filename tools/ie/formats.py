@@ -172,6 +172,7 @@ class Area:
         self.area_type = AT_CITY | AT_CAN_REST_INDOORS
         self.script = ''
         self.actors = []    # dicts: oid, name, x, y, cre, orient, dialog
+        self.spawns = []
         self.entrances = []  # (name, x, y, orient)
         self.regions = []   # dicts: name, type(0 trap,1 info,2 travel), poly[(x,y)], dest_area, dest_entrance, script, strref, cursor
         self.songs = [0] * 5          # day, night, win, battle, lose (songlist indices)
@@ -193,7 +194,7 @@ class Area:
                 rec[0:32] = sn.encode('latin1')[:31].ljust(32, b'\0')
             struct.pack_into('<I', rec, 0x28, 1 | (8 if sn else 0))   # bit0: CRE not attached
             struct.pack_into('<H', rec, 0x34, a.get('orient', 0))
-            struct.pack_into('<I', rec, 0x40, 0x00FFFFFF)        # appearance schedule: all 24 hours
+            struct.pack_into('<I', rec, 0x40, a.get('schedule', 0xFFFFFF))
             rec[0x48:0x50] = resref(a.get('dialog', ''))
             rec[0x80:0x88] = resref(a['cre'])
             act += rec
@@ -293,13 +294,31 @@ class Area:
         song_off = o; o += len(song)
         rest_off = o; o += len(rest)
         anim_off = o; o += len(anims)
+        spawn_off = o
+        spawns = bytearray()
+        for sp in self.spawns:
+            group = sp['creatures']
+            if not 1 <= len(group) <= 10:
+                raise ValueError(group)
+            # AREImporter::GetSpawnPoint. High difficulty lets even a lone PC
+            # meet the whole list once, regardless of the random starting index.
+            rec = bytearray(0xC8)
+            struct.pack_into('<32sHH', rec, 0, sp['name'].encode('ascii'), sp['x'], sp['y'])
+            rec[36:36 + 8 * len(group)] = b''.join(map(resref, group))
+            # count, difficulty, frequency, SPF_NOSPAWN, duration, wander,
+            # follow, maximum, enabled, schedule, day/night chances
+            struct.pack_into('<4HI4HIHH', rec, 116, len(group), 65535, 24, 1, 0,
+                             12, 0, len(group), 1, sp['schedule'], 100, 100)
+            spawns.extend(rec)
+        o += len(spawns)
         end = o
         h = bytearray(ARE_HDR)
         h[0:8] = b'AREAV1.0'
         h[8:16] = resref(self.name)
         struct.pack_into('<II', h, 0x10, 0, self.flags)
         struct.pack_into('<H', h, 0x48, self.area_type)
-        struct.pack_into('<IHHIII', h, 0x54, actor_off, len(self.actors), len(self.regions), info_off, end, 0)
+        struct.pack_into('<IHHIII', h, 0x54, actor_off, len(self.actors), len(self.regions), info_off,
+                         spawn_off, len(self.spawns))
         struct.pack_into('<II', h, 0x68, ent_off, len(self.entrances))
         struct.pack_into('<IHH', h, 0x70, cont_off, len(self.containers), n_items)
         struct.pack_into('<I', h, 0x78, item_off)
@@ -314,7 +333,7 @@ class Area:
         struct.pack_into('<II', h, 0xBC, song_off, rest_off)
         struct.pack_into('<II', h, 0xC4, end, 0)                 # automap notes
         struct.pack_into('<II', h, 0xCC, end, 0)                 # projectile traps
-        return bytes(h) + act + info + ent + drs + cnt + itm + vb + bytes(song) + bytes(rest) + anims
+        return bytes(h) + act + info + ent + drs + cnt + itm + vb + bytes(song) + bytes(rest) + anims + spawns
 
 
 # ---------------------------------------------------------------- BAM V1 (uncompressed frames)
