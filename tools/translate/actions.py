@@ -438,7 +438,11 @@ def ds2_missile(ins, env, chunk, ctx):
     elif at_object and tgt and sid in spells.DS2_CREATURE_MISSILES and (
             tgt != 'Player1' or (chunk, ins.addr) == (126, 0x06D0)):  # unrolled GETPARTY includes Player1
         # GPL 98 immediately deals 500 damage to the same creature. Leave the kill to that order.
-        if (chunk, ins.addr) != (98, 0x17D7):
+        if chunk == 124 and sid in (241, 43):
+            # The door is outside, but the clone is created in D24401. Send these
+            # orders with the clone's HUNT so submap_rooms queues them after creation.
+            acts.append(f'ActionOverride({tgt},ApplySpellRES("{spells.record_res(sid)}",Myself))')
+        elif (chunk, ins.addr) != (98, 0x17D7):
             acts.append(f'ApplySpellRES("{spells.record_res(sid)}",{tgt})')
     elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
