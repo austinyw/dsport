@@ -35,6 +35,7 @@ room with its reasons (src: DS2's Stage A output) and the set of rooms that can 
 import collections, functools, glob, itertools, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 import doors, paths, readahead
+from plain import dsrc
 from translate import submaps
 from walkers import IE_NPCBUMP
 
@@ -1166,7 +1167,7 @@ class World:
                 return tilde(m[1], unclause(out))
             return f'IF {once((places, m[1]), work)} THEN BEGIN'
 
-        def rewrite(m):
+        def rewrite(m, cleared):
             """each() of an option's tests and actions -> [(its tests, its DO part)]."""
             old = split(m[1]), split(m[3] or '')
             self.beside, self.close = self.near(old[0]), self.near(old[0], False)
@@ -1182,12 +1183,28 @@ class World:
                             acts = acts[:i] + ['MoveViewObject(Player1,0)'] + acts[i:]
                             break
                 if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
+                    # A clear or the switch back from narration adds a portrait break
+                    # before queued actions. Mailing them can leave only instant writes
+                    # (S3131025 s2). Keep their timing from before the portrait change.
+                    if acts and dsrc.BREAK in acts and dsrc.portrait_of(acts[0]) is not None:
+                        i = acts.index(dsrc.BREAK)
+                        if (cleared or dsrc.portrait_of(acts[0]) == 0) and all(
+                                dsrc.is_name_action(a) for a in acts[1:i]) and dsrc.immediate(acts[i+1:]):
+                            acts = acts[:i] + acts[i+1:]
                     out.append((tilde(m[1], trig + self.guard(ps, 'Player1')), f'DO {tilde(m[3], acts)} ' if acts and m[3] else ''))
             return out
 
-        def option(m):
-            return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
+        # A page reached by CLEAR_PIC can switch back even to the same speaker.
+        cleared_pages = set(re.findall(r'DO ~[^~]*DSPIC000[^~]*~ GOTO (\w+)', text)) if 'DSPIC000' in text else set()
+
+        def option(m):
+            cleared = False
+            if cleared_pages and m[3] and 'DSPIC' in m[3] and dsrc.BREAK in m[3]:
+                start = text.rfind(' THEN BEGIN ', 0, m.start()) + len(' THEN BEGIN ')
+                cleared = text[start:text.index('\n', start)].strip() in cleared_pages
+            ways = once((places, m[1], m[3], cleared), lambda: rewrite(m, cleared))
+            return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in ways)
         return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
 
     def post_office(self, r, p):
