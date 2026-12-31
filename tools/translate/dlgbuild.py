@@ -472,6 +472,7 @@ class DialogBuilder:
         self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
+        self.shop_hours = {}
         self.run_memo = {}          # see _memo_run
         self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
@@ -1098,7 +1099,8 @@ class DialogBuilder:
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
-                acts, why = stores.shop_action(ins, self.ctx, self.name, env)
+                oid = stores.merchant(ins.args[0], self.ctx, self.name, env)
+                acts, why = stores.open_shop(oid, self.ctx)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
                 after = ch.ins[k + 1] if k + 1 < len(ch.ins) else None
@@ -1109,6 +1111,9 @@ class DialogBuilder:
                         self.note(chunk, after, why)
                     actions = actions + away
                 from translate import fields
+                closed = stores.closed_hours(oid)
+                if closed != ('const', False):
+                    self.shop_hours[acts[0]] = closed
                 return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
@@ -3275,6 +3280,7 @@ class DialogBuilder:
         if resets:
             self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
+        stores.limit_hours(self)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         self.blank_pages()
