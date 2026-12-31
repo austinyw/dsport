@@ -2157,7 +2157,9 @@ def _damage_actions(ins, env, chunk, ctx):
         oid = C.obj_id(ins.args[0], env, chunk)
         if oid is not None and abs(oid) not in C.MINDS:
             ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
-    amt = _damage_amount(ins.args[1], env, chunk)
+    # The falling rock rolls RAND(19) + 6 on impact. Let DSExpr evaluate it.
+    debris = (C.GAME, chunk, ins.addr) == ('ds2', 188, 0x0562)
+    amt = None if debris else _damage_amount(ins.args[1], env, chunk)
     if amt is None:
         from translate import fields
         acts = fields.damage_actions(ins, env, chunk, ctx)
