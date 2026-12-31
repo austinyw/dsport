@@ -771,6 +771,9 @@ class ActorBuilder:
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          + missile_immune(self.g.ds2)
+                         # Archery target: DS checks each hit against 250 (IT1R 103, 612E:1A96).
+                         # Contest shots cannot break it. Give the scenery proxy minimum HP 1.
+                         + ([F.eff_v1(208, 1, 1, timing=9)] if not self.g.ds2 and oid == 1314 else [])
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
                          + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses
                          + missile_immune(self.g.ds2 and not m) + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
