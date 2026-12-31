@@ -3964,7 +3964,7 @@ def attack_last(acts, side=False):
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
-               busy=None, idle_on=False):
+               busy=None, idle_on=False, travel_joins=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
@@ -4044,6 +4044,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                         orders[1].append(given)
                     acts.append(f'SetGlobal("{orders[0]}","LOCALS",{orders[1].index(given) + 1})')
                 acts.append(CONTINUE)
+            elif travel_joins and any(a in travel_joins for a in acts) and all(
+                    a.startswith('SetGlobal(') for a in acts):
+                acts = acts + [CONTINUE]
             elif go_on and acts[-1:] != [CONTINUE]:
                 acts = acts + [CONTINUE]
             elif acts and all(a.startswith('//') for a in acts):
@@ -4341,11 +4344,23 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
 
     def resume(paths):
         return [g for g in resume_guard if not (quick(paths) and g == IDLE)]
+    # Kovar's stair (DS2 GPL 15@0446) spends passes under black resetting flags
+    # and setting the next PC. Follow forward cuts on the way to a transfer only
+    # for instant assignments. Keep loops, fresh-value barriers and orders separate.
+    travel_joins = {}
+    if pc == 'PD2RG4301':
+        onward = set()
+        for uid, paths in reversed(units):
+            travel_joins[uid] = onward.copy()
+            if any('LeaveAreaLUA(' in act or act in onward for _, acts in paths for act in acts):
+                for why in ('join', 'branch budget'):
+                    onward.add(f'SetGlobal("{pc}","GLOBAL",{uid})  // resume: {why}')
+
     out = [start(paths) + handover
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + [g for g in resume(paths) if uid not in counting or g != IDLE] + held(paths), (),
                       f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms, chain=chain, orders=orders, go_on=bool(quick(paths)),
-                      idle_on=idle_on)
+                      idle_on=idle_on, travel_joins=travel_joins.get(uid, ()))
            for uid, paths in units]
     for k, given in enumerate(orders[1], 1):
         out.append('\n'.join(['IF', f'  Global("{orders[0]}","LOCALS",{k})', 'THEN', '  RESPONSE #100',
