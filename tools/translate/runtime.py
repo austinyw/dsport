@@ -270,9 +270,8 @@ class _Encoder:
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         source = self.source(a, b, refs)
-        # The dying rock's area continuation must test the same individual
-        # that _damage_actions hits, just as Range does in the living script.
-        if C.GAME == 'ds2' and refs[1] in ('"DS211"', '"DS208"') and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
+        # The dying rock's check for the summoned 208 matches _damage_actions.
+        if C.GAME == 'ds2' and refs[1] == '"DS208"' and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
             target = f'of(o({self.point(refs[1])},{refs[1][1:-1]}))'
         else:
             target = self.objects(b)
@@ -868,18 +867,20 @@ def _coord(enc, e):
     return enc(e)
 
 
-def nearest(near, names, cases, env, chunk, ctx):
+def nearest(near, names, cases, env, chunk, ctx, *, limit=None):
     """[actions] of cases[k] for the k-th of the creatures `names` that is nearest to the object `near`; a dead or absent
-    one is 999 away. None when that can't be asked."""
+    one is 999 away. An integer origin names fixed scenery. With a limit, only
+    distances strictly below it qualify. None when that can't be asked."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        at = f'of({enc.point(near)})'
+        at = enc.scenery(near, True) if isinstance(near, int) else f'of({enc.point(near)})'
         d = [f'near({at},of(o({enc.point(chr(34) + n + chr(34))},{n})),0,{enc.geometry()})' for n in names]
     except _No:
         return None
-    text = str(len(names) - 1)
-    for k in reversed(range(len(names) - 1)):
-        test = '1'
+    count = len(names) - 1 if limit is None else len(names)
+    text = str(count) if limit is None else '-1'
+    for k in reversed(range(count)):
+        test = '1' if limit is None else f'lt({d[k]},{limit})'
         for other in d[k + 1:]:
             test = f'land({test},le({d[k]},{other}))'
         text = f'if({test},{k},{text})'

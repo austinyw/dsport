@@ -17,6 +17,7 @@ from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS, wall_x
 from ie import formats as F
 from plain.areasrc import write_art
 import doors as D
+import dsimg
 import sprites
 import areaproj
 
@@ -682,7 +683,13 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # the art stays in memory: add_cell_doors still edits the SR map and WED doors (cell doors are found
     # while translating), then areasrc.dump writes it as png + the yaml's wed spec and Stage B compiles it
     a.sr = sr
-    a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
+    pal = r.pal
+    if not game.ds2 and rid in (0x2C, 0x2D):
+        # These temples leave the baked braziers' ember slots magenta.
+        # Borrow PAL 06's fire ramp without changing the actors' palette.
+        pal = pal.copy()
+        pal[233:240] = dsimg.palette(game.gpldata.get('PAL ', 0x06))[233:240]
+    a.art = {'pal': pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
     add_slabs(a, game, rid, sr)
     add_pictures(a, game, rid, skip)

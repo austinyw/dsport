@@ -2603,6 +2603,21 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if self.ctx.game == 'ds2' and self.rid == 0x34 and key == ('GPL ', 319) and self.walk_box:
+                # MAS 52's two entry boxes each have a single nearest grate throughout.
+                # Bind OTHER before GETXY and the toggle subroutine, even for the first
+                # copy (instances would otherwise expand the toggle to all six).
+                if addr == 0x49:
+                    box = self.walk_box.boxes[0][0]
+                    grate = {(40, 2): '"DS5870"', (70, 5): '"DS5870_4"'}[box[0], box[2]]
+                    C.set_register(env, C.REG_OTHER, grate, 5870)
+                    addr = nxt; continue
+                if addr == 0x76:
+                    # OTHER is now the last clone at (56,3). Grate two at (57,1)
+                    # always wins and is within ten cells. Testing a pre-spawn
+                    # 406 here would instead miss REQUEST 49 and its second call.
+                    C.set_register(env, C.REG_OTHER, '"DS5870_2"', 5870)
+                    addr = 0x86; continue
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.ATTACKED) and addr == patrol.HEIR \
                     and patrol.group_of(self.owner):          # a dead leader's escorts walk on without it
                 actions.extend(patrol.promote(self.owner)); addr = patrol.HEIR_END; continue
@@ -2739,6 +2754,19 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
+                if (self.ctx.game, key, addr) == ('ds2', ('GPL ', 188), 0x057e):
+                    # RANGE < 4 and DAMAGE(gname[8],17) are one selection. The
+                    # rock's fixed cell survives the handoff to the area on Die().
+                    from actors import instance_name
+                    placed = self.ctx.times_placed(self.rid, 211)
+                    names = [instance_name(211, i) for i in range(1, placed + 1)]
+                    cases = {i: [f'ApplyDamage("{name}",17,0)'] for i, name in enumerate(names)}
+                    hit = R.nearest(self.owner, names, cases, env, cid, self.ctx, limit=4)
+                    if hit:
+                        self.flush(env, actions)
+                        actions.extend(hit)
+                        addr = tgt
+                        continue
                 if n == 'IF' and env.get('_rt') != (key, ins.addr) and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes). The unit that resumes
@@ -3575,7 +3603,7 @@ class ArmSets:
         blocks, text = self.split(text)
         return blocks + text
 
-    def split(self, text):
+    def split(self, text, guard=()):
         """resolve() as (arm blocks, script text): a dispatch script puts the arm blocks of all its handlers at
         its top, above every block that could match without Continue() and hold them off."""
         occ = {}
@@ -3603,9 +3631,9 @@ class ArmSets:
         out = [f'// trigger arms of {self.pc} (bafbuild ArmSets): a path sets the bits of its arm groups in '
                f'{self.var}; they are armed at the start of the next tick']
         for ps in kept:
-            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', 'THEN', '  RESPONSE #100']
+            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', *guard, 'THEN', '  RESPONSE #100']
             out += ['    ' + a for a in atoms[ps]] + ['    Continue()', 'END']
-        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', 'THEN', '  RESPONSE #100',
+        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', *guard, 'THEN', '  RESPONSE #100',
                 f'    SetGlobal("{self.var}","GLOBAL",0)', '    Continue()', 'END', '']
         return '\n'.join(out) + '\n', text
 
@@ -4069,7 +4097,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts = acts + [CONTINUE]
             elif idle_on and all(a.startswith('//') or _RESET.match(a) for a in acts):
                 # a handler that waits (its timer runs, the party is not there yet) holds off no later handler
-                acts = acts + [CONTINUE]
+                # A random exit (DS2 GPL 25) must still stop this handler. Each later branch rolls again.
+                if idle_on != 'actor' or not any(t.lstrip('!').startswith('RandomNum') for t in tests):
+                    acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
@@ -4308,7 +4338,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
     (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
     follows unit 0: a pass that starts the handler does not go on with an older one.
-    `idle_on`: a no-orders handler of an area script. Its guard is a state that lasts, so a path of it with nothing to do
+    `idle_on`: the area or actor host of a no-orders handler. Its guard is a state that lasts, so a path with nothing to do
     (guard 1378's talk while the party is not near him) matches on every pass. In Dark Sun the handlers do not wait for
     each other: that block ends in Continue(), or every handler below it would stand still until the wait is over."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
@@ -4385,7 +4415,8 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         out = [t.replace(f'"{pc}","GLOBAL"', f'"{pc}","LOCALS"') for t in out]
     if not arms:
         return '\n'.join(out)
-    blocks, text = arms.split('\n'.join(out))
+    # Deferred trigger registrations belong to the same area as the no-orders step that set them.
+    blocks, text = arms.split('\n'.join(out), ['  ' + g for g in resume_guard] if idle_on else ())
     if arm_out is None:
         return blocks + text
     if blocks:
@@ -4552,18 +4583,12 @@ AFTER_FIGHT = {(94, 0x0fdf)}
 # to do: such a path gets no block, which without a Continue() would hold back the rest of the script for two minutes.
 REGION_CLOCKS = {'ds1': {(1357, 10, 0x012d)}}
 
-# No-orders handlers of one region each that make monsters where the party is, so they too run only where Player1 is.
-# Dark Sun drops a region's object triggers when the party changes region (DSUN.EXE 039D:0000), but GemRB runs an area's
-# script while any party member is in it, a dead one too, and the dead stay behind. DS1's wandering monsters of regions
-# 0F (object 2303) and 05 (1356): one handler, one clock and the same locals, registered on two objects.
-PARTY_CLOCKS = {'ds1': {(2303, 99, 0x0492), (1356, 99, 0x0492)}}
-
 
 def after_fight_latch(tv, i):
     """(latch variable, area block): notes a fight while handler `i` of trigger variable `tv` is registered."""
     seen = f'DSFIGHT{tv}'
     return seen, (f'// {tv} = {i} runs when the fight that follows its registration is over\n'
-                  f'IF\n  Global("{tv}","GLOBAL",{i})\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
+                  f'IF\n  Global("{tv}","GLOBAL",{i})\n  InMyArea(Player1)\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
                   f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",1)\n    Continue()\nEND\n')
 
 
@@ -6675,9 +6700,9 @@ def translate_inits(ctx, regions, src_dir):
                     # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
                     # Let the party walk until the guard takes over, even on a sight pass.
                     guard = guard + ['OR(2)', '!Global("GN028","GLOBAL",1)', '!' + A.trig_check('N', 1357, 2)]
-                if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
-                    guard = guard + ['InMyArea(Player1)']
-                if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
+                if letter == 'N' and host == 'area':
+                    # Dark Sun drops object triggers on leaving (DSUN.EXE 039D:0000). A dead companion
+                    # keeps this script running in GemRB. Split rooms each get the region's blocks.
                     with_party = ['InMyArea(Player1)']
                     guard = guard + with_party
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
@@ -6821,7 +6846,7 @@ def translate_inits(ctx, regions, src_dir):
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
-                             idle_on=letter == 'N' and hkey[0] in ('area', 'area-last'),
+                             idle_on=hkey[0] if letter == 'N' and hkey[0] in ('area', 'area-last', 'actor') else False,
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),

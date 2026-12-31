@@ -3985,6 +3985,11 @@ def scratch_var(ref, env):
     if oid is None or f == 25 and any(abs(oid) in o.values() for o in FIELD25_CHUNKS.values()):
         return None
     key = (f'f{f}', abs(oid))
+    if GAME == 'ds2' and f == 7 and oid == 5870 and ref[1] == ('special', 0x28):
+        # GPL 319 calls the same routine with two different grates in OTHER.
+        # The second one's REQUEST 49 must not overwrite the first one's mark.
+        if env.get('_reg8') in ('"DS5870_2"', '"DS5870_4"'):
+            key = ('f7', env['_reg8'][3:-1])
     return scratch_name(key), key
 
 
@@ -4277,7 +4282,8 @@ def _subst_rand(e, env, chunk):
 # DS2 rolls whose median no character reaches, though DSUN.EXE lets the strongest pass now and then: by GPL chunk, the
 # score of the best character there can be (a half-giant's STR, 20 + 4). 40@0x1910 `STR > 20 + RAND(10)`: only who snaps
 # Magnolia's chain hears "Too late! Here he comes." and meets Ptar with her free (task ds2-present-after-transform)
-BEST_SCORE_PASSES = {('ds2', 40): 24}
+# 38@0x0bdf: breaking door 3534 needs STR > 21 + RAND(10), median 26.
+BEST_SCORE_PASSES = {('ds2', 38): 24, ('ds2', 40): 24}
 
 
 def _ability_roll_cmp(l, op, r, env, chunk):
