@@ -1,6 +1,6 @@
 """Export a classic Infinity Engine game's area backgrounds as PNGs (reference only).
 
-usage: ie_area_export.py GAMEDIR OUTDIR [--only WED,WED] [--no-extras]
+usage: ie_area_export.py GAMEDIR OUTDIR [--only WED,WED] [--no-extras | --metadata-only]
 
 Read-only on GAMEDIR (chitin.key + BIFs + override/). Writes into OUTDIR:
   areas/<WED>.png        overlay 0 of every WED, primary tile frame 0, stitched
@@ -9,6 +9,7 @@ Read-only on GAMEDIR (chitin.key + BIFs + override/). Writes into OUTDIR:
   areas/<WED>N.png       the night WED of the same area, when the game has one
   areas/<AREA>_mini.png  the MOS of the area's name (the minimap), if any
   areas/<AREA>LM/HT/SR.png  the light, height and search BMPs, if any
+  areas/<WED>.json       geometry and all matching ARE records (also with --metadata-only)
   contact_NN.png         labelled thumbnail sheets of the day backgrounds
   index.json             per WED: areas using it, area names, size, night, missing
 Handles BIFFV1, BIFCV1.0 (block zlib, .cbf) and "BIF V1.0" (whole-file zlib),
@@ -269,6 +270,63 @@ def contact_sheets(outdir, rows, thumb=256, cols=8, per=64):
     return sheets
 
 
+def label(data, offset, size=32):
+    return data[offset:offset + size].split(b"\0")[0].decode("latin1")
+
+
+def area_geometry(data):
+    # IWD2's V9.1 inserts 16 bytes before the section directory.
+    gap = 16 if data.startswith(b"AREAV9.1") else 0
+    vertices, = struct.unpack_from("<I", data, 0x7c + gap)
+
+    def points(first, count):
+        return [struct.unpack_from("<hh", data, vertices + 4*i) for i in range(first, first + count)]
+
+    ent, count = struct.unpack_from("<II", data, 0x68 + gap)
+    entries = [dict(name=label(data, p), point=struct.unpack_from("<HH", data, p+32))
+               for p in range(ent, ent + 104*count, 104)]
+    count, start = struct.unpack_from("<HI", data, 0x5a + gap)
+    travel = []
+    for p in range(start, start + 196*count, 196):
+        kind, *box, n, first = struct.unpack_from("<H4hHI", data, p+32)
+        if kind == 2:
+            travel.append(dict(name=label(data, p), bounds=box, points=points(first, n),
+                               destination=label(data, p+56, 8), entrance=label(data, p+64),
+                               flags=struct.unpack_from("<I", data, p+96)[0]))
+    count, start = struct.unpack_from("<II", data, 0xa4 + gap)
+    doors = []
+    for p in range(start, start + 200*count, 200):
+        op, no, nc, cl = struct.unpack_from("<IHHI", data, p+44)
+        oi, nio, nic, ci = struct.unpack_from("<IHHI", data, p+72)
+        doors.append(dict(name=label(data, p), wed=label(data, p+32, 8),
+                          open=points(op, no), closed=points(cl, nc),
+                          open_cells=points(oi, nio), closed_cells=points(ci, nic)))
+    return dict(outdoor=bool(data[0x48] & 1), entrances=entries, travel=travel,
+                exits=[t for t in travel if t["destination"]], doors=doors)
+
+
+def geometry(game, wed, areas):
+    data = game.get(wed, T_WED)
+    count, _, secondary, doors = struct.unpack_from("<4I", data, 12)
+    nwalls, walls, vertices = struct.unpack_from("<III", data, secondary)
+
+    def polygons(offset, number):
+        result = []
+        for p in range(offset, offset + 18*number, 18):
+            first, n, flags = struct.unpack_from("<IIB", data, p)
+            pts = [struct.unpack_from("<hh", data, vertices + 4*i) for i in range(first, first+n)]
+            result.append(dict(flags=flags, baseline=pts[:2] if flags & 5 else [],
+                               points=pts[2:] if flags & 4 else pts))
+        return result
+
+    leaves = []
+    for p in range(doors, doors + 26*count, 26):
+        no, nc, op, cl = struct.unpack_from("<HHII", data, p+14)
+        leaves.append(dict(name=label(data, p, 8), open=polygons(op, no), closed=polygons(cl, nc)))
+    return dict(walls=polygons(walls, nwalls), doors=leaves,
+                areas={a: area_geometry(game.get(a, T_ARE)) for a in sorted(areas)})
+
+
 def main():
     args = sys.argv[1:]
     only = None
@@ -293,6 +351,12 @@ def main():
         day = [w for w in day if w in only]
     rows, missing = [], []
     for w in day:
+        if extras and game.get(w, T_WED):
+            meta = geometry(game, w, wed_areas.get(w, []))
+            with open(os.path.join(adir, w + ".json"), "w", encoding="utf8") as out:
+                json.dump(meta, out)
+        if "--metadata-only" in args:
+            continue
         img, info = render_wed(game, w)
         if img is None:
             missing.append({"wed": w, "why": info})
@@ -326,6 +390,8 @@ def main():
                         except Exception as e:  # noqa: BLE001
                             print("bmp", a + suf, e)
         rows.append(row)
+    if "--metadata-only" in args:
+        return
     sheets = contact_sheets(outdir, rows)
     nights = sum(1 for w in weds if w.endswith("N") and w[:-1] in wedset)
     summary = {"game": gamedir, "wed_total": len(weds), "wed_day": len(day), "wed_night": nights,
