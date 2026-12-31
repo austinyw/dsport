@@ -432,13 +432,16 @@ def niche_blocks(ctx):
         + f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\nEND\n' for new in ids)
 
 
-def point_turn_blocks(oid, made, ctx):
+def point_turn_blocks(oid, made, ctx, rid):
     """The info point of placed object `oid` once a dialog turned it into one of `made` (actions.point_turns). Of several
     placed ones it is the one Player1 stands at: he used the item there (usewith_entry's reach is 5)."""
+    import doors
     v = A.turn_var(oid)
+    hide = (f'AmbientActivate("{doors.picture_name(oid)}",0)\n    '
+            if ctx.game == 'ds2' and oid in doors.PICTURES.get(rid, ()) else '')
     return f'// TRANSFORM of object {oid} in a dialog: this point becomes the new object\n\n' + '\n'.join(
         f'IF\n  Global("{v}","GLOBAL",{new})\n  Range(Player1,8)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
-        f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\n    TriggerActivation(Myself,0)\nEND\n'
+        f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\n    {hide}TriggerActivation(Myself,0)\nEND\n'
         for new in made)
 
 
@@ -6597,7 +6600,7 @@ def translate_inits(ctx, regions, src_dir):
                     if C.GAME == 'ds2' and oid == A.NICHE_POINT and i == 0:
                         add(blocks, ('click', (rid, coid)), (-3.5, niche_blocks(ctx)))
                     if made := A.point_turns(oid, ch, ctx) if ch in ctx.g.types.get('GPL ', {}) else ():
-                        add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx)))
+                        add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx, rid)))
                     if both and (rid, oid) not in here_done:
                         here_done.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (len(DISPATCH_ORDER) + 1, here_clear(uid)))
@@ -6946,6 +6949,16 @@ def translate_inits(ctx, regions, src_dir):
             if inside:
                 rest = copied or (lambda j, loot, text=text: text)
                 copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
+            if ctx.game == 'ds2' and (len(ks) > 1 or any(ks)):
+                import doors
+                # point_turn_blocks names the first picture. Only hide the vein mined at this point.
+                if oid in doors.PICTURES.get(rid, ()):
+                    shared = copied or (lambda j, loot, text=text: text)
+
+                    def copied(j, loot, shared=shared, ks=ks, oid=oid):
+                        return shared(j, loot).replace(f'"{doors.picture_name(oid)}"',
+                                                       f'"{doors.picture_name(oid, ks[j])}"')
+
             for j, (poly, (fx, fy)) in enumerate(boxes):
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 if copied:                      # copy 0 keeps the name; the others' are a series of their own
