@@ -6751,6 +6751,17 @@ def translate_inits(ctx, regions, src_dir):
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
             if at_body:
                 text = note_corpse(text, h.dying_pc)
+            if (C.GAME, ch, off) == ('ds2', 188, 0x04b9) and 5035 <= oid <= 5041:
+                # GemRB suppresses an actor's console text with subtitles off.
+                # The dying continuation already speaks from the area. Relay the
+                # surviving rock's message there too, even if it vanishes this tick.
+                show = re.search(r'DisplayStringNoName\(Myself,@\d+\)', text)
+                if show:
+                    flag = f'"DEBRIS{oid}","GLOBAL"'
+                    text = text.replace(show[0], f'SetGlobal({flag},1)')
+                    arm_blocks.setdefault(('area', rid), []).append(
+                        f'IF\n  Global({flag},1)\nTHEN\n  RESPONSE #100\n'
+                        f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
             if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
                 text = count_before_walk(text)
             if own:                               # the other copies run this script too: its resume point is this one's
