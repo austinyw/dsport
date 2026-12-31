@@ -6093,6 +6093,21 @@ REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine m
 REST_CURE_LEVEL = 5
 
 
+def device_trips(ctx):
+    """Clear busy, visible members only after GPL 47 chose a teleport."""
+    from translate import submaps
+    out = []
+    for (tx, ty), trip in A.DEVICE_TRIPS.items():
+        area, x, y = ctx.point(0x27, tx, ty)
+        test = f'Global("DS47TRIP","MYAREA",{trip})'
+        out.append(submaps.clear_for_travel([test]))
+        out.append(f'IF\n  {test}\nTHEN\n  RESPONSE #100\n    SetGlobal("DS47TRIP","MYAREA",0)\n')
+        out.extend(f'    ActionOverride(Player{k},LeaveAreaLUA("{area}","",[{x}.{y}],0))\n'
+                   for k in range(1, 7))
+        out.append('END\n\n')
+    return ''.join(out)
+
+
 def rest_cure_blocks():
     """Global-script blocks: after a rest, each living party member who is a cleric or druid of REST_CURE_LEVEL+
     casts the rest cures on every party slot (DS1 takes the best level of the standing members; a second healer
@@ -7197,6 +7212,8 @@ def translate_inits(ctx, regions, src_dir):
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
+        if ctx.game == 'ds1' and rid == 0x27:
+            song += device_trips(ctx)
         if ctx.game == 'ds1' and rid == 0x28:
             # The area can run before the slimes execute their queued increments.
             # End this pass before TN1373 can read GF429 and disarm itself.
