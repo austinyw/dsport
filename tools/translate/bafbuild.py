@@ -2873,7 +2873,16 @@ class InitBuilder:
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 C.learn_attacker(e, env, False); C.refine_other1(e, env, False)
-                path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
+                path = C.simplify(('and', [path, C.negate(f)]))
+                # Sultan's tent: when both guards saw the party, 477 wrote OTHER1 last.
+                # Keep the unknown ELSE path for values left by unrelated handlers.
+                if C.GAME == 'ds2' and cid == 59 and f == ('lit', f'Global("{C.OTHER1_GLOBAL}","GLOBAL",476)'):
+                    guard = ('lit', f'Global("{C.OTHER1_GLOBAL}","GLOBAL",477)')
+                    other = dict(env)
+                    C.set_register(other, C.REG_OTHER1, f'"{C.obj_script_name(477)}"', 477)
+                    self.run(key, tgt, stack, other, C.simplify(('and', [path, guard])), actions, depth + 1)
+                    path = C.simplify(('and', [path, C.negate(guard)]))
+                addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])
                 if tgt <= addr and n == 'WEND' and env.pop('_copy_walk', False):
