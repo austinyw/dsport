@@ -343,6 +343,18 @@ ALWAYS_TRUE = {('ds1', 143, 0x15dc), ('ds2', 245, 0x06b8)}
 TOOK_ITEMS = {('ds2', 12, 0x0615): (*range(603, 611), *range(810, 825))}
 
 
+# Calvin Rodo, yuan-ti GplRepairs.cs, WithoutLegcrusher 1-6 (MIT, tools/vendor/LICENSE.yuan-ti).
+WITHOUT_LEGCRUSHER = {
+    (136, 0x130): "Legcrusher! ... Legcrusher? Bah! Gladiators, get up here before I come down and drag you up!",
+    (141, 0x6b4): "Good thing you got here. With Legcrusher gone, I'd have had to come down and fetch you myself.",
+    (141, 0x70b): "I sent Legcrusher after you, and he never came back. I don't suppose you'd know why.",
+    (141, 0x766): "So Legcrusher found you. Then why didn't he come back with you?",
+    (141, 0xf29): "That was Legcrusher, the monster trainer. Nobody has seen him lately. "
+                  "He's not too bright, but he's good with monsters.",
+    (139, 0x218): "Kurzak's looking for you. You better go fight before he comes down here himself.",
+}
+
+
 class Alt:
     __slots__ = ('cond', 'actions', 'target', 'label')    # label: the player's 'Yes' / 'No', None = goes on
 
@@ -903,8 +915,17 @@ class DialogBuilder:
                     actions.extend(cut[3])                 # the SETs between the pieces
                     env, addr = {**cut[2], 'prefix': env.get('prefix', ()) + cut[0]}, cut[1]; continue
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
-                return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
-                            self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
+                before = ([portrait_action(pic)] if pic else []) if root else actions
+                target = self.text_state(chunk, addr, stack, env, non_pic, carry=root)
+                if C.GAME == 'ds1' and (chunk, addr) in WITHOUT_LEGCRUSHER:
+                    # Same replies and effects, whether this is an opening SAY or Kurzak's menu answer.
+                    key = ('without_legcrusher', target)
+                    if key not in self.memo:
+                        other = self.new_state(key, WITHOUT_LEGCRUSHER[chunk, addr])
+                        self.states[other]['trans'] = copy.deepcopy(self.states[target]['trans'])
+                    dead = ('lit', 'Dead("DS326")')
+                    return [Alt(dead, before[:], self.memo[key]), Alt(('not', dead), before, target)]
+                return [Alt(('const', True), before, target)]
             if n == 'MENU':
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
                 if root and condstore.untold(ins, env, chunk, arithmetic_writes(non_pic)):
