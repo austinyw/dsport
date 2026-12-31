@@ -965,6 +965,7 @@ def _expand_text(text, counts, kind, stem):
         if factored is not None:
             return factored
     out, in_act, last = [], False, {}
+    pending = set()
     for line in text.split('\n'):
         s = line.strip()
         if kind == 'baf':
@@ -979,9 +980,19 @@ def _expand_text(text, counts, kind, stem):
         else:
             if not in_act and 'DO ~' in line and not re.search(r'DO ~.*~', line):
                 in_act = True; last.clear()
+                pending.clear()
             elif in_act and s.startswith('~'):
                 in_act = False
             elif in_act:
+                # A dialog queues TRANSFORM on each old actor. Give those actors a
+                # turn before looking up a replacement (G0590001). A direct create
+                # would spawn extra copies at the speaker for absent instances.
+                if pending and (target := FIRST_ARG.match(s)) and int(target[2]) in pending:
+                    out.append(line[:len(line) - len(line.lstrip())] + 'SmallWait(2)')
+                    pending.clear()
+                    last.clear()
+                if (create := SELF_CREATE.match(s)) and int(create[2]) != int(create[4]):
+                    pending.add(int(create[4]))
                 if not repeated_allegiance(s, last):
                     out.extend(expand_line(line, counts))
                 continue
