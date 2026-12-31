@@ -2214,6 +2214,11 @@ def _installed_flis():
     return fli2mve.installed(paths.DS2_DATA)
 
 
+# DS1 GPL 47: the device's tenth roll and the successful leap through the
+# flames. The area script consumes the selected destination once.
+DEVICE_TRIPS = {(90, 70): 1, (17, 46): 2}
+
+
 def map_action(ins, env, chunk, ctx):
     from translate import renameloop
     group = renameloop.orders(ins, chunk, ctx)
@@ -2497,6 +2502,8 @@ def _map_action(ins, env, chunk, ctx):
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
                 env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
+                if C.GAME == 'ds1' and chunk == 47 and r == 0x27 and (tx, ty) in DEVICE_TRIPS:
+                    return [f'SetGlobal("DS47TRIP","MYAREA",{DEVICE_TRIPS[tx, ty]})'], None
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
