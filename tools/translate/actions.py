@@ -701,6 +701,11 @@ def opens_clicked(i):
         _unwrap(i.args[1])[:3] == ('var', 'gname', C.REG_OTHER1) and _object_id(i.args[2]) == 2210
 
 
+# TELEPORT(gname[7], 255, ..) of clicked scenery placed several times: the emptied pile of the Sultan's treasure goes. No
+# actor has its name, so the info point of the copy whose count is loaded goes off (bafbuild.own_count_blocks)
+PILE_GONE = {('ds2', 63, 0x06ba): range(3231, 3236)}
+
+
 def clicked_gone_var(src):
     """1: a dialog made something else of that copy."""
     return f'TG_{src}'
@@ -2483,6 +2488,9 @@ def _map_action(ins, env, chunk, ctx):
                         acts = [f'Activate({w})', f'MoveGlobal("{area}",{w},[{px}.{py}])'] + acts
             if acts:
                 return acts, None
+        pile = C._field_oid(('special', 0x27), env) if r == 255 and (C.GAME, chunk, ins.addr) in PILE_GONE else None
+        if pile in PILE_GONE.get((C.GAME, chunk, ins.addr), ()):
+            return [f'SetGlobal("{clicked_gone_var(pile)}","GLOBAL",1)'], None
         if w is None and (r == 255 or to == ctx.region):    # who it is, only the game knows
             from translate import runtime
             acts = runtime.store_away(who, env, chunk, ctx, loop_ids(who, chunk, ins.addr, ctx)) if r == 255 else \

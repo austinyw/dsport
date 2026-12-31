@@ -800,7 +800,9 @@ class World:
                 if he.get('dialog'):
                     acts.append(f'ActionOverride("{x}",SetDialog("{he["dialog"]}"))')
                 acts += [a for a in out[k + 1:] if a and to(a, x) and 'DestroySelf' not in a]
-                at[len(out) - 1].append(f'SetGlobal("DSQ{r:02X}M_{self.number(r, MAIN, acts)}","GLOBAL",1)')
+                # not behind the list's Continue(): it goes on only as the last action, and the pass would end here
+                last = max(j for j, a in enumerate(out) if a != 'Continue()')
+                at[last].append(f'SetGlobal("DSQ{r:02X}M_{self.number(r, MAIN, acts)}","GLOBAL",1)')
         self.arm(r, who, here, made, out, post, first, recalls, at, taken)
         for q, x in dict.fromkeys((q, x) for _, a, x, _, _ in taken for q in post if a == self.name(r, q)):
             his = [a for a in post[q] if to(a, x)]
@@ -1817,6 +1819,11 @@ def selftest():
     late = whole[whole.index('Global("DSG42_DS9","GLOBAL",0)'):]
     assert late.index('CreateCreature("D1C00009",[960.960],0)') < late.index('SetDialog("G0020001")') \
         < late.index('ActionOverride("DS9",MoveToObject(Player1))'), whole
+    # in a block that goes on, the mail comes before its Continue(): behind it the pass ended there, and D2RG3B's init
+    # ran no further than Masina's call (GPL 74; ds2-arrivals-one-pass)
+    w = World({0x42: seen}, {'D2RG42': init, 'D2RG4200': sensor.replace('\nEND', '\n    Continue()\nEND')}, {}, {(0x42, 2)})
+    mine = w.run()[0]['D2RG4200']
+    assert 'DSQ42M_' in mine and mine.index('DSQ42M_') < mine.index('Continue()'), mine
     # who has copies in two places and is recalled where the same list makes a new one: the old one goes at once and
     # the place counts its turn as done, or its own script would recall the new one (Ptar's friends 140)
     fell = 'ActionOverride("DS5",DestroySelf())'
