@@ -15,7 +15,7 @@
 import random
 
 import GemRB
-from GUIDefines import GTV_STR, SV_HEIGHT, SV_WIDTH
+from GUIDefines import GTV_STR
 
 RESULT = "DSOV"
 ABSENT = 999          # DS's RANGE to an object that is not in the region
@@ -187,6 +187,46 @@ def _locate(name):
 	x = (_edge(lambda v: _within(name, v, y, feet), x, x - reach) + _edge(lambda v: _within(name, v, y, feet), x, x + reach)) // 2
 	y = (_edge(lambda v: _within(name, x, v, feet), y, y - reach) + _edge(lambda v: _within(name, x, v, feet), y, y + reach)) // 2
 	return x, y
+
+
+def MetalPiles():
+	"""DS1 wand Use. Check live heap names in increasing DS cell distance, once per use."""
+	table = GemRB.LoadTable("dsmetal", True, True)
+	if not table:
+		return
+	pending = {}
+	for i in range(3):
+		key = "MWPILE%d" % (i + 1)
+		GemRB.SetGlobal(key, "GLOBAL", 0)
+		pending[key] = table.GetValue(i, 0, GTV_STR).split(",")
+	del _place[:]
+	at = _row("AT")
+	p = _locate("Player1")
+	if not at or not p:
+		return
+	x0, y0, scale = map(int, at.split("."))
+	cx, cy = _in_cells(p, x0, y0, scale)
+
+	def squares(cell, origin, size):
+		# Heap names use 16x12 squares. Attribute each square to the DS cell of its centre.
+		start = (cell * CELL - origin) * scale
+		first = (start + size // 2 - 1) // size
+		stop = (start + CELL * scale + size // 2 - 1) // size
+		return range(max(0, first), stop)
+
+	for r in range(3, table.GetRowCount()):
+		dx, dy = map(int, table.GetRowName(r).split("."))
+		for x in squares(cx + dx, x0, 16):
+			for y in squares(cy + dy, y0, 12):
+				heap = '"heap_%d.%d"' % (x, y)
+				if not _is("Exists(%s)" % heap):
+					continue
+				for key, items in list(pending.items()):
+					if any(_is('Contains("%s",%s)' % (item, heap)) for item in items):
+						GemRB.SetGlobal(key, "GLOBAL", int(table.GetValue(r, 0)))
+						del pending[key]
+				if not pending:
+					return
 
 
 def _by_id(oid, *geometry):
@@ -420,19 +460,6 @@ def _rise(oid, r, me, *geometry):
 
 _each_names = []      # the copies _each found
 _given_back = []      # the names its copies wear for the time of the call
-
-
-def _seen(who, *geometry):
-	"""DS2's REQUEST 45: is a match of `who` in the view? No Python function tells where the view is, and the trigger
-	OnScreen asks it of the script's own creature only. The view follows the leader, so: within half a window of him."""
-	me = _by_id(PC + 1, *geometry)
-	if not me:
-		raise ExprError("no leader")
-	at = _row("AT")
-	cell = CELL * (int(at.split(".")[2]) if at else geometry[2])
-	x, y = me[0][0]
-	return int(any(abs(a - x) * cell <= GemRB.GetSystemVariable(SV_WIDTH) // 2 and
-		abs(b - y) * cell <= GemRB.GetSystemVariable(SV_HEIGHT) // 2 for (a, b), _p in _objects(who, *geometry)))
 
 
 def _names_back():
@@ -1293,7 +1320,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "seen": _seen, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
 }
 
 
