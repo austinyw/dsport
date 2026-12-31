@@ -25,8 +25,7 @@ CENTRE_ROWS = {12003: (19, 44)}
 # Rows (start, end) the left/right rims repeat, per panel BMP; default: CENTRE_ROWS. 12003's left rim goes on
 # shading through rows 19-43 (132 -> 102), a +28 step at every repeat; its rows 26-36 are flat (117-126).
 RIM_ROWS = {12003: (26, 37)}
-# The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
-BUTTONS = (5016, 19003)
+BUTTONS = ui3d.BUTTONS
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
 RIM = 8                             # unscaled corner/rim size kept as is by the nine-slice
 
