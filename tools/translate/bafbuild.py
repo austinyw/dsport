@@ -5601,11 +5601,17 @@ def walk_blocks(ctx, oid):
                           ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
                           (f'TRANSFORM into object {py}',
                            f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
-            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
-                    f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
-                    f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
-                    f'    {act}\nEND\n'
-                    f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
+            out += f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
+            # Eight times a sight-range gap can put the goal behind walls or off the map.
+            # Give pathfinding a nearer goal in the same response, with no retry to steal later orders.
+            variants = [('', act)]
+            if (px, py) == C.FLEE_POINT:
+                variants.insert(0, ('  !Range(Player1,8)\n', '\n    '.join(A.flee_actions('Myself', distant=True))))
+            for condition, actions in variants:
+                out += (f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\n{condition}THEN\n  RESPONSE #100\n'
+                        f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
+                        f'    {actions}\nEND\n')
+            out += (f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
             continue
         if isinstance(py, tuple):               # FETCH: (y, the action that takes the item)
@@ -6810,7 +6816,10 @@ def translate_inits(ctx, regions, src_dir):
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
             if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
                 text = count_before_walk(text)
-            if own:                               # the other copies run this script too: its resume point is this one's
+            # The plants share a sight trigger, but only the copy that measured
+            # the party may consume the result and change allegiance on resume.
+            plant_range = (C.GAME, letter, ch, off) == ('ds2', 'L', 39, 0x03bf)
+            if own or plant_range:
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
             if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:

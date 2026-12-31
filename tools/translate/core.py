@@ -901,7 +901,7 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions), 45 (on screen; GPL 8@0x03fd) and
+    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions), 45 (animation running; GPL 8@0x03fd) and
     50 (is there CD speech: a constant; GPL 146@0x025f, then GETXY of the creature found before) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
@@ -2998,6 +2998,10 @@ def range_formula(ins, op, n, env, chunk):
     if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
         return ('const', env['_actor_range'][2])      # a dialog: its script measured (bafbuild.know_actor_range)
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    if (GAME, chunk, ins.addr) == ('ds2', 8, 0x03bd) and op == '!=' and n == 999:
+        # TRANSFORM leaves the IE door in place. On the next idle pass its DS object is gone,
+        # so GPL 8@0x042f retires the handler and sends all the guards after the party.
+        return ('lit', 'Global("DS1343GONE","GLOBAL",0)')
     slab = next((s for s in map(slab_of, (a, b)) if s is not None), None)
     if slab is not None and op in _RANGE_OPS and n >= SLAB_FAR:
         # GPL 189@0x013e `RANGE(gname[5], NUMTONAME(lnum[0])) < 100`: is the stone there at all
@@ -3121,6 +3125,10 @@ def range_formula(ins, op, n, env, chunk):
     if a == '[PC]' and n == 1 and op in ('<=', '>'):
         unit = 4        # an attacker beside it: a melee swing lands from a cell (48 px) north or south, 4 search-map units
     near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
+    if GAME == 'ds2' and chunk == 39 and script and a == '"DS1600"':
+        # Dariya sees the pendant carried by the party (also tested by GPL 30@097c).
+        # There is no DS1600 actor. Measure to the carrier as for party sight.
+        near = lambda c: ('and', [('lit', 'PartyHasItem("DI01600")'), ('lit', f'Range(Player1,{unit * c})')])
     if op == '<':
         return near(n - 1) if n > 0 else ('const', False)
     if op == '<=':
@@ -4356,6 +4364,10 @@ def on_screen_formula(ins, env, chunk):
     handler's next pass, so the answer is no.
     A creature's own script still asks OnScreen, from when the bit was read as "drawn in the view"
     (/tasks/ds2-request-45-animation-running.md)."""
+    if (chunk, ins.addr) == (8, 0x0400):
+        # Let the speech finish. By 3258's next idle pass the door's five undelayed frames
+        # are over, and the area script has the placement needed to make guard 418.
+        return ('const', DIALOG_CELLS is not None)
     owner = env.get('_owner')
     if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1]:       # they ask gname[6] only
         return ('const', False)
