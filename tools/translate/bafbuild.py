@@ -6660,6 +6660,10 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
                     guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
+                if (C.GAME, oid, ch, off) == ('ds1', 41, 14, 0x01bb) and letter in ('L', 'N'):
+                    # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
+                    # Let the party walk until the guard takes over, even on a sight pass.
+                    guard = guard + ['OR(2)', '!Global("GN028","GLOBAL",1)', '!' + A.trig_check('N', 1357, 2)]
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
@@ -6820,7 +6824,10 @@ def translate_inits(ctx, regions, src_dir):
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
             if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
                 text = count_before_walk(text)
-            if own:                               # the other copies run this script too: its resume point is this one's
+            # The plants share a sight trigger, but only the copy that measured
+            # the party may consume the result and change allegiance on resume.
+            plant_range = (C.GAME, letter, ch, off) == ('ds2', 'L', 39, 0x03bf)
+            if own or plant_range:
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
             if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:

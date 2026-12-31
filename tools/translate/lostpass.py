@@ -162,7 +162,12 @@ def write(areas, src, made=()):
                     names[act['oid']][n[2:]].add(region(a.name.upper()))
     for area, oid in made:
         homes[oid].add(area and region(area.upper()))
+    # The terrace's second Castle Guard is born named. created_names has
+    # folded its rename into the CRE before this pass (ds1-261-missing-cre).
+    guard_copy = os.path.join(odir, 'D1CB0261.CRE')
     for n, t in texts.items():
+        if C.GAME == 'ds1' and 'CreateCreature("D1CB0261",' in t:
+            names[261]['261_2'].add(region(n))
         for m in RENAME.finditer(t):
             if '_' in m[2] or m[1] != m[3]:
                 names[int(m[1])][m[2]].add(region(n) if AREA_SCRIPT.match(n) else None)
@@ -178,7 +183,12 @@ def write(areas, src, made=()):
         with open(os.path.join(bdir, f'DK{oid}.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
         cre = os.path.join(odir, f'D1C{oid:05d}.CRE')
-        if os.path.exists(cre):
+        creatures = [cre]
+        if C.GAME == 'ds1' and oid == 261:
+            creatures.append(guard_copy)
+        for cre in creatures:
+            if not os.path.exists(cre):
+                continue
             with open(cre, 'rb') as f:
                 b = f.read()
             with open(cre, 'wb') as f:
