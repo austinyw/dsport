@@ -403,6 +403,17 @@ def selftest():
     names = Reads()
     assert RegionNames({50: 'D2RG32'}, names).get(50) == 'D2RG32'
     assert not reads_hold(ctx, names.seen)
+    # G1280001: a new region can place scenery absent from every region previously queried.
+    ctx.times_placed = driver.Ctx.times_placed.__get__(ctx)
+    ctx.max_times_placed = driver.Ctx.max_times_placed.__get__(ctx)
+    ctx.areas[0x38] = types.SimpleNamespace(region=types.SimpleNamespace(etab=[]))
+    rc = driver._RecordCtx(ctx, snap, 1)
+    assert rc.max_times_placed(2209) == 0
+    ctx.areas.clear()
+    assert reads_hold(ctx, rc._reads.seen)
+    ctx.areas[0x33] = types.SimpleNamespace(region=types.SimpleNamespace(etab=[(0, 0, 0, 0, 2209)] * 3))
+    assert not reads_hold(ctx, rc._reads.seen), 'accepted feet(0) instead of laid(2209,0)'
+    ctx.areas.clear()
     _CODE = None  # the temporary file used for code_edited has gone
     # Exercise the real full -> partial fingerprint despite a smaller area and placement set.
     from unittest.mock import patch

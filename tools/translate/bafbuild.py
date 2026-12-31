@@ -432,13 +432,16 @@ def niche_blocks(ctx):
         + f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\nEND\n' for new in ids)
 
 
-def point_turn_blocks(oid, made, ctx):
+def point_turn_blocks(oid, made, ctx, rid):
     """The info point of placed object `oid` once a dialog turned it into one of `made` (actions.point_turns). Of several
     placed ones it is the one Player1 stands at: he used the item there (usewith_entry's reach is 5)."""
+    import doors
     v = A.turn_var(oid)
+    hide = (f'AmbientActivate("{doors.picture_name(oid)}",0)\n    '
+            if ctx.game == 'ds2' and oid in doors.PICTURES.get(rid, ()) else '')
     return f'// TRANSFORM of object {oid} in a dialog: this point becomes the new object\n\n' + '\n'.join(
         f'IF\n  Global("{v}","GLOBAL",{new})\n  Range(Player1,8)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
-        f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\n    TriggerActivation(Myself,0)\nEND\n'
+        f'    CreateCreatureImpassableAllowOverlap("{ctx.creature(new)}",[-1.-1],0)\n    {hide}TriggerActivation(Myself,0)\nEND\n'
         for new in made)
 
 
@@ -4432,7 +4435,9 @@ WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
 # the walk, and it came before the first step: the talk began again for ever. So the handler waits WALK_SECS after the walk
 # began. GPL 261@0x0001: the leader of the beasthead giants takes the party's surrender
 # (task ds2-sight-talk-restarts-after-yield)
-WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)}
+# Fayina's repeat ("Don't talk to me!", GPL 138@0x00dc) gives no new order.
+RESUMES_AFTER_TALK = {('ds2', 59, 138, 0x0001)}
+WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)} | RESUMES_AFTER_TALK
 WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks a DS cell (48 px) in 1.5 s
 
 
@@ -5620,9 +5625,15 @@ def walk_blocks(ctx, oid):
                     f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                     f'    {walk}\nEND\n')
             continue
+        # A sight response interrupts MoveToPoint and drops the rest of its queue.
+        # Keep WK through that interruption, but never restart a move still in progress.
+        resume = any(h[:2] == (C.GAME, oid) for h in RESUMES_AFTER_TALK)
+        idle = '  ActionListEmpty()\n' if resume else ''
+        clear = f'    SetGlobal("{v}","GLOBAL",0)\n'
+        move = f'{step}    MoveToPoint([{px}.{py}])\n'
+        actions = move + clear if resume else clear + move
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
-                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n{step}'
-                f'    MoveToPoint([{px}.{py}])\nEND\n')
+                f'IF\n  Global("{v}","GLOBAL",{k})\n{idle}THEN\n  RESPONSE #100\n{actions}END\n')
     return out
 
 
@@ -6589,7 +6600,7 @@ def translate_inits(ctx, regions, src_dir):
                     if C.GAME == 'ds2' and oid == A.NICHE_POINT and i == 0:
                         add(blocks, ('click', (rid, coid)), (-3.5, niche_blocks(ctx)))
                     if made := A.point_turns(oid, ch, ctx) if ch in ctx.g.types.get('GPL ', {}) else ():
-                        add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx)))
+                        add(blocks, ('click', (rid, coid)), (-3.5, point_turn_blocks(oid, made, ctx, rid)))
                     if both and (rid, oid) not in here_done:
                         here_done.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (len(DISPATCH_ORDER) + 1, here_clear(uid)))
@@ -6635,6 +6646,10 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
                     guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
+                if (C.GAME, oid, ch, off) == ('ds1', 41, 14, 0x01bb) and letter in ('L', 'N'):
+                    # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
+                    # Let the party walk until the guard takes over, even on a sight pass.
+                    guard = guard + ['OR(2)', '!Global("GN028","GLOBAL",1)', '!' + A.trig_check('N', 1357, 2)]
                 if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
                     guard = guard + ['InMyArea(Player1)']
                 if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
@@ -6938,6 +6953,16 @@ def translate_inits(ctx, regions, src_dir):
             if inside:
                 rest = copied or (lambda j, loot, text=text: text)
                 copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
+            if ctx.game == 'ds2' and (len(ks) > 1 or any(ks)):
+                import doors
+                # point_turn_blocks names the first picture. Only hide the vein mined at this point.
+                if oid in doors.PICTURES.get(rid, ()):
+                    shared = copied or (lambda j, loot, text=text: text)
+
+                    def copied(j, loot, shared=shared, ks=ks, oid=oid):
+                        return shared(j, loot).replace(f'"{doors.picture_name(oid)}"',
+                                                       f'"{doors.picture_name(oid, ks[j])}"')
+
             for j, (poly, (fx, fy)) in enumerate(boxes):
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 if copied:                      # copy 0 keeps the name; the others' are a series of their own
