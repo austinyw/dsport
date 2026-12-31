@@ -1533,13 +1533,14 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
     opened = submaps.open_rooms(game) & set(rooms)
     if not opened:
+        named_cres(src, created_names(src))
         return 0
     read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: text for f, text in
                            readahead.texts(sorted(glob.glob(os.path.join(src, d, '*' + ext))), newline=None)}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
-    named_cres(src, woken_names(world, files, scripts))
+    woken = woken_names(world, files, scripts)
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
     for (r, i), why in sorted(world.problems.items(), key=str):
@@ -1586,6 +1587,7 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                 for name, text in new.items():
                     write(name, text)
                     n += 1
+    named_cres(src, sorted(set(woken) | created_names(src)))
     print(f'  cross-room references written: {sum(world.refs.values())} '
           + ' '.join(f'{tag}RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
     return n
@@ -1627,6 +1629,34 @@ def woken_names(world, files, scripts):
     return made
 
 
+CREATED_COPY = re.compile(
+    r'^( *CreateCreature(?:ObjectOffset|ImpassableAllowOverlap)?\(")D1C(\d{5})(".*)\n'
+    r' *SetScriptName\("DS(\d+)","DS\4_(\d+)"\)$', re.M)
+
+
+def created_names(src):
+    """Give instances.name_created_copies' names to the CREs. Do this last: death forwarding, ring walks
+    and the room pass all need to see the original create and rename together. Only fold adjacent pairs,
+    never an independent rename (e.g. DS51 restoring its name)."""
+    made = set()
+    available = set(os.listdir(os.path.join(src, 'bin', 'override')))
+
+    def replace(m):
+        oid, k = int(m[4]), int(m[5])
+        if int(m[2]) != oid or f'D1C{m[2]}.CRE' not in available:
+            return m[0]  # no creature to copy, e.g. DS2 region 36's missing 552
+        made.add((oid, k))
+        return m[1] + copy_cre(oid, k) + m[3]
+
+    for path, text in readahead.texts(glob.glob(os.path.join(src, 'baf', '*.baf')), newline=None):
+        if 'SetScriptName' in text:
+            new = CREATED_COPY.sub(replace, text)
+            if new != text:
+                with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(new)
+    return made
+
+
 def copy_cre(oid, k):
     """The CRE resref of copy k (2-26) of object `oid`, script name DS<oid>_<k>: D1C06260 -> D1CB6260."""
     assert 2 <= k <= 26 and oid < 10000, (oid, k)
@@ -1634,14 +1664,14 @@ def copy_cre(oid, k):
 
 
 def named_cres(src, made):
-    """Stage A: the CREs of woken_names' copies: the object's own with the script name (0x280) of the copy, and its line
+    """Stage A: the CREs of woken and created copies: the object's own with the script name (0x280) of the copy, and its line
     in creatures/names.yaml."""
     if not made:
         return
     folder, names = os.path.join(src, 'bin', 'override'), os.path.join(src, 'creatures', 'names.yaml')
     with open(names, encoding='utf-8', newline='') as f:
         text = f.read()
-    for oid, k in made:
+    for oid, k in sorted(made):
         with open(os.path.join(folder, f'D1C{oid:05d}.CRE'), 'rb') as f:
             b = bytearray(f.read())
         assert b[0x280:0x2A0].rstrip(b'\0') == f'DS{oid}'.encode(), oid
