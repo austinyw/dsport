@@ -2187,7 +2187,8 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     """`v = v | k` / `v = v &~ k` (k constant; GPL 137@0x0c26 `gnum[84] = gnum[84] | 1`, or DS2 obj.7) ->
     [BitGlobal(...)], or None. A known value of v stays known; in scripts (`unknown is STALE`) v becomes STALE
     so a later test cuts to a new block; in dialogs (`unknown is OPAQUE`) known set/cleared bits are tracked in
-    `('bits', set_mask, clr_mask)` so a test before the queued BitGlobal runs still sees the right bits."""
+    `('bits', set_mask, clr_mask)` so a test before the queued BitGlobal runs still sees the right bits. So they are in
+    an area init that is one pass (bafbuild.ONE_PASS)."""
     e = unwrap(val)
     if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in BIT_MODES:
         return None
@@ -2202,7 +2203,7 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     old = env.get(key, GLOBAL_CONST.get(key))
     if isinstance(old, int) and not isinstance(old, bool):
         env[key] = old | k if op == '|' else old & ~k if op == '&~' else old & k
-    elif unknown is OPAQUE and old is not OPAQUE:
+    elif (unknown is OPAQUE or '_one_pass' in env) and old is not OPAQUE and old is not STALE:
         s, c, tail = (old[1], old[2], old[3:]) if is_bits(old) else (0, 0, ())
         env[key] = (('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k) if op == '&~'
                     else ('bits', s & k, c | (~k & 0xFFFFFFFF))) + tail
