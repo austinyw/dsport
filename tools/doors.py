@@ -307,7 +307,9 @@ def slab_name(oid: int) -> str:
 # DS2 scenery with an info point that a script replaces by a creature on the same spot (actions._made_at_point), and
 # whose old picture would show beside the new one's: left out of the map picture and drawn by an area animation
 # picture_name(oid, k), which the script switches off (rgn2area.add_pictures). Region -> objects.
-PICTURES = {0x01: {1601}, 0x38: {1927, 1929}, 0x3B: {4420}, 0x3C: {3204}, 0x42: {3312}}
+# The Sultan's treasure also disappears, one pile at a time (GPL 63@0x06ba).
+TREASURE_PILES = range(3231, 3236)
+PICTURES = {0x01: {1601}, 0x38: {1927, 1929}, 0x3B: {4420, *TREASURE_PILES}, 0x3C: {3204}, 0x42: {3312}}
 
 
 def picture_name(oid: int, k: int = 0) -> str:
