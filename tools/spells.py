@@ -24,8 +24,7 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
   as thick as DS2.EXE's area template says (DS2_WALL_THICKNESS; selftest reads the templates, task
   ds2-area-template-trace); a lasting area (DS2_LASTING: Incendiary Cloud, Prismatic Wall, Blade Barrier)
   re-hits once a round (task ds2-spell-walls).
-  None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee killed him in
-  the arena bout (bout_pacing); DS1 spares the caster of a cone only (task spell-area-hits-caster).
+  DS1 bursts and lines can hit their caster. Cones spare it (PSF_IGNORE_CENTER, task spell-area-hits-caster).
 - Units (DSUN.EXE, task spell-area-size-check): DS areas and ranges are in sixteenths of a DS cell, and a DS
   cell is 48 port px, so 3 px each. A circle's radius is its area (8BEB:086F doubles it, 612E:2DCC takes
   half): Fireball 80 = 5 cells = 240 px. A cone reaches area / 2 and spans 2 * atan2(5, 4) = 103 degrees
@@ -1020,7 +1019,7 @@ HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: 
 INNATE = 4
 PSIONICS = {
     # Detonate: the record's own damage is 0d1; its handler applies effect 196, shrapnel 1d10 bludgeoning (element
-    # 8), no save, in an area of 40 about the target, then may break the target's item (not ported)
+    # 8), no save, in an area of 40 about the target. DS1 wraps this burst to break only the primary target's item.
     139: ('Detonate', INNATE, 1, 180, False, lambda L: [dmg(1, 10, kind='crushing')]),
     140: ('Disintegrate', INNATE, 1, 150, False,     # unsaved (vs poison): 10 000 damage (80F5:0D32); 0x8200
           lambda L: [dmg(0, 0, 10000, 'magic', 'poison', half=False)]),
@@ -1497,16 +1496,17 @@ def weapon_pro():
     return bytes(b)
 
 
-def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH):
+def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout); `thick`: a wall's DS extent along the
     caster's facing."""
     b = bytearray(0x300)
     b[0:8] = b'PRO V1.0'
     ext = PEF_WALL if thick or shape in 'LW' else 0
     struct.pack_into('<HH', b, 0x08, 3, 20 if shape == 'C' else 0)  # type: area, speed (0: at the target)
-    # never the caster (as GemRB's cones), but an allies' area ('A': Bless) and an any-side buff ('O': Haste)
-    # include it
-    struct.pack_into('<I', b, 0x0c, 0 if shape in 'AO' else PSF_IGNORE_CENTER)
+    # DS1 circles and lines include the caster subject to allegiance (612E:2DCC, 2A99).
+    # DS2 includes it only for allies' areas (Bless) and any-side buffs (Haste).
+    ignore_caster = shape == 'C' if game == 'ds1' else shape not in 'AO'
+    struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER if ignore_caster else 0)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     # 'E': enemies only (Curse)
     aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
@@ -1567,12 +1567,13 @@ def feature(e, level):
                        special)
 
 
-def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
+def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False):
     """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
     by default `game` (game 'psi', the psionic powers, is built into either; by default DS1). `at`: one header, which
     any caster uses, with the effects of caster level `at` (its area is that of MAX_LEVEL at most): a scripted missile."""
     build = build or ('ds1' if game == 'psi' else game)
     table, area, _ = GAMES[game]
+    detonate = game == 'psi' and sid == 139 and build == 'ds1' and not shrapnel
     name, kind, level, rng, levelled, effects = table[sid]
     levels = [at] if at else range(1, MAX_LEVEL + 1) if levelled else [1]
     hdr = bytearray(0x72)
@@ -1595,11 +1596,17 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
             own = psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
             own = effects(lv)
-        fx = [feature(e, level) for e in hit_effects(sid, build) + own]
+        if detonate:
+            # 146 mode 1 launches the original burst (including hit FX) at the victim.
+            # 82 installs the item check just on that actor, in the unused SCR_RESERVED.
+            fx = [feature(dict(op=op, res=res, p1=0, p2=mode, timing=1, dur=0, resist=NO_RESIST), level)
+                  for op, res, mode in [(146, 'DSSHRAP', 1), (82, 'DSDETON', 3)]]
+        else:
+            fx = [feature(e, level) for e in hit_effects(sid, build) + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
-        elif sid in area:
+        elif sid in area and not detonate:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
         elif sid in {'ds2': DS2_SELF, 'psi': PSI_SELF}.get(game, SELF):
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
@@ -1611,7 +1618,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None):
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, projectile_value(sid, min(lv, MAX_LEVEL), game, build))   # 1: none (instant)
+        struct.pack_into('<H', ext, 0x26, 1 if detonate else projectile_value(sid, min(lv, MAX_LEVEL), game, build))
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -1683,7 +1690,7 @@ def write(ovr, strref, game='ds1'):
             spl(sid, strref(table[sid][0]), strref(describe(sid, game)), game))
     rows = ['IDS V1.0']
     for i, (name, *params) in enumerate(projectiles(game)):
-        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params))
+        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params, game=game))
         rows.append(f'{pro_value(i)} {name}')
     assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
@@ -1691,9 +1698,11 @@ def write(ovr, strref, game='ds1'):
     open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
-    for name in HIT_SOUNDS:
+    for name in HIT_SOUNDS + (DS1_WEAPON_SOUNDS if game == 'ds1' else []):
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':
+        with open(os.path.join(ovr, 'DSSHRAP.SPL'), 'wb') as f:
+            f.write(spl(139, -1, -1, 'psi', shrapnel=True))
         for sid, oids in SUMMONED.items():
             if len(oids) > 1:
                 for oid in oids:
@@ -1738,6 +1747,9 @@ DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'S
 # hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
 # HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
 HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
+# DSUN.EXE 0x58A44 skips sound 7 on a hit. No separate impact cue in the damage path.
+# GemRB requests piercing, slashing, crushing and missile hits by armor level (0..3).
+DS1_WEAPON_SOUNDS = [f'HIT_0{kind}{armor}' for kind in range(1, 5) for armor in 'ABCD']
 
 
 def damage_2da():
@@ -2078,7 +2090,7 @@ def selftest_ds2_walls(cat):
         heads = parse(spl(sid, 1, 2, 'ds2'))[2]
         for L in range(1, MAX_LEVEL + 1):
             _, shape, *params = by_id[heads[min(L, len(heads)) - 1][4]]
-            b = pro(shape, *params)
+            b = pro(shape, *params, game='ds2')
             wall = struct.unpack_from('<I', b, 0x2c)[0] & PEF_WALL
             depth, width = struct.unpack_from('<HH', b, 0x204)
             kind, across, along = ds2_template_shape(t, L)
@@ -2126,7 +2138,7 @@ def selftest_ds2_walls(cat):
         _, _, heads = parse(spl(sid, 1, 2, 'ds2'))
         h = heads[L - 1] if len(heads) > 1 else heads[0]
         name, *params = by_id[h[4]]
-        b = pro(*params)
+        b = pro(*params, game='ds2')
         return (name, h[3], struct.unpack_from('<I', b, 0x2c)[0], *struct.unpack_from('<HH', b, 0x204), *struct.unpack_from('<H', b, 0x210),
                 b[0x216], struct.unpack_from('<H', b, 0x224)[0])
     if exe is not None:
@@ -2156,10 +2168,10 @@ def selftest():
         b = spl(sid, 100, 101)
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
               sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
-    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate (area) and Disintegrate '
+    check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate and Disintegrate '
           'work silenced',
           [splspec_flags(b) for b in (spl(9, 1, 2), spl(28, 1, 2), spl(139, 1, 2, 'psi'), spl(140, 1, 2, 'psi'))] ==
-          [SPEC_AREA, 0, SPEC_SILENCE, SPEC_SILENCE | SPEC_AREA])
+          [SPEC_AREA, 0, SPEC_SILENCE | SPEC_AREA, SPEC_SILENCE | SPEC_AREA])
     kind, level, heads = parse(spl(9, 1, 2))
     check('MM wizard level 1', (kind, level) == (WIZARD, 1))
     check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))
@@ -2184,6 +2196,9 @@ def selftest():
           and DS2_IMPORT[i][5](ITEM_LEVEL) == ITEM_SPELLS['ds2'][i][1](ITEM_LEVEL)
           for i in DS2_IMPORT.keys() & ITEM_SPELLS['ds2'].keys()))
     kind, level, heads = parse(spl(139, 1, 2, 'psi'))
+    check('DS1 Detonate marks just the primary actor', heads[0][3:5] == (1, 1) and
+          [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(146, 1, 'DSSHRAP'), (82, 3, 'DSDETON')])
+    kind, level, heads = parse(spl(139, 1, 2, 'psi', shrapnel=True))
     check('Detonate: innate, 1d10 crushing burst of 40 at range 135, DS1 hit effects',
           (kind, level, len(heads)) == (INNATE, 1, 1) and heads[0][1] == 135 and len(heads[0][5]) == 2 and
           projectiles()[heads[0][4] - 2][0] == 'DSPB040' and
@@ -2343,7 +2358,11 @@ def selftest():
           struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 240 and
           struct.unpack_from('<H', pro('C', 80), 0x206)[0] == 120 and
           struct.unpack_from('<I', pro('B', 80), 0x2c)[0] == 0 and
-          struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == PSF_IGNORE_CENTER)
+          struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == 0)
+    check('DS1 lines include the caster, cones and DS2 bursts spare it',
+          struct.unpack_from('<I', pro('L', 40), 0x0c)[0] == 0 and
+          struct.unpack_from('<I', pro('C', 40), 0x0c)[0] == PSF_IGNORE_CENTER and
+          struct.unpack_from('<I', pro('B', 80, game='ds2'), 0x0c)[0] == PSF_IGNORE_CENTER)
     cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
     check('Cone of Cold cone per level', cone == [pro_name('C', 40 * L) for L in range(1, 10)] and
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
