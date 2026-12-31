@@ -506,7 +506,7 @@ def replace_loops(text):
     return dict(out)
 
 
-AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)')     # core.away_guard
+AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)(?:\s+!Global\("TNOWN","LOCALS",\d+\))+')  # core.away_guard
 
 
 def visit_copies(text, loops, names):
