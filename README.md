@@ -36,6 +36,7 @@ Building from source, the tools, tests and how the port works: see [DEVELOPING.m
 
 ## Licensing
 
+- **Legcrusher dialogue:** Calvin Rodo of yuan-ti wrote the six alternate lines for Kurzak and Dinos in Shattered Lands (`GplRepairs.cs`, `WithoutLegcrusher` entries 1–6). Copyright (c) 2026 yuan-ti contributors. See the [MIT license and copyright notice](tools/vendor/LICENSE.yuan-ti).
 - **Code:** All code in this repository is licensed under the GNU General Public License, version 2 (GPL-2.0), matching GemRB. See [COPYING](COPYING) for the full license text. Vendored third-party parsers under `tools/vendor/` retain their original license (see [tools/vendor/LICENSE.yuan-ti](tools/vendor/LICENSE.yuan-ti)).
 - **Dark Sun game assets:** Any assets ported from *Dark Sun: Shattered Lands* or *Dark Sun: Wake of the Ravager* remain the property of their respective owners. This repository does not include or redistribute any original Dark Sun game files; users must supply their own copies of the games.
 - **Bundled repository assets:** Original non-code assets bundled in this repository (such as custom UI graphics and layouts in `gemrb/override/`) are licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0). See [LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt) for the full license text.

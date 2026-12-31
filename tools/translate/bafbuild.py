@@ -3527,26 +3527,33 @@ def merge_paths(paths):
 
 # BitGlobal (a USEWITH registration's bit, actions.usewith_bit) is a write too: it reads only its own variable
 _SET = re.compile(r'(Set|Increment|Bit)Global\("([^"]+)","([^"]+)",-?\d+(?:,\d+)?\)')
+_LOCAL_ROLL = re.compile(r'SetGlobalRandom\("(L\d{3}[FNB]\d{2})","GLOBAL",-?\d+,-?\d+\)$')
 
 
 def drop_dead_sets(acts):
     """Drop a SetGlobal that a later SetGlobal of the same variable overwrites, when only writes of other
     variables (or comments) come between: no action can read the first value. An init path re-arms the same
     trigger handlers once per registration: D1RG0B set 1996 of its 12184 actions twice."""
+    def overwritten(i, m):
+        for b in acts[i + 1:]:
+            if b.startswith('//'):
+                continue
+            if n := _SET.match(b):
+                if n.group(2, 3) == m.group(2, 3):
+                    return n[1] == 'Set'
+            elif _RESET.match(acts[i]) and (roll := _LOCAL_ROLL.match(b)):
+                # GPL 27 body loot. A constant-range roll reads no local. Keep the roll itself.
+                if roll[1] == m[2]:
+                    return True
+            else:
+                return False
+        return False
+
     out = []
     for i, a in enumerate(acts):
         m = _SET.match(a)
-        if m and m.group(1) == 'Set':
-            for b in acts[i + 1:]:
-                if b.startswith('//'):
-                    continue
-                n = _SET.match(b)
-                if not n or n.group(2, 3) == m.group(2, 3):
-                    break
-            else:
-                n = None
-            if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
-                continue
+        if m and m[1] == 'Set' and overwritten(i, m):
+            continue
         out.append(a)
     return C.drop_dead_other1(out)
 
@@ -4664,7 +4671,7 @@ def write_item_uses(ctx, bin_override):
     rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
     rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
     os.makedirs(bin_override, exist_ok=True)
-    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(rows) + '\n')
     return len(uses)
 
 
@@ -5573,6 +5580,11 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
             yield (ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
                                                  'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}), dlg, hosts
     for c, dlg, hosts in items():
+        city = C.guard_call_region(dlg, c['chunk'], c['entry'])
+        if city is not None:
+            if city not in ctx.areas:
+                continue
+            hosts = {('area', None, city)}
         targets, bad = call_targets(ctx, dlg, actors, placed_in, hosts)
         for oid in bad:
             if (c['var'], ('bad', oid)) not in done:
@@ -6090,6 +6102,21 @@ REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), ru
 REST_CURES = ('DSSP097',)
 REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine mapping"); LevelInClass reads combos
 REST_CURE_LEVEL = 5
+
+
+def device_trips(ctx):
+    """Clear busy, visible members only after GPL 47 chose a teleport."""
+    from translate import submaps
+    out = []
+    for (tx, ty), trip in A.DEVICE_TRIPS.items():
+        area, x, y = ctx.point(0x27, tx, ty)
+        test = f'Global("DS47TRIP","MYAREA",{trip})'
+        out.append(submaps.clear_for_travel([test]))
+        out.append(f'IF\n  {test}\nTHEN\n  RESPONSE #100\n    SetGlobal("DS47TRIP","MYAREA",0)\n')
+        out.extend(f'    ActionOverride(Player{k},LeaveAreaLUA("{area}","",[{x}.{y}],0))\n'
+                   for k in range(1, 7))
+        out.append('END\n\n')
+    return ''.join(out)
 
 
 def rest_cure_blocks():
@@ -7196,6 +7223,8 @@ def translate_inits(ctx, regions, src_dir):
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
+        if ctx.game == 'ds1' and rid == 0x27:
+            song += device_trips(ctx)
         if ctx.game == 'ds1' and rid == 0x28:
             # The area can run before the slimes execute their queued increments.
             # End this pass before TN1373 can read GF429 and disarm itself.

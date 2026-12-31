@@ -63,6 +63,16 @@ def missile_name(oid):
     return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
 
 
+def guard_call_region(dlg, chunk, entry):
+    """City setup after the temple guard admits the party. The caller can
+    recall the guard or leave his room before his script gets a turn."""
+    if GAME == 'ds2' and dlg in ('G2070469', 'G2090001') and chunk == 210:
+        if entry in (0x06ce, 0x06f5):  # road patrol and GPL 211 meeting
+            return 0x3e
+        if entry in (0x0714, 0x0886, 0x08e0, 0x0923, 0x093c):
+            return 0x3d
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
@@ -103,7 +113,8 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 135: (144,), 150: (276,)}
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # DS2's: GPL 198@0x19c3 CLONEs a 124 into region 3E and names it 287, the messenger GPL 209@0x13d4 waits for.
-RENAMED_IDS_DS2 = frozenset({287})
+# GPL 89 singles out one kitchen slave for the soup run. Its NOORDERS belongs to 285 alone.
+RENAMED_IDS_DS2 = frozenset({285, 287})
 # DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
 # (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
 # lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
@@ -156,8 +167,14 @@ def away_name(oid):
 
 def away_guard(oid, handlers):
     """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
-    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
-    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
+    from translate import actions
+    # The rename protects the handoff before ActionOverride runs. Storage
+    # restores the CRE name, but preserves the copy's no-orders registration.
+    keys = [actions.own_key(ch, off) for ch, off, rng, *_ in handlers.get(('N', oid), ()) if rng == AWAY]
+    if not keys:
+        return []
+    return [f'!Name("{away_name(oid)}",Myself)',
+            *(f'!Global("{actions.own_var("N")}","LOCALS",{key})' for key in keys)]
 
 
 def resolve_aliases(acts):
@@ -7095,7 +7112,7 @@ def write_counts(ovr):
     rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       MAX       ITEMS']
     rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{AMOUNT_CAPS.get(f, "-"):<10}{",".join(f[0])}'
              for f in COUNT_AMOUNTS]
-    with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
+    with open(os.path.join(ovr, 'dscount.2da'), 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(rows) + '\n')
 
 

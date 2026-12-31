@@ -70,8 +70,8 @@ def request(code, ins, env, chunk, ctx):
         return [f'ApplySpellRES("{spl}",Player{i})' for i in PARTY], None
     if code == 51:                          # out of the normal mode: every party member is put next to the leader
         return [f'ActionOverride(Player{i},JumpToObject(Player1))' for i in PARTY if i > 1], None
-    if code == 19 and b == 0:               # the party is dead or lost: GemRB's game over (DSDeathScreen)
-        return [f'Kill(Player{i})' for i in reversed(PARTY)], None
+    if code == 19 and b == 0:               # scripted death goes straight to the menu, without a save
+        return ['TextScreen("D2LOST")'], None
     if code == 27 and isinstance(a, int) and a > 0:
         rl = C.rand_linear(C._subst_rand(ins.args[3], env, chunk), env, chunk)
         key = rl and (a, rl[1], rl[1] + rl[0] - 1)

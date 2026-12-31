@@ -35,6 +35,7 @@ import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficu
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
+import timed_encounters
 from ie import formats as F
 import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
@@ -403,7 +404,7 @@ def extract(regions=None, reason=None):
     else:                                                  # in the full build's order (translation order)
         regions = [r for r in every if r in regions] + [r for r in regions if r not in every]
     conv, areas = [], {}
-    recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
+    recs = json.load(open(os.path.join(RECORDS, 'item_records.json'), encoding='utf-8'))
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     jobs, hidden = [], []                                  # rgn2area.convert's; the invisible objects candidates() finds
@@ -449,10 +450,12 @@ def extract(regions=None, reason=None):
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     submap_rooms.guard_areas(list(areas.values()) + subs, src)
     bafbuild.leave_range_counts(ctx, src)
+    timed_encounters.scripts(src, 'ds1')
     # area sources: <src>/areas/<AREA>.yaml + png
     for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
+        timed_encounters.populate(a)
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
     print(f'  {actors.door_hosts(areas, subs, bino)} doors with leaves to attack (d_hosts.2da)')
@@ -464,7 +467,7 @@ def extract(regions=None, reason=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', encoding='utf-8', newline='\n').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
@@ -640,23 +643,22 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 print(f'  special-defense codes that scripts give: '
                       f'{defcode.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
-            pals = None
-            if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
-                pals = spawnpal.Palettes(g, every)
-                homes = pals.homes()
-                ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
-                for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
-                    ctx.spawn_regions.setdefault(int(o), set()).update(rids)
-            for oid in sorted(ctx.creatures.difference(made_items)):
+            pals = spawnpal.Palettes(g, every)
+            homes = pals.homes()
+            ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+            for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
+                ctx.spawn_regions.setdefault(int(o), set()).update(rids)
+            for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
                 try:
-                    ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
+                    ab.build(oid, *pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
-            else:              # DS2's Dustdevil 133
-                ab.build(spells.DS2_DUST_DEVIL)
+            else:              # DS2's Dustdevil and the imported summoning spells
+                for oid in (spells.DS2_DUST_DEVIL, *spells.DS2_SUMMONS.values()):
+                    ab.build(oid)
             n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
             print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
             print(f'  helpers that lay a random item on the ground: {actors.write_item_rolls(ab, bino, os.path.join(src, "baf"), ctx.tra.text.values())}')
@@ -968,7 +970,7 @@ def compile_game(lay=paths.DS1):
     # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
     # Suppress Extra Difficulty Damage stays off, so the port's DMG row (+25 % Hard, +50 % Hideous) applies.
     # GemRB looks the key up in its defaults.ini section, [Game Options].
-    ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
+    ini = open(os.path.join(DEMO, 'gem-demo.ini'), encoding='utf-8').read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     # Infravision (group infravision, the options panel's row): defaults.ini says 1, the port starts with 0, so the
     # red night view needs every selected character to have it (user, options-group-infravision).
@@ -979,15 +981,15 @@ def compile_game(lay=paths.DS1):
     # colors.2da's TA_LB_SPOKEN tint (gemrb/gemrb#2675; a GemRB without it ignores the bit).
     assert '[Program Options]\n' in ini, 'gem-demo.ini has no [Program Options] section'
     ini = ini.replace('[Program Options]\n', '[Program Options]\nGUIEnhancements = 191\n', 1)
-    open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
+    open(os.path.join(lay.game, 'darksun.ini'), 'w', encoding='utf-8', newline='\r\n').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(lay.ovr, f))
     # without '#' comment lines, which GemRB skips too (master's avatars.2da has one): rows are parsed and counted
-    demo_rows = lambda f: [r for r in open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+    demo_rows = lambda f: [r for r in open(os.path.join(DEMO, 'override', f), encoding='utf-8').read().rstrip('\n').split('\n')
                            if not r.startswith('#')]
-    open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
-        '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
+    open(os.path.join(lay.ovr, 'avatars.2da'), 'w', encoding='utf-8', newline='\r\n').write(
+        '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS), encoding='utf-8').read().split('\n')).rstrip('\n') + '\n')
     rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
     # a rendered figure with a "pc" race replaces that race's DS party figure (chargen tables, pregens below)
     pc_figures = sprite3d.apply_pc_figures(lay.ovr, rendered)
@@ -999,7 +1001,7 @@ def compile_game(lay=paths.DS1):
     rows = [(rules.PC_ANIM_BASE + k, f'pc_figure_{k}') for k in range(sprites.PC_FIGURES)]
     rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
     moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
-    open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    open(os.path.join(lay.ovr, 'moverate.2da'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(moverate) + '\n')
     # stances.2da: jog (Always Run, RunToPoint) gives the RUN stance (15 = IE_ANI_HIDE), which none of our animation
     # types has a cycle for: TYPE 21 (AddTwoFiles5Suffix) falls to the 1-frame head-turn cycles 18-26, TYPE 6
     # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
@@ -1007,14 +1009,14 @@ def compile_game(lay=paths.DS1):
     # (CharAnimations::MaybeOverrideStance; task walk-animation-glides). The DS party figures have jog cycles of
     # their own (FIGURE_STANCES; task jog-ds-figure-cadence), the rendered figures a run (sprite3d.STANCE_ROWS;
     # task sprite3d-run-cycle)
-    ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
+    ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da'), encoding='utf-8').read().split('\n')[3:]
                    if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
     stances = demo_rows('stances.2da')
     figures = range(rules.PC_ANIM_BASE, rules.PC_ANIM_BASE + sprites.PC_FIGURES)
     own = {**dict.fromkeys(figures, FIGURE_STANCES), **{e['anim']: sprite3d.STANCE_ROWS for e in rendered}}
     stances += [f'0x{anim:04x}     {a:<10} {b}' for anim in ours
                 for a, b in own.get(anim, ((RUN_STANCE, WALK_STANCE),))]
-    open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
+    open(os.path.join(lay.ovr, 'stances.2da'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
             shutil.copytree(os.path.join(src, 'bin', d), os.path.join(lay.game, d), dirs_exist_ok=True)
@@ -1047,6 +1049,7 @@ def compile_game(lay=paths.DS1):
         # DS2 compiles gemrb/baf_ds2 over it (its own DSCOMBAT: DS2 spell ids and weights; ds2-dscombat)
         import dscombat
         sgame = 'ds2' if lay.name == 'ds2' else 'ds1'
+        timed_encounters.copies(sgame, lay.ovr, strref)
         assert open(dscombat.out_path(sgame), encoding='utf-8').read() == dscombat.baf(sgame), \
             'DSCOMBAT.baf is stale: run tools/dscombat.py'
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
@@ -1089,8 +1092,8 @@ def compile_game(lay=paths.DS1):
     # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
     p = os.path.join(lay.ovr, 'itemdial.2da')
     if os.path.isfile(p):
-        text = open(p).read().replace(bafbuild.ITEM_USE_LABEL, str(strref('Use')))
-        open(p, 'w', newline='\n').write(text)
+        text = open(p, encoding='utf-8').read().replace(bafbuild.ITEM_USE_LABEL, str(strref('Use')))
+        open(p, 'w', encoding='utf-8', newline='\n').write(text)
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string text as an
     # entry header ("Invalid seek position" errors). A TLK short of it (DS1) is padded with empty entries.
     strref.pad_reserved(9400)
@@ -1105,7 +1108,7 @@ def compile_game(lay=paths.DS1):
             'START_XPOS'.ljust(20) + ''.join(f'{x:<8}' for x, _ in slots),
             'START_YPOS'.ljust(20) + ''.join(f'{y:<8}' for _, y in slots),
             'START_ROT'.ljust(20) + ''.join(f'{0:<8}' for _ in slots)]
-    open(os.path.join(lay.ovr, 'startpos.2da'), 'w').write('\n'.join(rows) + '\n')
+    open(os.path.join(lay.ovr, 'startpos.2da'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
@@ -1120,10 +1123,10 @@ def compile_game(lay=paths.DS1):
     print(f'  {btnfit.apply(lay.ovr)} BTNHOR sizes fitted')
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
-        text = open(p).read().replace('@START@', start)
+        text = open(p, encoding='utf-8').read().replace('@START@', start)
         if f == 'strings.2da':
             text = re.sub(r'@(\w+)@', lambda m: str(feedback[m[1]]), text)
-        open(p, 'w').write(text)
+        open(p, 'w', encoding='utf-8', newline='\r\n').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
     deploy_guiscripts(lay)
@@ -1240,11 +1243,11 @@ def write_cfgs(lay):
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
-    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
+    open(lay.cfg, 'w', encoding='utf-8', newline='\r\n').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
+    open(lay.test_cfg, 'w', encoding='utf-8', newline='\r\n').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(lay.cache, exist_ok=True)
     os.makedirs(lay.saves, exist_ok=True)
 

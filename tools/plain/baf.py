@@ -73,11 +73,11 @@ def gs_flags():
                 out['triggers'].append(name)
             if 'AF_DIRECT' in flags:
                 out['direct'].append(name)
-        old = json.load(open(FLAGS_JSON)) if os.path.exists(FLAGS_JSON) else None
+        old = json.load(open(FLAGS_JSON, encoding='utf-8')) if os.path.exists(FLAGS_JSON) else None
         if old != out:
-            json.dump(out, open(FLAGS_JSON, 'w'), indent=1)
+            json.dump(out, open(FLAGS_JSON, 'w', encoding='utf-8', newline='\r\n'), indent=1)
         return out
-    return json.load(open(FLAGS_JSON))
+    return json.load(open(FLAGS_JSON, encoding='utf-8'))
 
 
 class Ids:

@@ -270,9 +270,10 @@ REPLY_TAIL_TRIAL = frozenset(
 # Conditions the game computes on a helper page that waits for the actions before them (DialogBuilder.computed): distances
 # and lines of sight between two others (task ds2-untranslated-cells-and-distances), and 244@0x0106, the test behind one.
 # Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes (left out for
-# that or another reason: 9@0x0331, 11@0x039a, 29@0x03a5, 96@0x05fc, 119@0x0657, 218@0x07ba, task
+# that or another reason: 9@0x0331, 11@0x039a, 96@0x05fc, 119@0x0657, task
 # ds2-conditions-behind-waiting-actions).
 WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
+    29: (0x03A5,), 218: (0x07BA,),
     33: (0x17E2, 0x17FE, 0x181A, 0x1836),
     63: (0x03FF,),
     102: (0x0192,), 109: (0x00FA,),
@@ -340,6 +341,18 @@ ALWAYS_TRUE = {('ds1', 143, 0x15dc), ('ds2', 245, 0x06b8)}
 # A flag that a search over ranges of item ids set, run by a script after the talk: the page asks for the items itself,
 # which the party still has while it is open. DS2 GPL 12: did Kovar find equipment he can take (four calls of 0x065f)?
 TOOK_ITEMS = {('ds2', 12, 0x0615): (*range(603, 611), *range(810, 825))}
+
+
+# Calvin Rodo, yuan-ti GplRepairs.cs, WithoutLegcrusher 1-6 (MIT, tools/vendor/LICENSE.yuan-ti).
+WITHOUT_LEGCRUSHER = {
+    (136, 0x130): "Legcrusher! ... Legcrusher? Bah! Gladiators, get up here before I come down and drag you up!",
+    (141, 0x6b4): "Good thing you got here. With Legcrusher gone, I'd have had to come down and fetch you myself.",
+    (141, 0x70b): "I sent Legcrusher after you, and he never came back. I don't suppose you'd know why.",
+    (141, 0x766): "So Legcrusher found you. Then why didn't he come back with you?",
+    (141, 0xf29): "That was Legcrusher, the monster trainer. Nobody has seen him lately. "
+                  "He's not too bright, but he's good with monsters.",
+    (139, 0x218): "Kurzak's looking for you. You better go fight before he comes down here himself.",
+}
 
 
 class Alt:
@@ -459,6 +472,7 @@ class DialogBuilder:
         self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
+        self.shop_hours = {}
         self.run_memo = {}          # see _memo_run
         self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
@@ -909,8 +923,17 @@ class DialogBuilder:
                     actions.extend(cut[3])                 # the SETs between the pieces
                     env, addr = {**cut[2], 'prefix': env.get('prefix', ()) + cut[0]}, cut[1]; continue
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
-                return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
-                            self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
+                before = ([portrait_action(pic)] if pic else []) if root else actions
+                target = self.text_state(chunk, addr, stack, env, non_pic, carry=root)
+                if C.GAME == 'ds1' and (chunk, addr) in WITHOUT_LEGCRUSHER:
+                    # Same replies and effects, whether this is an opening SAY or Kurzak's menu answer.
+                    key = ('without_legcrusher', target)
+                    if key not in self.memo:
+                        other = self.new_state(key, WITHOUT_LEGCRUSHER[chunk, addr])
+                        self.states[other]['trans'] = copy.deepcopy(self.states[target]['trans'])
+                    dead = ('lit', 'Dead("DS326")')
+                    return [Alt(dead, before[:], self.memo[key]), Alt(('not', dead), before, target)]
+                return [Alt(('const', True), before, target)]
             if n == 'MENU':
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
                 if root and condstore.untold(ins, env, chunk, arithmetic_writes(non_pic)):
@@ -1017,6 +1040,8 @@ class DialogBuilder:
                         self.saw_conds = True
                 called = n == 'IF' and addr in condstore.CALLED_IFS.get((C.GAME, chunk), ())
                 forked = register_if or (n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ()))
+                if (C.GAME, chunk, addr) == ('ds2', 210, 0x0a3c) and self.name in ('G2070469', 'G2090001'):
+                    forked = True  # the speaker's script lacks the region for Prosser's CLONE
                 if (self.collapse or called) and not forked and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     flags = self.loop_tests(chunk, addr, stack) if written else set()
@@ -1081,7 +1106,8 @@ class DialogBuilder:
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
-                acts, why = stores.shop_action(ins, self.ctx, self.name, env)
+                oid = stores.merchant(ins.args[0], self.ctx, self.name, env)
+                acts, why = stores.open_shop(oid, self.ctx)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
                 after = ch.ins[k + 1] if k + 1 < len(ch.ins) else None
@@ -1092,6 +1118,9 @@ class DialogBuilder:
                         self.note(chunk, after, why)
                     actions = actions + away
                 from translate import fields
+                closed = stores.closed_hours(oid)
+                if closed != ('const', False):
+                    self.shop_hours[acts[0]] = closed
                 return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
@@ -1589,6 +1618,8 @@ class DialogBuilder:
         """`actions`: what the transition the condition goes on does before it (before_steps). An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
         out of range or the target is dead): assuming that true would drop the whole handler."""
         took = TOOK_ITEMS.get((C.GAME, chunk, ins.addr))
+        if (C.GAME, chunk, ins.addr) == ('ds2', 29, 0x0479):
+            return ('lit', 'GlobalLT("DSPTARX","GLOBAL",21)')
         if took:
             return C.simplify(('or', [('lit', f'PartyHasItem("{C.item_res(o)}")') for o in took if C.item_res(o)]))
         try:
@@ -1596,6 +1627,13 @@ class DialogBuilder:
             steps = f[0] != 'const' and pending_steps(actions)
             return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
+            if C.GAME == 'ds2' and self.name in ('G2070469', 'G2090001'):
+                # Only the x <= 44 arm of 218@07ba calls 210@0402. No party
+                # movement intervenes before the second check (x < 45).
+                if (chunk, ins.addr) == (210, 0x0445):
+                    return ('const', True)
+                if (chunk, ins.addr) == (210, 0x0a3c):
+                    return ('lit', 'Global("GF459","GLOBAL",0)')
             if (C.GAME, chunk, ins.addr) in ALWAYS_TRUE:
                 return ('const', True)
             if not quiet:
@@ -1623,6 +1661,8 @@ class DialogBuilder:
         # Collapsed tries can express the first case as RandomNum(8,1).
         # That would roll independently of GN124 and collapse the next case.
         # Compute the comparison against the saved roll even in those tries.
+        if (C.GAME, chunk, ins.addr) == ('ds2', 29, 0x0479):
+            return None
         if not (self.collapse and (C.GAME, chunk, ins.addr) == TUNNEL_ROLL):
             try:
                 C.formula(cond_e, env, chunk)
@@ -1720,7 +1760,10 @@ class DialogBuilder:
         # GPL 159@0131 and @0182 test the new total in the same run. A trigger
         # on the adding transition would test the old total. Resume the IF
         # after the write, keeping the queued action order intact.
-        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions) - condstore.marked(env, chunk)):
+        # 218@097a can mark Prosser gone on the way in. Let those writes
+        # finish before asking whether to create him in the temple.
+        prosser = actions and (C.GAME, chunk, ins.addr) == ('ds2', 210, 0x0a3c) and self.name in ('G2070469', 'G2090001')
+        if prosser or any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions) - condstore.marked(env, chunk)):
             key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
             idx = self.memo.get(key)
             if idx is None:
@@ -3147,7 +3190,8 @@ class DialogBuilder:
         if C.GAME == 'ds2' and chunk == patrol.TALK_131:
             # its gnum[31] / gnum[12] in the ATTACK handler it calls (core.static); widen keeps `_owner...` keys
             env = {**env, '_owner_group': tuple(patrol.group_ids(C.GAME, ('GPL ', patrol.ATTACKED), 131).items())}
-        if fresh and self.cells:
+        if fresh and (self.cells or (C.GAME, chunk, addr) == ('ds2', 209, 1)):
+            # The guard's collapsed talk still needs the event cell for runtime.test at 018c.
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
@@ -3243,6 +3287,7 @@ class DialogBuilder:
         if resets:
             self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
+        stores.limit_hours(self)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         self.blank_pages()
