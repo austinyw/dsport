@@ -1643,7 +1643,7 @@ def write_splspec(ovr):
             if flags:
                 rows.append(f'{name:<8} {flags:<6} 0       0')
     assert rows, 'splspec.2da without a row is loaded again at every lookup'
-    with open(os.path.join(ovr, 'splspec.2da'), 'w', newline='\n') as fh:
+    with open(os.path.join(ovr, 'splspec.2da'), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(['2DA V1.0', '0', '         FLAGS  AMOUNT  BONUS_LIMIT', *rows]) + '\n')
     return len(rows)
 
@@ -1660,7 +1660,7 @@ def write(ovr, strref, game='ds1'):
     """the game's spell files into `ovr`: DS1's (SPELLS) or DS2's (DS2_SPELLS, keyed by DS2 SPIN id)."""
     table = GAMES[game][0]
     if game == 'ds2':
-        with open(os.path.join(ovr, 'dspriest.2da'), 'w') as f:
+        with open(os.path.join(ovr, 'dspriest.2da'), 'w', encoding='utf-8', newline='\r\n') as f:
             f.write('2DA V1.0\n0\n         LEVEL MASK\n')
             for sid, mask in DS2_PRIEST_BOOK.items():
                 f.write(f'{resref(sid)} {table[sid][2]} {mask}\n')
@@ -1674,9 +1674,9 @@ def write(ovr, strref, game='ds1'):
     assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
-    open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
-    open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
-    open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
+    open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
+    open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
+    open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
     for name in HIT_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':

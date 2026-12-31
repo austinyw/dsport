@@ -323,7 +323,7 @@ def extract(regions=None, reason=None):
         timed_encounters.populate(a)
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
-    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', encoding='utf-8', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:                         # a partial build without it starts at its entry
