@@ -357,9 +357,9 @@ CAST_STANCE = 2                             # IE_ANI_CAST (CharAnimations.h): th
 SHOUT_ID = 77                               # Heard() id of tactic 8 (no other script shouts)
 POTION_PCT = 35
 # items.heal_item's fruit and potions, strongest first (--selftest compares them with the item records):
-# DS1 Pears (Cure Serious, Cure Light); DS2 Heal potion, Cure Critical potion and fruit, Cure Serious potion and fruit, Cure Light potion and fruit
-HEAL_ITEMS = {'ds1': ('DI31021', 'DI31030'),
-              'ds2': ('DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
+# Full heal fruit first, then DS1 Pears (Serious, Light) or DS2 Heal and Critical, Serious, Light cures.
+HEAL_ITEMS = {'ds1': ('DI31028', 'DI31021', 'DI31030'),
+              'ds2': ('DI31990', 'DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
 # Hideous fruit (task difficulty-hideous-enemy-fruit): on Hideous every enemy person (CRE GENERAL HUMANOID, which
 # actors.cre_general gives people: humans, elves, dwarves, muls, half-giants, ...; animals, monsters and undead carry
 # no food) that carries no heal item of its own is given one Cure Light fruit, once (LOCALS DSFRUIT), so tactic 9 has
@@ -1147,7 +1147,9 @@ def selftest():
             heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
                      for r in json.load(open(recs, encoding='utf-8')) if items.heal_item(r, game == 'ds2') is not None}
             assert set(heals) == set(HEAL_ITEMS[game]), heals
-            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
+            first, *leveled = HEAL_ITEMS[game]
+            assert heals[first] == items.FULL_HEAL_FRUIT[game == 'ds2'], heals
+            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in leveled]
             assert lv == sorted(lv, reverse=True), lv
             # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
             assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)

@@ -130,6 +130,7 @@ PSI_IDS = range(139, 173)
 FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
 FRUIT_RDFF = {False: range(31017, 31041), True: range(31900, 32000)}   # the exe's own test
 HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
+FULL_HEAL_FRUIT = {False: 249, True: 326}  # ITEM_SPELLS, no spell level or regular heal_text
 # what the description says of the other spells (their effects at spells.ITEM_LEVEL), by spell name
 USE_TEXT = {
     'Strength': '+1 to +6 Strength for 6 hours',
@@ -476,7 +477,8 @@ def power_header(pid, icon):
 
 def heal_item(rec, ds2):
     """The healing spell id a fruit or potion gives its user, or None."""
-    if rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1 and rec['quantity'] in HEAL_SPELLS[ds2]:
+    if (rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1
+            and rec['quantity'] in (*HEAL_SPELLS[ds2], FULL_HEAL_FRUIT[ds2])):
         return rec['quantity']
     return None
 
