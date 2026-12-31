@@ -232,11 +232,19 @@ def add_slabs(area, game, rid, sr):
         _add_picture(area, name, oid, x, y, False, oid in placed)
 
 
-def _add_picture(area, name, oid, x, y, mirror, active):
+def _add_picture(area, name, oid, x, y, mirror, active, foreground=()):
     """An area animation `name` with the picture of object `oid` standing at region pixel (x, y)."""
     f, (hx, hy) = area.region.object_frame(oid)
     px = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
-    px = np.kron(px[:, ::-1] if mirror else px, np.ones((SCALE, SCALE), np.uint8))
+    if mirror:
+        px = px[:, ::-1]
+    if foreground:
+        # Keep the map's paint order. The barrels in D20100 hide all but nine pixels of 1601.
+        cover = bytearray(f.w * f.h)
+        for ox, oy, oz, flags, other in foreground:
+            area.region._blit_obj(cover, f.w, f.h, ox - x + hx, oy - y + hy, oz, flags, abs(other))
+        px = np.where(np.frombuffer(cover, np.uint8).reshape(px.shape), 0, px)
+    px = np.kron(px, np.ones((SCALE, SCALE), np.uint8))
     key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
     area.slab_art[key] = px
     ax, ay = area.proj.to_px(x - hx, y - hy)
@@ -249,12 +257,25 @@ def picture_ids(game, rid):
     return D.PICTURES.get(rid, set()) if game.ds2 else set()
 
 
-def add_pictures(area, game, rid):
+def add_pictures(area, game, rid, skip):
     """The scenery a script replaces (doors.PICTURES): its picture as an area animation doors.picture_name, on the
     floor like the map picture it is left out of."""
-    for x, y, z, fl, oid in area.region.etab:
-        if abs(oid) in picture_ids(game, rid):
-            _add_picture(area, D.picture_name(abs(oid)), abs(oid), x, y - z, bool(fl & 0x80), True)
+    ids = picture_ids(game, rid)
+    if not ids:
+        return
+    area.picture_points = {}
+    seen = {}
+    entries = area.region.etab
+    for i, (x, y, z, fl, oid) in enumerate(entries):
+        oid = abs(oid)
+        if oid in ids:
+            k = seen.get(oid, 0)
+            seen[oid] = k + 1
+            # Region.render_indexed paints in increasing y, breaking ties by ETAB order.
+            front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
+            name = D.picture_name(oid, k)
+            area.picture_points[name] = f'Obj{oid}_{k}'
+            _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front)
 
 
 SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
@@ -533,8 +554,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # doors become WED/ARE doors: background without them, then drawn open and closed. Doors that host scripts
     # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
     door_list = D.region_doors(game, r)
-    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles)
-                             | set(slab_ids(game, rid)) | picture_ids(game, rid))
+    skip = set(actor_ids) | {d.oid for d in door_list} | set(piles) | set(slab_ids(game, rid)) | picture_ids(game, rid)
+    base = r.render_indexed(walls=True, objects=True, skip=skip)
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -660,7 +681,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
     add_slabs(a, game, rid, sr)
-    add_pictures(a, game, rid)
+    add_pictures(a, game, rid, skip)
     # DS1 wall sprites occlude a top-down picture; an iso area's walls come with its rendered scene
     a.wed_walls = [] if P.iso else wall_polygons(r, (x0, y0, x1, y1))
     if write_are:
@@ -745,10 +766,14 @@ def split_submaps(area, rects, names, opened=None, shared=None, claims=()):
                     best = (size, i)
         return best and best[1]
 
+    # The top left of a vein can be in a different room (PC1927 in D23801, its point in D23807).
+    pictures = getattr(area, 'picture_points', {})
+    points = {it['name']: anchor('regions', it) for it in area.regions if 'name' in it} if pictures else {}
     where = {k: [] for k in ('actors', 'doors', 'containers', 'regions', 'animations')}
     for k, items in where.items():
         for it in getattr(area, k):
-            items.append(owner(*anchor(k, it)))
+            point = pictures.get(it.get('name')) if k == 'animations' else None
+            items.append(owner(*(points.get(point) or anchor(k, it))))
     pal = area.art['pal']
     dark = int(np.argmin([sum(c) for c in pal]))
     w_old = area.wed_spec[0]
@@ -849,6 +874,10 @@ def split_submaps(area, rects, names, opened=None, shared=None, claims=()):
             s.entrances.append(('Entry', int(mx), int(my), 0))
         s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
         out.append(s)
+    # Keep the shared art on the parent, but only draw the picture where the point can switch it off.
+    if pictures:
+        moved = {an['name'] for s in out for an in s.animations if an['name'] in pictures}
+        area.animations = [an for an in area.animations if an['name'] not in moved]
     return out
 
 
