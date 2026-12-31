@@ -968,6 +968,14 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
+    if lay.name == 'ds1':
+        # The demo omits both channels. GemRB leaves missing channels silent even
+        # with SFX at 100. Match shared/sndchann.2da for op 174 and PRO sounds.
+        channel_path = os.path.join(lay.ovr, 'sndchann.2da')
+        with open(channel_path, encoding='ascii') as channels:
+            rows = channels.read().split('#', 1)[0].rstrip()
+        with open(channel_path, 'w', encoding='ascii', newline='\r\n') as channels:
+            channels.write(rows + '\nHITS        100\nMISSILE     100\n')
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
     # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
     # port writes every playlist it uses (audio stage)
