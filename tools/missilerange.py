@@ -16,9 +16,10 @@ shoot from there.
 The rules' -2 to hit at medium range concerns only the weapons whose short range ends below the cap (FAR_TABLE):
 blocks() lets the global script note how far each PC's target is, DSMissileRange.py puts the penalty on the PC. The -5
 at long range cannot come up: no weapon's medium range ends below the cap. Creatures shoot from
-REACH too (dscombat.missile_blocks) but never get the -2 (task creature-medium-range-penalty).
+REACH too. DS2's DSCOMBAT applies the -2 for the staff sling and thrown dagger (dscombat.medium_blocks).
 """
 import os
+import areaproj
 
 PHB, CFH, TKA = "Player's Handbook, Table 45", "Complete Fighter's Handbook", 'Thri-Kreen of Athas, Table 3.2'
 # (lower-case) fragment of the base name -> (short, medium, long) yards, book; the first match wins.
@@ -32,7 +33,7 @@ RANGES = [('staff sling', ((0, 60, 90), PHB)), ('sling', ((40, 80, 160), PHB)),
           ('dagger', ((10, 20, 30), PHB)), ('net', ((10, 20, 30), CFH))]
 
 FEET_PER_CELL = 4
-UNITS_PER_CELL = 3                  # a range unit is 16 px
+UNITS_PER_CELL = areaproj.SHARED.range_units()  # shared weapon ranges
 REACH = 26                          # sight (Scriptable::VOODOO_VISUAL_RANGE, 28) less the attacker's circle
 
 FAR_TABLE = 'dsrange'               # rows: the weapons with a penalty within REACH; SHORT in yards
@@ -70,6 +71,18 @@ def penalized(name):
     assert units(m) >= REACH, f'{name}: long range within reach, DSMissileRange.py has no -5'
     assert s in (0, THROWN_SHORT) or units(s) >= REACH, f'{name}: blocks() measures only {THROWN_SHORT} yards'
     return units(s) < REACH
+
+
+MEDIUM, CLEAR = 'DSMEDIUM', 'DSMEDCLR'
+
+
+def write_creature_spells(out_dir):
+    """DS2 only. Keep the modifier through saves like DSCOMBAT's DSMED local, removable by source."""
+    import difficulty as d
+    for name, effect in ((MEDIUM, d.fx(d.FX_TOHIT, -2, timing=d.TIMING_AFTER_BONUSES)),
+                         (CLEAR, d.fx(d.FX_REMOVE_BY_RES, res=MEDIUM))):
+        with open(os.path.join(out_dir, name + '.SPL'), 'wb') as f:
+            f.write(d.write_spl([effect]))
 
 
 def write_table(out_dir, names):

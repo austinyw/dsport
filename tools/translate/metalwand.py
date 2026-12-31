@@ -168,13 +168,17 @@ def states(ch):
                 out.append((others + any_of([f'HasItem("{r}",Player{p})' for r in pack[metal]]),
                             [f'SetTokenObject("{C.PARTY_NAME_TOKEN}{p}",Player{p})', dsrc.BREAK], label))
                 others = others + [f'!HasItem("{r}",Player{p})' for r in pack[metal]]
+            # Inventory Use records the closest live pile per metal (1 + direction, zero for none).
+            pile = f'MWPILE{n}'
             for (x, y), k in DIRECTIONS.items():
                 label = f'way{k}'
                 name = {-1: copied[0x02cc], 1: copied[0x02b4], 0: ''}[y] + \
                     {-1: copied[0x0286], 1: copied[0x029d], 0: ''}[x]
                 ends[label] = glows + (said[0x030d] + name + said[0x0345] if name else said[0x02e2])
-                out.append((others + [f'Global("{WHERE}","GLOBAL",{10 * n + k})'], [], label))
-            before = others + ['OR(2)', f'GlobalLT("{WHERE}","GLOBAL",{10 * n})',
+                out.append((others + [f'Global("{pile}","GLOBAL",{1 + k})'], [], label))
+                out.append((others + [f'Global("{pile}","GLOBAL",0)',
+                                      f'Global("{WHERE}","GLOBAL",{10 * n + k})'], [], label))
+            before = others + [f'Global("{pile}","GLOBAL",0)', 'OR(2)', f'GlobalLT("{WHERE}","GLOBAL",{10 * n})',
                                f'GlobalGT("{WHERE}","GLOBAL",{10 * n + 9})']
         ends['nothing'] = glows + said[0x0112]
         return out + [(before, [], 'nothing')]
@@ -195,6 +199,17 @@ def states(ch):
 
 def write_dialog(ctx, src_dir):
     """<src>/dlg/DSMETAL.d, once; it is no result of a GPL walk, so it only enters ctx.dialogs."""
+    # Reuse GPL's lists and the placed-item compass for piles at arbitrary search-map squares.
+    path = os.path.join(src_dir, 'bin', 'override', 'dsmetal.2da')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='ascii', newline='\n') as f:
+        f.write('2DA V1.0\n0\n    VALUE\n')
+        for metal, ids in lying(ctx.chunk(CHUNK)).items():
+            f.write(metal + ' ' + ','.join(filter(None, map(C.item_res, ids))) + '\n')
+        offsets = range(1 - REACH, REACH)
+        for d, y, x in sorted((x*x + y*y, y, x) for y in offsets for x in offsets):
+            if d < REACH ** 2:
+                f.write(f'{x}.{y} {1 + DIRECTIONS[direction(x, y)]}\n')
     text = dsrc.write_d(DIALOG, states(ctx.chunk(CHUNK)), ctx.tra,
                         f'{DIALOG}: the wand of metal detection {ITEM}, GPL {CHUNK} (translate/metalwand.py)')
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)

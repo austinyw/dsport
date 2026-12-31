@@ -5,7 +5,7 @@ desktop, so the logical height decides how big the interface looks (installer-re
 Height 1080 (user choice, resolution-default-user-check; or the desktop height when smaller), width = height x desktop aspect, rounded to
 even and kept within 1024..5120 (the widths the widescreen/ultrawide scenarios cover).
 
-Where the desktop size comes from: Windows GetSystemMetrics; macOS CGDisplayBounds of the main display, in points (GemRB
+Where the desktop size comes from: Windows GetSystemMetrics; macOS CGDisplayBounds below the notch, in points (GemRB
 opens its window without SDL's high-DPI flag, so its fullscreen window is measured in points too); Linux
 `xrandr --current` (X11, or XWayland). Not readable (no display, no xrandr) -> 1024x768.
 
@@ -26,6 +26,20 @@ def _windows_size():
     return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
 
+def _macos_height(height):
+    # The first NSScreen corresponds to CGMainDisplayID. visibleFrame would
+    # also exclude the Dock and menu bar, which disappear in fullscreen.
+    script = 'ObjC.import("AppKit"); $.NSScreen.screens.firstObject.safeAreaInsets.top'
+    try:
+        top = int(subprocess.check_output(
+            ['/usr/bin/osascript', '-l', 'JavaScript', '-e', script],
+            stderr=subprocess.DEVNULL, timeout=5))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return height  # older macOS or no readable inset
+    # On the MacBook the inset is 38 points and fullscreen starts at y=39.
+    return height - top - 1 if 0 < top < height - 1 else height
+
+
 def _macos_size():
     import ctypes
 
@@ -36,7 +50,7 @@ def _macos_size():
     cg.CGDisplayBounds.argtypes = [ctypes.c_uint32]
     cg.CGDisplayBounds.restype = CGRect
     r = cg.CGDisplayBounds(cg.CGMainDisplayID())     # an empty rectangle without a display
-    return int(r.w), int(r.h)
+    return int(r.w), _macos_height(int(r.h))
 
 
 def parse_xrandr(text):
@@ -109,6 +123,12 @@ def desktop_with(size):
 
 
 def selftest():
+    from unittest.mock import patch
+
+    def mac_pick(inset):
+        with patch.object(subprocess, 'check_output', side_effect=[inset]):
+            return pick((2056, _macos_height(1329)))
+
     checks = [
         (pick((1920, 1080)) == (1920, 1080), '1920x1080 -> 1920x1080'),
         (pick((2560, 1440)) == (1920, 1080), '2560x1440 -> 1920x1080'),
@@ -119,7 +139,10 @@ def selftest():
         (pick((15360, 1440)) == (5120, 1080), '96:9 -> 5120 cap'),
         (pick((1024, 600)) == (1024, 600), '1024x600 -> 1024x600 (min width)'),
         (pick(None) == FALLBACK, 'no desktop -> 1024x768'),
-        (pick((2056, 1329)) == (1670, 1080), 'MacBook 2056x1329 points -> 1670x1080'),
+        (mac_pick(b'38\n') == (1722, 1080), 'MacBook below notch 2056x1290 -> 1722x1080'),
+        (mac_pick(b'0\n') == (1670, 1080), 'no notch -> full desktop'),
+        (mac_pick(b'undefined') == (1670, 1080), 'unreadable inset -> full desktop'),
+        (mac_pick(subprocess.TimeoutExpired('osascript', 5)) == (1670, 1080), 'timeout -> full desktop'),
         (parse_xrandr(XRANDR) == (2560, 1440), 'xrandr: the primary monitor'),
         (parse_xrandr(XRANDR.replace(' primary', '')) == (1920, 1080), 'xrandr: no primary -> first one on'),
         (parse_xrandr('DP-3 connected (normal left)\n   1280x1024 60.02\n') is None, 'xrandr: every monitor off'),

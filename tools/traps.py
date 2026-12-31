@@ -16,6 +16,7 @@ port has no Detect Traps spell state yet. DS rolls for slot 0 only (the party pi
 REQUEST 3); the port takes the best member, as the code means to.
 """
 import os, struct
+import areaproj
 from ie import formats as F
 
 DAMAGE_TYPE = (0x200000, 0x80000, 0x1000000, 0x40000)   # opcode 12 param2: poison, fire, slashing, electricity
@@ -56,7 +57,7 @@ def write_spl(dice, dtype) -> bytes:
 def write_baf(oid, radius):
     """The helper's script (see the module doc). Phases in LOCALS DSTRP: 0 roll the skill, 1 avoid or set off,
     2 hit every member in range, 3 done."""
-    rng = 4 * radius + 8           # search-map units (16x12 px); a DS cell is 48x48 px, the party stands around it
+    rng = areaproj.SHARED.range_units(broad=True) * radius + 8  # shared trap, plus party formation
     out = [f'// DS trap object {oid} (REQUEST 7): tools/traps.py', '']
 
     def block(cond, acts):

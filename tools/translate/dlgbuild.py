@@ -2337,16 +2337,24 @@ class DialogBuilder:
 
     def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
-        opends asset-bindings §3). It stays until the next SHOW_PIC. GemRB draws the
+        opends asset-bindings §3). CLEAR_PIC empties that slot until the next SHOW_PIC. GemRB draws the
         owner's own portrait: the action changes it on the way to the next page, and translate/dlgportraits.py
         drops the changes that change nothing once each speaker's own portrait is known."""
-        if ins.name == 'SHOW_PIC':
+        if ins.name == 'CLEAR_PIC':
+            v = 0
+            # Include even clear-only dialogs in the portrait pass (a script can supply
+            # their opening face). Give 0 no votes for the speaker's own portrait.
+            self.pics.setdefault(0, 0)
+        elif ins.name == 'SHOW_PIC':
             v = C.static(ins.args[0], env, chunk)
-            if isinstance(v, int) and v > 0:
-                self.pics[v] = self.pics.get(v, 0) + 1
-                if self.pic_actions:
-                    actions[:] = [a for a in actions if portrait_of(a) is None]
-                    actions.append(portrait_action(v))
+            if not isinstance(v, int) or v <= 0:
+                return
+            self.pics[v] = self.pics.get(v, 0) + 1
+        else:
+            return
+        if self.pic_actions:
+            actions[:] = [a for a in actions if portrait_of(a) is None]
+            actions.append(portrait_action(v))
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
