@@ -23,13 +23,14 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import readahead
-from translate import core as C
 
 MARK, LOST, CORPSE = 'DSLP', 'DSLOST', '"DSLOST"'
 SET_LOCAL = 0xBB
 HEAD = '// its dying pass, if GemRB drops it (translate/lostpass.py)'
 BLOCK = re.compile(r'^IF\n((?:(?!END\n|THEN\n).*\n)*)THEN\n((?:(?!END\n).*\n)*)END\n', re.M)
 RENAME = re.compile(r'SetScriptName\("DS(\d+)(?:_\d+)?","DS((\d+)(?:_\d+)?)"\)')
+# submap_rooms.copy_cre encodes copy 2..26 as B..Z, including woken copies.
+NAMED_CREATE = re.compile(r'CreateCreature\w*\("(D1C([B-Z])(\d{4}))",')
 AREA_SCRIPT = re.compile(r'D[12](?:RG)?[0-9A-F]{2}')         # an area's, a room's, or a region's in one
 STEP = re.compile(r'PA\w*$')                                 # a handler's resume point or its orders (bafbuild.units_baf)
 SETS = re.compile(r'\s*SetGlobal\("(\w+)","(GLOBAL|LOCALS)",(\d+)\)')
@@ -162,15 +163,17 @@ def write(areas, src, made=()):
                     names[act['oid']][n[2:]].add(region(a.name.upper()))
     for area, oid in made:
         homes[oid].add(area and region(area.upper()))
-    # The terrace's second Castle Guard is born named. created_names has
-    # folded its rename into the CRE before this pass (ds1-261-missing-cre).
-    guard_copy = os.path.join(odir, 'D1CB0261.CRE')
+    # created_names already folded adjacent create/rename pairs into the CRE.
+    copies = collections.defaultdict(set)
     for n, t in texts.items():
-        if C.GAME == 'ds1' and 'CreateCreature("D1CB0261",' in t:
-            names[261]['261_2'].add(region(n))
+        where = region(n) if AREA_SCRIPT.match(n) else None
+        for resref, letter, digits in NAMED_CREATE.findall(t):
+            oid = int(digits)
+            names[oid][f'{oid}_{ord(letter) - ord("A") + 1}'].add(where)
+            copies[oid].add(resref)
         for m in RENAME.finditer(t):
             if '_' in m[2] or m[1] != m[3]:
-                names[int(m[1])][m[2]].add(region(n) if AREA_SCRIPT.match(n) else None)
+                names[int(m[1])][m[2]].add(where)
     finds, count = collections.defaultdict(list), 0
     for oid, blocks in sorted(scripts.items()):
         own = [f'{oid}'] + sorted(set(names[oid]) - {f'{oid}'}, key=lambda n: [int(x) for x in n.split('_')])
@@ -182,11 +185,8 @@ def write(areas, src, made=()):
         text = stand_in(oid, blocks, own)
         with open(os.path.join(bdir, f'DK{oid}.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
-        cre = os.path.join(odir, f'D1C{oid:05d}.CRE')
-        creatures = [cre]
-        if C.GAME == 'ds1' and oid == 261:
-            creatures.append(guard_copy)
-        for cre in creatures:
+        for resref in [f'D1C{oid:05d}', *sorted(copies[oid])]:
+            cre = os.path.join(odir, resref + '.CRE')
             if not os.path.exists(cre):
                 continue
             with open(cre, 'rb') as f:
