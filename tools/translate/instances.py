@@ -75,7 +75,10 @@ OVERRIDE_TARGET = re.compile(r'^\s*ActionOverride\(("[^"]+"),DestroySelf\(\)\)\s
 PLAIN_WRITE = re.compile(r'^\s*(?:Set|Increment)Global\("[^"]*","\w+",-?\d+\)\s*$')
 
 
-def _guarded_runs(lines):
+DRAXAN_ATTACK = re.compile(r'^\s*ActionOverride\(("DS212(?:_\d+)?"),Attack\(Player1\)\)$')
+
+
+def _guarded_runs(lines, stem=None):
     """Split an atom's expanded lines into (extra conditions, lines) blocks. An atom made only of
     ActionOverride("X",DestroySelf()) lines (storage TELEPORT cleanups, one per copy an encounter may have
     created: `ActionOverride("DS433",DestroySelf())`) gets one block per target, guarded by Exists(X): the
@@ -88,7 +91,12 @@ def _guarded_runs(lines):
     took the guards of all of them, and their orders to the rooms (DSK01_DS433) went out whether the target was
     there or not."""
     who = [OVERRIDE_TARGET.match(x) for x in lines]
-    if not any(who) or not all(m or PLAIN_WRITE.match(x) for x, m in zip(lines, who)):
+    # D2RG43's TN3259 creates one to five Draxans before scheduling the shared
+    # attack for the next pass. Only guard their orders, leaving the interleaved
+    # globals and faction changes in place. Don't test same-pass creates here.
+    if stem == 'D2RG43' and any(DRAXAN_ATTACK.match(x) for x in lines):
+        who = [DRAXAN_ATTACK.match(x) for x in lines]
+    elif not any(who) or not all(m or PLAIN_WRITE.match(x) for x, m in zip(lines, who)):
         return [([], lines)]
     runs = []
     for line, m in zip(lines, who):
@@ -336,7 +344,7 @@ def _factor_baf(text, counts, stem):
         vname = f'{var_prefix}{vi}'
         check = f'  BitCheck("{vname}","{scope}",{bit})'
         lines = [exp for a in atoms[ps] for exp in expand_line('    ' + a, counts)]
-        for guard, body in _guarded_runs(lines):
+        for guard, body in _guarded_runs(lines, stem):
             helpers += ['', 'IF', check] + guard + ['THEN', '  RESPONSE #100'] + body + ['    Continue()', 'END']
     for vi in range(n_vars):
         vname = f'{var_prefix}{vi}'
