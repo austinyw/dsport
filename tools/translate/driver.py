@@ -152,7 +152,7 @@ class Ctx:
         call is LOCALS (its speaker's script runs it); a script dialog's is GLOBAL (the script that started it).
         `seed`: static values {var key: value} the code starts from. A GLOBAL call belongs to one dialog (its
         hosts run it; another dialog's hosts must not run it too), a LOCALS call is shared by talk dialogs."""
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -967,7 +967,7 @@ class _RecordCtx:
         return ret
 
     def dialog_call(self, dlg, chunk, entry, stop, seed):
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -1537,7 +1537,7 @@ def _can_commit(ctx, log):
                 return False
         elif kind == 'dialog_call':
             dlg, ch, entry, stop, seed = args
-            scope = 'GLOBAL' if dlg in ctx.dialog_hosts else 'LOCALS'
+            scope = 'GLOBAL' if dlg in ctx.dialog_hosts or C.guard_call_region(dlg, ch, entry) else 'LOCALS'
             key = (scope, dlg if scope == 'GLOBAL' else None, ch, entry, stop, tuple(sorted(seed.items(), key=repr)))
             if calls is None:
                 calls = dict(ctx.dialog_calls)

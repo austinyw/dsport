@@ -66,7 +66,7 @@ TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
 
 # ARE fields, in file order; the rest of an Area object (region, crop, door groups, ...) is build state
 SCALARS = ('name', 'size', 'crop', 'flags', 'area_type', 'script', 'songs', 'cycles')
-LISTS = ('entrances', 'actors', 'regions', 'doors', 'containers', 'animations')
+LISTS = ('entrances', 'actors', 'regions', 'doors', 'containers', 'animations', 'spawns')
 
 
 def _json(v):
