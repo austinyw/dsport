@@ -877,8 +877,10 @@ def psi_blocks(sids, iso_areas=()):
             for extra, cost in psi_costs(p):
                 gate = cond + extra + ([f'GlobalGT("DSPSP","LOCALS",{cost - 1})'] if cost else [])
                 pay = [f'IncrementGlobal("DSPSP","LOCALS",{-cost})'] if cost else []
+                # Copy the kept d20 for DSPDEF in the cast queue, after the instant check cascade.
+                kept = ['ChangeStatGlobal(Myself,"LOCALSDSPSR",163,0)'] if p in spells.PSI_ATTACK else []
                 out.append(block(gate + ['Global("DSPSF","LOCALS",1)'],
-                                 ['StopMoving()', f'SpellNoDecRES("DSPS{p}",{who})'] + pay +
+                                 ['StopMoving()'] + kept + [f'SpellNoDecRES("DSPS{p}",{who})'] + pay +
                                  [f'IncrementGlobal("DSU{p}","GLOBAL",1)', 'IncrementGlobal("DSUSES","GLOBAL",1)',
                                   'SetGlobal("DSPSI","LOCALS",0)']))
                 # a failed check pays half the cost and does nothing (psionics.md "Using a power", step 3)
