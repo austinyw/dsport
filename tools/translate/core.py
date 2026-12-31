@@ -6527,11 +6527,12 @@ def follow_var(oid):
 
 
 def follow_walk(tgt):
-    """Action that walks the actor after `tgt` for DS FOLLOW. Not MoveToObject: its path search ends on the target's own
-    cell, which a walking target covers and nobody may bump, so every search fails after going over the whole map,
-    again every other tick (DS2 D2RG01's road patrol: 4 escorts, 0.4 s a tick; with this action 2 ms). The search of
-    MoveToObjectFollow ends within reach of the target. It follows a target that left the area to an exit."""
-    return f'MoveToObjectFollow({tgt})'
+    """Walk one leg of FOLLOW to the leader's current position. On 0.9.6 a moving
+    target makes MoveToObjectFollow repath every other tick, taking the walker
+    back to the centre of its own cell at corners. MoveToObjectCore with
+    int0=1 releases the action after one request, leaving the path running.
+    Give it most of a script interval before refreshing the destination."""
+    return f'MoveToObjectOffset({tgt},[0.0],1)\n    SmallWait(12)'
 
 
 def follow_walk_var(oid):

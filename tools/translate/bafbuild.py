@@ -5532,7 +5532,7 @@ def follow_ghost(on):
 
 
 def follow_solid(oid, fw):
-    """Before every walk block of `oid`: its walk through the others is over, it is solid again."""
+    """After the walk blocks so a follower can renew a leg without stopping to turn solid."""
     return (f'\n// FOLLOW: the walk of object {oid} through the others is over\n'
             f'IF\n  Global("{fw}","LOCALS",1)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
@@ -5549,7 +5549,7 @@ def follow_blocks(ctx, oid):
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
     (reached only when the walk block no longer matches) clears the flag. A target in another area is left alone:
-    the walk (C.follow_walk) would go to an exit after it.
+    its coordinates would describe a different place here.
     A follower walks through whoever stands in its way (follow_ghost; the road's escorts have patrol.passage_blocks).
     Solid, it stopped for good where its circle touched another's (Movable::DoStep holds every step, whatever the
     direction), and each time it was let go GemRB searched the whole area for the leader's own cell, which the others
@@ -5563,8 +5563,8 @@ def follow_blocks(ctx, oid):
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
         alone, tgt = tgt.startswith(C.ONE_FOLLOWS), tgt.removeprefix(C.ONE_FOLLOWS)
-        if not out:
-            out = patrol.lane_blocks(oid) if mates else follow_solid(oid, fw)
+        if not out and mates:
+            out = patrol.lane_blocks(oid)
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
@@ -5573,7 +5573,9 @@ def follow_blocks(ctx, oid):
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
-    if out and mates:
+    if out and not mates:
+        out += follow_solid(oid, fw)
+    elif out:
         out += f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
         out += (f'IF\n  Global("{fw}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",0)\n'
                 f'    Continue()\nEND\n')
