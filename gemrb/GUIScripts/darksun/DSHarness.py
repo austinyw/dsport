@@ -1165,8 +1165,7 @@ def Eval(lines):
 		# Range() measures from the trigger's owner (the speaker), which EvaluateString can't be (area
 		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds, as the
 		# talker is beside the speaker (core.range_formula assumes the same); only a named creature that is not
-		# in the area is out of range (_speaker_range). The engine still decides which state really opens; a
-		# wrong guess shows as a trace var mismatch.
+		# in the area is out of range (_speaker_range). For replies Options checks the actual menu instead.
 		lines = [_RANGE.sub(_speaker_range, ln) for ln in lines]
 		# Global(..,"LOCALS",..) reads the trigger owner's (the speaker's) variables, but the area's here:
 		# read the speaker's and put in the result.
@@ -1520,10 +1519,40 @@ def Dlg(name):
 	return S["sc"]["dialogs"].get(name.upper()) if name else None
 
 
+def OfferedReplies(trans):
+	"""Ask the dialog TextArea which transition indices it accepts. Binding a value calls
+	TextArea::UpdateState, which fires Select only for a listed option. Intercept that
+	event while probing or the first hit would immediately advance the conversation."""
+	ta = GemRB.GetView("MsgSys", 0)
+	offered = set()  # one binding can send Select more than once
+
+	def selected():
+		offered.add(GemRB.GetVar("DSHReply"))
+
+	ta.OnSelect(selected)
+	try:
+		for i, t in enumerate(trans):
+			if t["reply"] is not None:
+				ta.SetVarAssoc("DSHReply", i)
+	finally:
+		ta.SetVarAssoc("DSHReply", -1)  # clear the highlight
+		ta.SetVarAssoc("", -1)
+		# Keep real key and mouse choices working until the next page installs its own handler.
+		ta.OnSelect(lambda ctrl: GemRB.SetVar("DialogChoose", ctrl.Value))
+	return sorted(offered)
+
+
 def Options(dname, label):
 	"""Mirror DialogHandler GetDialogOptions: walk transitions from the last; collect true ones
 	with replies until the first true reply-less one (continue/end), which hides the rest."""
 	st = Dlg(dname)["states"][label]
+	if any(_RANGE.search(line) for t in st["trans"] if t["reply"] is not None for line in t["trigger"]):
+		opts = OfferedReplies(st["trans"])
+		# GetDialogOptions also records a reply-less transition in DialogOption when present.
+		cont = GemRB.GetVar("DialogOption")
+		if cont is None or not 0 <= cont < len(st["trans"]) or st["trans"][cont]["reply"] is not None:
+			cont = None
+		return opts, cont
 	opts, cont = [], None
 	for i in range(len(st["trans"]) - 1, -1, -1):
 		t = st["trans"][i]
