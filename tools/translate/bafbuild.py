@@ -2739,6 +2739,19 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
+                if (self.ctx.game, key, addr) == ('ds2', ('GPL ', 188), 0x057e):
+                    # RANGE < 4 and DAMAGE(gname[8],17) are one selection. The
+                    # rock's fixed cell survives the handoff to the area on Die().
+                    from actors import instance_name
+                    placed = self.ctx.times_placed(self.rid, 211)
+                    names = [instance_name(211, i) for i in range(1, placed + 1)]
+                    cases = {i: [f'ApplyDamage("{name}",17,0)'] for i, name in enumerate(names)}
+                    hit = R.nearest(self.owner, names, cases, env, cid, self.ctx, limit=4)
+                    if hit:
+                        self.flush(env, actions)
+                        actions.extend(hit)
+                        addr = tgt
+                        continue
                 if n == 'IF' and env.get('_rt') != (key, ins.addr) and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes). The unit that resumes
