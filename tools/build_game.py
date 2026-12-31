@@ -764,6 +764,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         with open(os.path.join(src, 'baf', spells.MISSILE_CASTER + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(spells.MISSILE_CASTER_BAF)
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
+        for name, oid, _ in spells.DS1_FLIGHT.values():
+            with open(os.path.join(bino, name + '.BAM'), 'wb') as f:
+                f.write(sprites.spell_flight_bam(g.objex, oid, g.world_pal))
+        for oid, _ in spells.DS1_CAST.values():
+            with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
+                f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
         for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
