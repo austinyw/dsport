@@ -19,6 +19,7 @@ at long range cannot come up: no weapon's medium range ends below the cap. Creat
 REACH too. DS2's DSCOMBAT applies the -2 for the staff sling and thrown dagger (dscombat.medium_blocks).
 """
 import os
+import areaproj
 
 PHB, CFH, TKA = "Player's Handbook, Table 45", "Complete Fighter's Handbook", 'Thri-Kreen of Athas, Table 3.2'
 # (lower-case) fragment of the base name -> (short, medium, long) yards, book; the first match wins.
@@ -32,7 +33,7 @@ RANGES = [('staff sling', ((0, 60, 90), PHB)), ('sling', ((40, 80, 160), PHB)),
           ('dagger', ((10, 20, 30), PHB)), ('net', ((10, 20, 30), CFH))]
 
 FEET_PER_CELL = 4
-UNITS_PER_CELL = 3                  # a range unit is 16 px
+UNITS_PER_CELL = areaproj.SHARED.range_units()  # shared weapon ranges
 REACH = 26                          # sight (Scriptable::VOODOO_VISUAL_RANGE, 28) less the attacker's circle
 
 FAR_TABLE = 'dsrange'               # rows: the weapons with a penalty within REACH; SHORT in yards
