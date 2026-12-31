@@ -306,13 +306,12 @@ def slab_name(oid: int) -> str:
 
 # DS2 scenery with an info point that a script replaces by a creature on the same spot (actions._made_at_point), and
 # whose old picture would show beside the new one's: left out of the map picture and drawn by an area animation
-# picture_name(oid), which the script switches off (rgn2area.add_pictures). region -> objects, each placed there once:
-# the dying plant 4420, which becomes the palm 4400 (GPL 63@0x08c3; task ds2-object-4420-transform)
-PICTURES = {0x3B: {4420}}
+# picture_name(oid, k), which the script switches off (rgn2area.add_pictures). Region -> objects.
+PICTURES = {0x01: {1601}, 0x38: {1927, 1929}, 0x3B: {4420}, 0x3C: {3204}, 0x42: {3312}}
 
 
-def picture_name(oid: int) -> str:
-    return f'PC{oid}'
+def picture_name(oid: int, k: int = 0) -> str:
+    return f'PC{copy_oid(oid, k)}'
 
 
 def slab_cells(region_id: int, oid: int):

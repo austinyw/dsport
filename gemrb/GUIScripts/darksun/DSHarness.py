@@ -1768,7 +1768,35 @@ def Finish(reason):
 		GemRB.Quit()
 
 
+def Inspect():
+	"""Sample before dispatch, including ticks spent waiting for input or a reply."""
+	if S.get("phase") != "run" or not S.get("in_game"):
+		return
+	from ie_stats import IE_HITPOINTS
+	i = S["step"]
+	steps = S["sc"]["steps"]
+	step = steps[i] if 0 <= i < len(steps) else {}
+	dialog = InDialog()
+	info = GemRB.GetAreaInfo()
+	sample = dict(step=i, action=next(iter(step), None), click=step.get("click"),
+	              area=info["CurrentArea"], mouse=[info["PositionX"], info["PositionY"]],
+	              selected=GemRB.GetSelectedSize(),
+	              dialog_open=dialog, dlg=S.get("dlg") if dialog else None,
+	              state=S.get("state") if dialog else None,
+	              options=S.get("opts") if dialog else None,
+	              party=[dict(pc=p, name=GemRB.GetPlayerName(p, 0), hp=GemRB.GetPlayerStat(p, IE_HITPOINTS))
+	                     for p in range(1, GemRB.GetPartySize() + 1)])
+	if sample != S.get("inspection") or time.monotonic() >= S.get("inspect_due", 0):
+		Emit("inspect", **sample)
+		S.update(inspection=sample, inspect_due=time.monotonic() + 1)
+
+
 def Tick():
+	if S.get("sc", {}).get("_inspect"):
+		try:
+			Inspect()
+		except Exception:
+			pass  # an unavailable view during travel must never abort a step
 	try:
 		_Tick()
 	except Exception as e:
