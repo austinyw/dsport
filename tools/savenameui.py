@@ -7,7 +7,7 @@ GemRB's GUIScripts cannot create a TextEdit (GemRB.CreateView has no edit contro
     30     name TextEdit (CAROT cursor) over a dark field drawn into the background
     0      Cancel (BTNHOR)  1      Save (BTNHOR)
 
-Run: .venv/Scripts/python.exe tools/savenameui.py   (outputs are committed; rerun after layout changes)
+Run: python tools/savenameui.py   (outputs are committed; rerun after layout changes)
 """
 import os
 import struct

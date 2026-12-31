@@ -792,9 +792,12 @@ def _turn(who, d):
 
 
 def _intr(n):
-	"""The spoken line n of DS2's region changes (translate/actions.py, REQUEST 39)."""
+	"""DS2 REQUEST 39. Only lines 1-38 have a page for installs without CD speech."""
+	from ie_restype import RES_WAV
 	n = Eval(n)
-	if 0 < n < 50:
+	if 1 <= n <= 38 and not GemRB.HasResource("INTR%d" % n, RES_WAV, 1):
+		_queue.append('TextScreen("D2PAGE%d")' % n)
+	elif 0 < n < 50:
 		_queue.append('PlaySoundNotRanged("INTR%d")' % n)
 	return n
 

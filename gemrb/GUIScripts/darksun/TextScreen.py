@@ -48,6 +48,8 @@ MOVIES = ("DSDECREE",)
 
 def _Skipped(name):
 	"""Intros (not the pictures, stills and endings of the game's own scripts) are left out under SkipIntroVideos."""
+	if name.startswith("D2PAGE"):  # REQUEST 39 replaces missing transition speech
+		return False
 	if name in PICTURES or name in ENDINGS or name in STILLS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
 		return False
 	print("[TextScreen] skip %s (SkipIntroVideos)" % name)
