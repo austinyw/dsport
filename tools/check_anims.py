@@ -17,7 +17,7 @@ to avatars.2da are checked for every stance even when no CRE or script uses them
 
 Usage: check_anims.py [game dir]   (default: this checkout's build game); --selftest checks the names.
 """
-import os, struct, sys
+import os, re, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -153,13 +153,23 @@ def script_uses(ovr):
     ids = read_action_ids(os.path.join(ovr, 'action.ids'))
     seq = {ids[n] for n in SEQUENCE_ACTIONS if n in ids}
     poly = ids.get('polymorph')
+    # read_bcs requires a line of decimal digits followed by OB for every
+    # action. Only decode scripts that could contain one of the wanted ids.
+    wanted = seq | ({poly} if poly is not None else set())
+    if not wanted:
+        return [], {}
+    action_id = re.compile(r'\n0*(?:' + '|'.join(map(str, wanted)) + r')OB')
     uses, polys = [], {}
     for f in sorted(os.listdir(ovr)):
         b, e = os.path.splitext(f)
         if e.lower() != '.bcs':
             continue
         try:
-            blocks = baf.read_bcs(open(os.path.join(ovr, f), encoding='latin-1').read())
+            with open(os.path.join(ovr, f), encoding='latin-1') as src:
+                text = src.read()
+            if not action_id.search(text):
+                continue
+            blocks = baf.read_bcs(text)
         except baf.BafError:
             continue                                      # the BCS checks report those
         for blk in blocks:
