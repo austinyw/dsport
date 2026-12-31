@@ -105,9 +105,9 @@ def EnterGame():
 	import DSJog
 	DSJog.Install()
 
-	# an attack GemRB drops short of the target is repeated (attack-dropped-at-walk-speed)
-	import DSAttackRepeat
-	DSAttackRepeat.Install()
+	# Route attack clicks on door pictures to their leaf actors.
+	import DSDoorAttack
+	DSDoorAttack.Install()
 
 	# DS2's palette tints: the whole screen turns red or blue (gpl-sites-ds2-requests)
 	import DSTint

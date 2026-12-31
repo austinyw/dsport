@@ -82,7 +82,6 @@ WORN = re.compile(r'SetScriptName\("(DS\d+)","\1_P\d+"\)$')
 # DS1's cull: the names it gives the copies it has dealt with (instances.reach_culled_copies), and its count per copy
 CULLED = re.compile(r'SetScriptName\("(DS\d+)","(\1_CULL\d+)"\)$')
 COUNT_OFF = re.compile(r'ActionOverride\("\w+",IncrementGlobal\("\w+","GLOBAL",-1\)\)$')
-PARTY = 4                                                 # MaxPartySize (build_game.py)
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -1136,6 +1135,8 @@ class World:
         tilde = lambda old, lines: f'~{old}~' if split(old) == lines else '~' + ''.join(f'\n      {x}' for x in lines) + '\n    ~'
 
         places = frozenset(ctx)
+        climb_areas = {self.name(r, p) for r, _ in places
+                       if self.game == 'ds1' and r in (0x1E, 0x28) for p in (MAIN, 0)}
 
         def once(key, work):
             """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
@@ -1171,6 +1172,15 @@ class World:
             self.beside, self.close = self.near(old[0]), self.near(old[0], False)
             out = []
             for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
+                # Stop EndDialog's return pan before ChangeMap centres the new level.
+                # Match the trip, not the dialog name: once() shares options between
+                # the two cliff dialogs. Leave trips from other regions alone.
+                if climb_areas:
+                    for i, act in enumerate(acts):
+                        trip = LEAVE.search(act) if act.startswith('ActionOverride(Player1,') else None
+                        if trip and trip[1] in climb_areas:
+                            acts = acts[:i] + ['MoveViewObject(Player1,0)'] + acts[i:]
+                            break
                 if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
                     out.append((tilde(m[1], trig + self.guard(ps, 'Player1')), f'DO {tilde(m[3], acts)} ' if acts and m[3] else ''))
             return out
@@ -1179,17 +1189,6 @@ class World:
             return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
         return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
-
-    def deserted(self, r, p):
-        """The block place p's area script starts with: nothing runs where only dead companions lie. A body stays in the
-        area where he fell and keeps its script running beside that of the area the party is in; an area nobody is in
-        runs none. Both answered the requests the two scripts share as GLOBALs, each by the cells, near counts and
-        doors of its own place, and whichever came first took them (task ds2-schedule-request-other-area). A list the
-        script is still running is not cut off. With Player1 here it runs, dead or not: the scripts ask for him."""
-        here = lambda k: f'!AreaCheckObject("{self.name(r, p)}",Player{k})'
-        return (f'// only the dead are left here\nIF\n  {here(1)}\n'
-                + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
-                + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
 
     def post_office(self, r, p):
         """The blocks place p's area script starts with: recalls, mail, presence."""
@@ -1469,7 +1468,7 @@ class World:
             s = self.areas[r]['script']
             on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
             got = {k: self.age(t, ageing) for k, t in got.items()}
-            scripts[r, p] = {**got, s: self.deserted(r, p) + self.post_office(r, p) + on + got[s]}
+            scripts[r, p] = {**got, s: self.post_office(r, p) + on + got[s]}
         for o in self.pending_walks:
             if o in self.bafs:
                 files[o] = self.wait_for_walk(o, files.get(o, self.bafs[o]))
@@ -1557,6 +1556,31 @@ def edge_objects(world):
     return out
 
 
+PARTY = 4  # MaxPartySize (build_game.py)
+
+
+def deserted(area):
+    """Stop an idle area script where only dead companions remain. A body keeps the area running,
+    so it can consume a GLOBAL request (e.g. DSTGCLK) before the party's area sees it. Let a list
+    finish and keep running with Player1 here, even dead, since the scripts ask for him."""
+    here = lambda k: f'!AreaCheckObject("{area}",Player{k})'
+    return (f'// only the dead are left here\nIF\n  {here(1)}\n'
+            + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
+            + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
+
+
+def guard_areas(areas, src):
+    """Run last so the guard precedes lostpass blocks as well as room mail and region requests."""
+    for area in areas:
+        if not area.script:
+            continue
+        path = os.path.join(src, 'baf', area.script + '.baf')
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(deserted(area.name) + text)
+
+
 def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
@@ -1594,6 +1618,9 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             head = '' if new == old else f'// {new}: {old} in the coordinates of sub-area {s.name} ({by})\n'
             if head and old != areas[r].script:            # the walk-in guard
                 text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
+            if game == 'ds2' and r == 0x38 and old == areas[r].script:
+                from translate import fans
+                head += fans.picture_blocks(s)
             write(new, head + text)
             n += bool(head)
         if s is not areas[r]:

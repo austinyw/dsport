@@ -100,10 +100,6 @@ def Stop(btn=None):
 	GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
 	for pc in GemRB.GetSelectedActors():
 		GemRB.ClearActions(pc)
-	import DSAttackRepeat
-	for pc in range(1, GemRB.GetPartySize() + 1):
-		if GemRB.GameIsPCSelected(pc):
-			DSAttackRepeat.Forget(pc)
 
 
 def Pause(btn=None):
