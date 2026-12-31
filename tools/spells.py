@@ -1536,9 +1536,28 @@ def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
     return bytes(b)
 
 
+# DSUN.EXE 751E3 skips the sound too if the cast object is -1 (Fireball).
+DS1_CAST = {9: (8007, 77)}
+# Private PRO rows after the weapon row. 7530C indexes the three-byte table before the powers.
+DS1_FLIGHT = {9: ('D1FL009', 8109, 71), 28: ('D1FL028', 8105, 73)}
+
+
+def flight_pro(sid):
+    name, _, sound = DS1_FLIGHT[sid]
+    # Keep the area and target filters of the original burst, without changing other spells sharing it.
+    b = bytearray(pro(*pro_key(sid, 1)[1:]) if sid in GAMES['ds1'][1] else weapon_pro())
+    struct.pack_into('<H', b, 0x0a, 20)
+    struct.pack_into('8s', b, 0x10, f'D1S{sound:03d}'.encode())
+    struct.pack_into('8s', b, 0x104, name.encode())
+    b[0x133] = 9   # Aim
+    return bytes(b)
+
+
 def projectile_value(sid, level, game='ds1', build=None):
     """the SPL extended header's projectile field: projectl.ids value + 1 (1 = none), in the projectl.ids of
     the game being built (`build`, by default `game`)."""
+    if game == 'ds1' and sid in DS1_FLIGHT:
+        return WEAPON_PRO[1] + 2 + list(DS1_FLIGHT).index(sid)
     if sid not in GAMES[game][1]:
         return 1
     names = [p[0] for p in projectiles(build or ('ds1' if game == 'psi' else game))]
@@ -1629,7 +1648,13 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
-    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, len(levels), 0x72 + len(exts), 0, 0)
+    cast = []
+    if game == 'ds1' and sid in DS1_CAST:
+        oid, sound = DS1_CAST[sid]
+        for op, res in [(215, hit_fx_name(oid)), (174, f'D1S{sound:03d}')]:
+            cast.append(feature(dict(op=op, tgt=1, p1=0, p2=0, timing=1, dur=0, res=res), level))
+    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, len(levels), 0x72 + len(exts), nfeat if cast else 0, len(cast))
+    feats += b''.join(cast)
     return bytes(hdr) + exts + feats
 
 
@@ -1703,6 +1728,10 @@ def write(ovr, strref, game='ds1'):
         rows.append(f'{value} {name}')
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
+    if game == 'ds1':
+        for sid, (name, _, _) in DS1_FLIGHT.items():
+            rows.append(f'{projectile_value(sid, 1) - 1} {name}')
+            open(os.path.join(ovr, name + '.PRO'), 'wb').write(flight_pro(sid))
     open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
@@ -2177,8 +2206,11 @@ def selftest():
             bad.append(what)
     for sid in SPELLS:
         b = spl(sid, 100, 101)
+        first, count = struct.unpack_from('<HH', b, 0x6e)
+        hits = sum(len(h[2]) + len(h[5]) for h in parse(b)[2])
+        check(f'{sid} casting block', (first, count) == ((hits, 2) if sid in DS1_CAST else (0, 0)))
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
-              sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
+              (hits + count) * 0x30)
     check('splspec flags: Magic Missile single target, Fireball none; the powers Detonate and Disintegrate '
           'work silenced',
           [splspec_flags(b) for b in (spl(9, 1, 2), spl(28, 1, 2), spl(139, 1, 2, 'psi'), spl(140, 1, 2, 'psi'))] ==
@@ -2312,6 +2344,12 @@ def selftest():
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
+        for sid, (_, oid, sound) in DS1_FLIGHT.items():
+            rec = POWER_TABLE + 32 * (sid - 1)
+            cast, snd, thrown = struct.unpack_from('<hBB', exe, rec + 13)
+            check(f'{sid} cast and flight match DSUN.EXE',
+                  DS1_CAST.get(sid) == (None if cast == -1 else (cast, snd)) and
+                  struct.unpack_from('<H', exe, 0x41f40 + 3 * thrown)[0] == oid and exe[rec + 19] == sound)
         check('ITEM_HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == v for sid, v in ITEM_HIT_FX.items()))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
@@ -2363,8 +2401,9 @@ def selftest():
           all(len(h[2]) == 1 and (h[2][0]['op'], h[2][0]['n'], h[2][0]['sides'], h[2][0]['p2'], h[2][0]['save'],
                                   h[2][0]['half']) == (12, h[0], 6, DMG['fire'], 1, 1) for h in heads))
     names = [p[0] for p in projectiles()]
-    check('Fireball targets a point, projectile DSPB080',
-          all(h[3] == 4 and names[h[4] - 2] == 'DSPB080' for h in heads))
+    check('Fireball flies to a point and bursts there',
+          all(h[3] == 4 and h[4] == projectile_value(28, 1) for h in heads) and
+          flight_pro(28)[0x200:] == pro('B', 80)[0x200:])
     check('DSPB080 radius 240 px (5 cells), no travel', struct.unpack_from('<HH', pro('B', 80), 0x08) == (3, 0) and
           struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 240 and
           struct.unpack_from('<H', pro('C', 80), 0x206)[0] == 120 and
@@ -2382,7 +2421,8 @@ def selftest():
           struct.unpack_from('<I', lb, 0x2c)[0] == PEF_WALL and struct.unpack_from('<HH', lb, 0x08) == (3, 0) and
           struct.unpack_from('<HH', lb, 0x204) == (480, 120) and lb[0x216] == 0 and
           struct.unpack_from('<H', lb, 0x210)[0] == WALL_DELAY)
-    check('Magic Missile no projectile, one actor', all(h[3:5] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
+    check('Magic Missile flies to one actor',
+          all(h[3:5] == (1, projectile_value(9, 1)) for h in parse(spl(9, 1, 2))[2]))
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and

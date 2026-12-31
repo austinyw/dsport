@@ -2,7 +2,7 @@
 (build-disk-space-preflight, 2026-12-17: D: ran full with 16 worktrees open and a DS2 Stage B failed on it after a
 77 min Stage A).
 
-  check(), refuse() exit with the free and needed GB and the size of every worktree, code REFUSED (4), which
+  refuse()          exits with the free and needed GB and the size of every worktree, code REFUSED (4), which
                     session.py gate names. Never deletes anything.
   stage_a(lay)      decorator of both extract()s: clears a dead Stage A's src.next, checks, and deletes its own
                     src.next when it fails. stage_b does the first two for compile_game().
@@ -12,7 +12,9 @@
 usage: diskspace.py             free space and the size of every worktree (session.py worktrees adds their claims)
        diskspace.py --selftest
 """
-import functools, glob, os, shutil, subprocess, sys
+import functools, glob, json, os, shutil, subprocess, sys, threading
+
+import buildlock, paths, worker_run
 
 GB = 1024 ** 3
 # what a stage writes, in GB (measured 2026-12-17)
@@ -23,6 +25,8 @@ MARGIN = 1.0                                          # caches, logs, saves and 
 REFUSED = 4        # exit code of a refusal (gate-disk-refusal-message): rc 1 reads as a build killed from outside
 GAME_DIRS = ('override', 'music', 'movies', 'sounds', 'data')     # what Stage B clears before it writes
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RESERVATIONS = os.path.join(paths.MAIN, 'work', 'disk-reservations')
+_mutex = threading.Lock()
 
 
 def _parent(path):
@@ -87,21 +91,88 @@ def worktree_lines():
     return [f'  {gb:5.1f} GB  {w}' for gb, w in sizes]
 
 
-def shortage(needs):
+def _drive(path):
+    return os.stat(_parent(path)).st_dev
+
+
+def shortage(needs, reserved=None):
     """needs: [(path, GB)]. '' when every drive has its sum plus MARGIN free, else what is free and what is needed."""
     drives = {}
     for path, gb in needs:
         p = _parent(path)
-        first, total = drives.get(os.stat(p).st_dev, (p, 0))
-        drives[os.stat(p).st_dev] = (first, total + gb)
+        drive = _drive(p)
+        first, total = drives.get(drive, (p, (reserved or {}).get(drive, 0)))
+        drives[drive] = (first, total + gb)
     return '; '.join(f'{have:.1f} GB free, {gb + MARGIN:.1f} GB needed on the drive of {p}'
                      for p, gb in drives.values() if (have := free(p)) < gb + MARGIN)
 
 
-def check(what, needs):
-    """Exit when a drive has too little free space for `what`. Deletes nothing: the user picks what to drop."""
-    if short := shortage(needs):
-        refuse(what, short)
+def _live(row):
+    if 'lock' in row:
+        return not worker_run.dead(row['pid']) and buildlock.busy(row['lock'])
+    run = row['run']
+    if not os.path.isfile(run) or worker_run.gone(run):
+        return False
+    # A supervisor can die between start and spawning its first session.
+    rec = worker_run._read(run)
+    return 'session' in rec or not worker_run.dead(rec.get('supervisor', (0, None)))
+
+
+def _reserved(rows):
+    """A worker already budgeted for its builds. Count the larger of queued and
+    active bytes per checkout, game and drive. Independent builds add up."""
+    groups = {}
+    for row in rows:
+        for game, path, gb in row['needs']:
+            key = row['wt'], game, _drive(path)
+            pair = groups.setdefault(key, [0, 0])
+            pair['lock' in row] += gb
+    totals = {}
+    for (_, _, drive), pair in groups.items():
+        totals[drive] = totals.get(drive, 0) + max(pair)
+    return totals
+
+
+def admit(wt, needs, *, run=None, lock=None, stages=None):
+    """Check and publish together. Only live worker runs and held build locks
+    reserve space. A repeated stage replaces its own estimate under the lock."""
+    wt = os.path.normcase(os.path.abspath(wt))
+    ledger = os.path.join(RESERVATIONS, 'live.json')
+    with _mutex, buildlock.held(RESERVATIONS, 'disk admission', poll=.05, name='.admit.lock'):
+        rows = []
+        if os.path.exists(ledger):
+            with open(ledger, encoding='utf-8') as f:
+                rows = [r for r in json.load(f) if _live(r)]
+        if lock:
+            if stages == 'a' and any(r.get('lock') == lock and r.get('stages') == 'ab'
+                                     and r['needs'][0][0] == needs[0][0] for r in rows):
+                return ''  # the outer check already reserved the entire A+B peak
+            rows = [r for r in rows if r.get('lock') != lock]
+        if run:
+            rows = [r for r in rows if r.get('run') != run]
+        row = dict(wt=wt, needs=needs)
+        if lock:
+            row.update(lock=lock, stages=stages, pid=[os.getpid(), worker_run.created(os.getpid())])
+        elif run:
+            row.update(run=run)
+        # A build spends its checkout's allowance. Its sibling gate build still
+        # counts, but seeds and completed stages are already in the free reading.
+        reserved = _reserved(r for r in rows if r['wt'] != wt or 'lock' in r)
+        short = shortage([(p, gb) for _, p, gb in needs], reserved)
+        if not short and (lock or run):
+            with open(ledger + '.tmp', 'w', encoding='utf-8') as f:
+                json.dump(rows + [row], f)
+            os.replace(ledger + '.tmp', ledger)
+        return short
+
+
+def claim(wt, run=None):
+    # Claims and run records stay on main even with redirected worktrees and outputs.
+    needs = [('', wt, 0), ('', RESERVATIONS, 0)]
+    for env, folder, sizes in [('DS_WORK', 'work', SRC), ('DS_OUT', 'build', GAME)]:
+        root = os.environ.get(env) or os.path.join(wt, folder)
+        needs.extend((game, os.path.abspath(root), gb) for game, gb in sizes.items())
+    return admit(wt, needs, run=run)
 
 
 def refuse(what, short):
@@ -144,7 +215,9 @@ def clear_next(lay):
 
 def before_build(lay, stages):
     clear_next(lay)
-    check(f'{lay.name} Stage {" + ".join(stages.upper())}', build_needs(lay, stages))
+    needs = [(lay.name, p, gb) for p, gb in build_needs(lay, stages)]
+    if short := admit(CHECKOUT, needs, lock=buildlock.current_build(), stages=stages):
+        refuse(f'{lay.name} Stage {" + ".join(stages.upper())}', short)
 
 
 def stage_a(lay):
@@ -188,11 +261,65 @@ def clear_prove(out):
     return held - size(base)
 
 
+def _reservation_checks(tmp, ok):
+    from unittest.mock import patch
+    from concurrent.futures import ThreadPoolExecutor
+    me = sys.modules[__name__]
+    a, b = [os.path.join(tmp, name) for name in ('one', 'two')]
+    runs = [p + '.run' for p in (a, b)]
+    for run in runs:
+        worker_run.begin(run)
+    with patch.object(me, 'free', lambda p: WORKTREE + MARGIN):
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(claim, (a, b), runs))
+        ok('only one competing worker fits', sorted(map(bool, results)) == [False, True])
+        winner = results.index('')
+        wt, run = (a, b)[winner], runs[winner]
+        with buildlock.held(wt):
+            lock = buildlock.current_build()
+            ok('build spends its own queued budget', not admit(wt, [('ds1', wt, 3.3)], lock=lock, stages='ab'))
+            worker_run.end(run, True)
+            admit(wt, [('ds1', wt, 1.7)], lock=lock, stages='a')
+            ok('cancelled worker leaves active A+B covered during A',
+               bool(admit(tmp, [('ds2', tmp, 3)])))
+        ok('unlock and cancellation reclaim both', not claim(a))
+        worker_run.begin(run)
+        claim(wt, run)
+        worker_run.discard(run)
+        ok('discarded worker releases capacity', not claim(tmp))
+        worker_run.begin(run)
+        claim(wt, run)
+        with patch.object(worker_run, 'dead', return_value=True):
+            ok('supervisor died before spawning a session', not claim(tmp))
+        worker_run.discard(run)
+        with patch.object(me, '_drive', lambda p: int(p == a)):
+            ok('split drives each keep state margin', not admit(tmp, [('ds1', a, 6), ('ds2', b, 6)])
+               and bool(admit(tmp, [('ds1', a, 6.1), ('ds2', b, 1)])))
+        # A killed builder cannot execute Python cleanup. Its lock file remains.
+        code = ('import buildlock, diskspace as d, sys\n'
+                'd.RESERVATIONS, wt = sys.argv[1:]\n'
+                'd.free = lambda p: 7\n'
+                'with buildlock.held(wt):\n'
+                '    assert not d.admit(wt, [("ds1", wt, 3)], lock=buildlock.current_build())\n'
+                '    print("ready", flush=True)\n'
+                '    input()')
+        with subprocess.Popen([sys.executable, '-c', code, RESERVATIONS, a], cwd=os.path.dirname(__file__),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+            try:
+                ok('live builder blocks another process', child.stdout.readline().strip() == b'ready'
+                   and bool(claim(b)))
+            finally:
+                child.kill()
+        ok('crashed builder releases capacity', not claim(b))
+
+
 def selftest():
     """The real build entry points on throwaway folders with a faked free space."""
     import contextlib, io, tempfile
     from unittest.mock import patch
-    import build_ds2, build_game, paths
+    import buildstamp
+    with patch.object(buildstamp, 'snapshot', return_value={}):
+        import build_ds2, build_game
     fails, codes = [], []
 
     def ok(name, good, said=''):
@@ -214,11 +341,13 @@ def selftest():
             return str(e)
         return ''
 
-    def boom(*_a):
+    def boom(*_a, **_k):
+        put(left)  # simulate output synchronously, before any art jobs are started
         raise RuntimeError('boom')
 
     me = sys.modules[__name__]
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, patch.object(me, 'RESERVATIONS', os.path.join(tmp, 'ledger')):
+        _reservation_checks(tmp, ok)
         for lay, mod, srcdir in ((paths.DS1, build_game, 'SRCDIR'), (paths.DS2, build_ds2, 'DS2_SRCDIR')):
             n, work = lay.name, os.path.join(tmp, lay.name, 'work')
             at = {'src': os.path.join(work, n, 'src'), 'merged': os.path.join(work, n, 'merged'),
@@ -233,7 +362,7 @@ def selftest():
             left = os.path.join(at['src'] + '.next', 'dead')
             with patch.multiple(lay, **at), patch.object(build_game, 'WORK', work), patch.object(mod, srcdir, at['src']), \
                     patch.object(me, 'worktrees', lambda: [os.path.join(tmp, n)]), \
-                    patch.object(build_game.portraits, 'main', boom), patch.object(build_game.buildslots, '_timer', None):
+                    patch.object(build_game.buildslots, 'stage_start', boom):
                 with patch.object(me, 'free', lambda p: 0.3):
                     said = run(build_game.compile_game, lay)
                     ok(f'{n} Stage B refused with the sizes, previous game kept', kept() and '0.3 GB free, 2.6 GB needed'
