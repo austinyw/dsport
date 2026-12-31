@@ -4480,13 +4480,13 @@ WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks 
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
-def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
+def dispatch_guard(letter, kind, rng, host, armed_hostile=False, geom=areaproj.SHARED):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
     if host not in ('actor', 'sensor'):
         return None
     if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
-        r = 3 * max(rng or 0, 0)
+        r = geom.range_units() * max(rng or 0, 0)
         # DS runs sight scripts from the map update outside a fight only (they re-run while the sight
         # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
@@ -6762,7 +6762,8 @@ def translate_inits(ctx, regions, src_dir):
                              [A.trig_check(letter, oid, i + 1)])
                 continue
             else:
-                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
+                geom = areaproj.of(a, ctx.scale) if a is not None and hasattr(a, 'crop') else areaproj.SHARED
+                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight, geom)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:

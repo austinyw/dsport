@@ -1055,6 +1055,13 @@ def compile_game(lay=paths.DS1):
         buildslots.phase('areas')
         asrc = os.path.join(src, 'areas')
         anames = areasrc.compile_dir(asrc, lay.ovr, tra_ref, pool=pool)
+        iso_areas = sorted(a for a in anames if areaproj.is_iso(a))
+        if iso_areas:
+            blocks = baf.Compiler().compile(dscombat.baf(sgame, iso_areas), 'DSCOMBAT')
+            text = baf.write_bcs(blocks)
+            assert baf.same(blocks, baf.read_bcs(text))
+            with open(os.path.join(lay.ovr, 'DSCOMBAT.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+                f.write(text)
         print(f'  compiled {len(anames)} areas from {asrc}')
         if BIFC:
             buildslots.phase('area-art-pack')
