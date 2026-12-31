@@ -1125,7 +1125,7 @@ def selftest():
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
         # missile weapons: the slots tested are where actors.carried_items puts them (CRE word i = slottype.2da row i + 1)
-        rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da')).read().splitlines()[3:]]
+        rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da'), encoding='utf-8').read().splitlines()[3:]]
         slot = lambda w: int(rows[w + 1][0])
         assert (slot(items.LAUNCHER_WORD), slot(items.THROWN_WORD)) == (LAUNCHER_SLOT, THROWN_SLOT) and \
             tuple(map(slot, items.QUIVER_WORDS)) == QUIVER_SLOTS
@@ -1145,7 +1145,7 @@ def selftest():
         recs = os.path.join(paths.DS2_RECORDS if game == 'ds2' else paths.RECORDS, 'item_records.json')
         if os.path.exists(recs):
             heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
-                     for r in json.load(open(recs)) if items.heal_item(r, game == 'ds2') is not None}
+                     for r in json.load(open(recs, encoding='utf-8')) if items.heal_item(r, game == 'ds2') is not None}
             assert set(heals) == set(HEAL_ITEMS[game]), heals
             lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
             assert lv == sorted(lv, reverse=True), lv

@@ -4662,7 +4662,7 @@ def write_item_uses(ctx, bin_override):
     rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
     rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
     os.makedirs(bin_override, exist_ok=True)
-    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(rows) + '\n')
     return len(uses)
 
 

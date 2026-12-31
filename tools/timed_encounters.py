@@ -78,7 +78,7 @@ def scripts(src, game):
     safe = ['  CombatCounter(0)', '  !Detect([PC])'] + [
         f'  !Range(Player{i},32)' for i in range(1, 7)]
     for script, depart in [('DAYEXIT', NIGHT), ('NGTEXIT', DAY)]:
-        (folder / (script + '.baf')).write_text(leave(depart, safe), encoding='ascii')
+        (folder / (script + '.baf')).write_text(leave(depart, safe), encoding='ascii', newline='\r\n')
     # These walkers come from CreateCreature, with no ARE actor record.
     # Keep the scripted caravan arrival pair (208/209) and quest crowds.
     area, walkers = (('D1RG1A', (206, 207, 211)) if game == 'ds1'
@@ -87,7 +87,7 @@ def scripts(src, game):
         path = folder / f'DS{oid}.baf'
         if path.exists():
             prefix = leave(NIGHT, [f'  AreaCheck("{area}")'])
-            path.write_text(prefix + path.read_text(encoding='utf8'), encoding='utf8')
+            path.write_text(prefix + path.read_text(encoding='utf8'), encoding='utf8', newline='\r\n')
 
 
 def copies(game, override, strref):
