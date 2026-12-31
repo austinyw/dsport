@@ -3236,6 +3236,13 @@ class WalkBoxes:
     039D:0620 reads that cell from the same actor coordinates as the box check (GPL 205, row 55)."""
     WALKER = ('LastTrigger', 'Player1')              # the party moves as one figure
 
+    @classmethod
+    def walking(cls, env):
+        """A creature's box says nothing about Player1 or any other creature in the handler."""
+        if '_walk_creature' in env:
+            return env.get('getxy') == env['_walk_creature']
+        return env.get('getxy') in cls.WALKER
+
     def __init__(self, boxes, every=None):
         self.boxes, self.every, self.split = list(boxes), list(every or boxes), {}
 
@@ -3251,7 +3258,7 @@ class WalkBoxes:
 
     def test(self, dnf, op, walker):
         """The answer all boxes share to `cell[axis] op c` (bounds `dnf`; see `answer`), or None."""
-        if (not (GAME == 'ds1' and walker == 'Player1') and op in ('==', '!=') and
+        if (walker in self.WALKER and not (GAME == 'ds1' and walker == 'Player1') and op in ('==', '!=') and
                 all(self.answer(b, dnf) == (op == '!=') for b in self.every)):
             return None
         got = tuple(self.answer(b, dnf) for b in self.boxes)
@@ -3440,7 +3447,7 @@ def _pos_cmp(l, op, r, env, chunk):
                 f = scenery_cell_formula(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env)
                 if f is not None:
                     return f
-            if isinstance(c, int) and env.get('_walk_box') and env.get('getxy') in WalkBoxes.WALKER:
+            if isinstance(c, int) and env.get('_walk_box') and WalkBoxes.walking(env):
                 hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o, env['getxy'])
                 if hit is not None:
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
