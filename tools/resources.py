@@ -1,9 +1,8 @@
 r"""Shared machine limits for workers, verifiers, builds and harness runs (worker-resource-scheduler, 2026-12-17).
 
 Counts, each a set of OS locks a dead process gives back:
-  sessions  paths.SESSION_SLOTS   worker + verifier sessions of every workers.py (DS_SESSION_SLOTS). A worker holds its
-                                  slot from before it looks for a task until that task's verifier is done, so a
-                                  verifier never queues behind new work.
+  sessions  paths.SESSION_SLOTS   worker + verifier sessions of every workers.py (DS_SESSION_SLOTS). Workers release
+                                  their slots at gate handoff. Each verifier attempt acquires its own slot.
   pools     buildslots.SLOTS      Stage A build process pools (DS_POOL_SLOTS); Stage B pools take no slot, only memory
   gemrb     paths.GEMRB_SLOTS     hidden GemRB instances (DS_GEMRB_SLOTS)
 
