@@ -577,6 +577,11 @@ class ActorBuilder:
         for i, (name, art, record) in ({} if getattr(game, 'ds2', False) else STAND_INS).items():
             self.art[i] = art
             self.monsters[i] = {**self.monsters[record], 'rdff_id': i, 'name': name, 'carried': []}
+        # DS1 GPL 15@0bcb and 14@0702 give Castle Guards (55) identity 261.
+        # Direct CLONEs of 261 need the same gear and art, but their own script and id.
+        self.clone_templates = {} if game.ds2 else {261: 55}
+        for i, template in self.clone_templates.items():
+            self.monsters[i] = {**self.monsters[template], 'rdff_id': i}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
@@ -694,7 +699,7 @@ class ActorBuilder:
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         figure = self.art.get(oid)
-        art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
+        art = self.clone_templates.get(oid, oid) if figure is None else sprites.PC_FIGURE_OJFF + figure
         oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         if self.g.ds2 and oid in ANCHOR_OF:
