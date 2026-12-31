@@ -5592,7 +5592,7 @@ def walk_blocks(ctx, oid):
         if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
             # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
             # order forgets that it spoke once the party is gone.
-            order, act = (('FLEE', f'RunAwayFrom(Player1,{A.FLEE_TIME})') if (px, py) == C.FLEE_POINT else
+            order, act = (('FLEE', '\n    '.join(A.flee_actions('Myself'))) if (px, py) == C.FLEE_POINT else
                           ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
                           (f'TRANSFORM into object {py}',
                            f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
