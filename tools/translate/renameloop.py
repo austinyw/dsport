@@ -57,6 +57,12 @@ SHARED = 3         # copies of one id made by scripts (all named DS<id>) that an
 CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
 
+def chain_first(chunk, addr):
+    """GPL 14 calls @0702 for the first guard before the WHILE. CHAIN starts at Player1 and
+    includes that guard. Translating the call separately would give its orders to every 55."""
+    return C.GAME == 'ds1' and (chunk, addr) == (14, 0x06d3)
+
+
 def translate(ch, k, env, chunk, ctx):
     """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
     from translate import actions as A

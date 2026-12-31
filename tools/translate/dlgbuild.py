@@ -1069,7 +1069,7 @@ class DialogBuilder:
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_LOCAL':
-                if C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
+                if renameloop.chain_first(chunk, addr) or C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
