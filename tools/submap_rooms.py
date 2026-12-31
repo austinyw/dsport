@@ -1257,6 +1257,9 @@ class World:
                     block(ready + check, list(group))
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
             else:
+                if self.game == 'ds2' and r == 0x3a and 'ForceAIScript("DS285","DS254",2)' in acts:
+                    # Remember which GPL 96 removals predate this serving shift.
+                    acts = ['SetGlobal("DSSoupStart","GLOBAL",0)', 'AddGlobals("DSSoupStart","DSK3A_DS285")', *acts]
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n in sorted(self.crossers[r, p]):              # come from the other side: near nobody yet (script)
             for v in self.counts(n):
@@ -1443,6 +1446,12 @@ class World:
         for n, ctx in sorted(self.ctx.items()):            # the mail is numbered as it is met: never in a set's order
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
+                if self.game == 'ds2' and n == 'DS285' and 0x3a in regions:
+                    # 0.9.6 stores the original CRE name (DS254) but keeps the
+                    # SPECIFICS script. A reloaded runner can miss the room's
+                    # named DestroySelf. Check the same recall before resuming.
+                    t = ('IF\n  GlobalsGT("DSK3A_DS285","DSSoupStart")\nTHEN\n  RESPONSE #100\n'
+                         '    DestroySelf()\nEND\n\n' + t)
                 if t != self.dlgs.get(n, self.bafs.get(n)):
                     files[n] = t
         for r in regions:
