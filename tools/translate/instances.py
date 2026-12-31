@@ -210,6 +210,28 @@ def _removals_apart(part, counts, stem):
     return out
 
 
+def _impossible_hunt(part):
+    """GPL 245 forks again on status and presence after earlier tests of the
+    same actors. Reject a response only if every alternative of a clause is
+    negated by a mandatory test in this very block, before any actions run."""
+    if part[0] != 'block' or not any(',Attack(Player1))' in a for a in part[3]):
+        return False
+    tests = iter(line.strip() for line in part[1][1:-1])  # between IF and THEN
+    required, clauses = set(), []
+    for test in tests:
+        if test.startswith('OR('):
+            clause = [next(tests, '') for _ in range(int(test[3:-1]))]
+            if any(t.startswith('NextTriggerObject(') for t in clause):
+                return False
+            clauses.append(clause)
+        elif test.startswith('NextTriggerObject('):
+            next(tests, None)  # its Range is evaluated on another actor
+        elif test.lstrip('!').startswith(('HPLT(', 'StateCheck(', 'InMyArea(', 'Global(')):
+            required.add(test)
+    opposite = {t[1:] if t.startswith('!') else '!' + t for t in required}
+    return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -247,6 +269,8 @@ def _factor_baf(text, counts, stem):
     if state != 'raw':
         # Unclosed block (should not happen); fall back to simple expansion.
         return None
+    if core.GAME == 'ds2' and stem in ('DS433', 'DS434', 'DS465', 'DS467'):
+        parts = [p for p in parts if not _impossible_hunt(p)]
     if stem in ONE_PASS_AREAS:
         parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
     if stem == 'D2RG01':
@@ -506,7 +530,7 @@ def replace_loops(text):
     return dict(out)
 
 
-AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)')     # core.away_guard
+AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)(?:\s+!Global\("TNOWN","LOCALS",\d+\))+')  # core.away_guard
 
 
 def visit_copies(text, loops, names):
@@ -965,6 +989,7 @@ def _expand_text(text, counts, kind, stem):
         if factored is not None:
             return factored
     out, in_act, last = [], False, {}
+    pending = set()
     for line in text.split('\n'):
         s = line.strip()
         if kind == 'baf':
@@ -979,9 +1004,19 @@ def _expand_text(text, counts, kind, stem):
         else:
             if not in_act and 'DO ~' in line and not re.search(r'DO ~.*~', line):
                 in_act = True; last.clear()
+                pending.clear()
             elif in_act and s.startswith('~'):
                 in_act = False
             elif in_act:
+                # A dialog queues TRANSFORM on each old actor. Give those actors a
+                # turn before looking up a replacement (G0590001). A direct create
+                # would spawn extra copies at the speaker for absent instances.
+                if pending and (target := FIRST_ARG.match(s)) and int(target[2]) in pending:
+                    out.append(line[:len(line) - len(line.lstrip())] + 'SmallWait(2)')
+                    pending.clear()
+                    last.clear()
+                if (create := SELF_CREATE.match(s)) and int(create[2]) != int(create[4]):
+                    pending.add(int(create[4]))
                 if not repeated_allegiance(s, last):
                     out.extend(expand_line(line, counts))
                 continue

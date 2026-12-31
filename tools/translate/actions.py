@@ -2214,6 +2214,11 @@ def _installed_flis():
     return fli2mve.installed(paths.DS2_DATA)
 
 
+# DS1 GPL 47: the device's tenth roll and the successful leap through the
+# flames. The area script consumes the selected destination once.
+DEVICE_TRIPS = {(90, 70): 1, (17, 46): 2}
+
+
 def map_action(ins, env, chunk, ctx):
     from translate import renameloop
     group = renameloop.orders(ins, chunk, ctx)
@@ -2497,6 +2502,8 @@ def _map_action(ins, env, chunk, ctx):
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
                 env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
+                if C.GAME == 'ds1' and chunk == 47 and r == 0x27 and (tx, ty) in DEVICE_TRIPS:
+                    return [f'SetGlobal("DS47TRIP","MYAREA",{DEVICE_TRIPS[tx, ty]})'], None
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
@@ -2929,18 +2936,16 @@ def _map_action(ins, env, chunk, ctx):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
         if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
-            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
-            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
-            return ['TextScreen("D2CREDIT")'], None
-        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
-            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
-            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
+            # GPL 126: 5.FLI includes credits, its substitute stills need the cards. ds2req handles deaths.
+            screen = 'D2SAVE' if 5 in _installed_flis() else 'D2CREDIT'
+            return [f'TextScreen("{screen}")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
             # across the area change (only ambients reset), over the new region rather than blocking it.
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
-            if isinstance(line, int) and 0 < line < 50:
+            # Lines with a fallback page need the same resource check as rolled lines (DSExpr._intr).
+            if isinstance(line, int) and 0 < line < 50 and not (C.GAME == 'ds2' and line <= 38):
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)

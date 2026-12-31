@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, sight, spells, sprites, paths
 from ie import formats as F
-from vendor.ds1_parsers import rdff_entries
+from vendor.ds1_parsers import ds2_base_ac, ds2_character, rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 from translate.actions import allegiance_ea   # DS2: the record's allegiance -> the CRE's EA
 from translate.core import KIND_MARKS, ds2_specific     # CRE SPECIFIC: DS1 copy marks, DS2 factions
@@ -570,6 +570,11 @@ class ActorBuilder:
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
+        if getattr(game, 'ds2', False):
+            # Older DS2 extracts omit base_ac. Read the same field as a fresh dump.
+            for i, m in self.monsters.items():
+                if 'base_ac' not in m:
+                    m['base_ac'] = ds2_base_ac(ds2_character(game.objex.get('RDFF', i)))
         for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
             if i in self.monsters:
                 self.monsters[i] = {**self.monsters[i], 'classes': cls}
@@ -598,7 +603,7 @@ class ActorBuilder:
         self.psi_scripts = {}                        # DS1 psionic pool init scripts: name -> BAF (write_psi_scripts)
 
     def psi_script(self, m):
-        """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
+        """GENERAL-slot script of a monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
         DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
         read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. It waits while the creature walks
         with no enemy about (sight.SPARE_WALK). Named by set and PSP."""
@@ -607,11 +612,11 @@ class ActorBuilder:
         assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
         spare_walk = '\n  '.join(sight.SPARE_WALK)
         self.psi_scripts[name] = (
-            '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
+            f'// {"DS2" if self.g.ds2 else "DS1"} psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
             f'IF\n  Global("DSPSET","LOCALS",0)\n  {spare_walk}\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
             f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
             '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
-            + '\n'.join(dscombat.psi_check_blocks(s)))
+            + '\n'.join(dscombat.psi_check_blocks(s, self.g.ds2)))
         return name
 
     def write_psi_scripts(self, baf_dir):
@@ -751,11 +756,11 @@ class ActorBuilder:
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
-        # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
-        psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
+        # A special attack is independent of the psionic set and spends no PSP.
+        psi = creature_spells.psionic_powers(m, self.g.ds2) if m and oid not in self.invisible else []
+        psi_init = self.psi_script(m) if psi else ''
         if self.g.ds2 and oid not in self.invisible:
-            psi = mons_powers(m)      # the special-attack code's own power (ds2-monster-attack-powers)
-        psi_init = self.psi_script(m) if psi and not self.g.ds2 else ''
+            psi += mons_powers(m)
         resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         kind = None if self.g.ds2 else KIND_MARKS.get(oid)         # DS1: its copies' mark (translate.core.other_copy)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
@@ -764,9 +769,8 @@ class ActorBuilder:
                          if self.ea_from_records and m.get('allegiance') is not None and oid not in DS2_CALM else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else kind,
-                         # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
-                         # 'ac' already holds DEX on 19 records, ds1-pc-record-ac-dex); DEX: dexmod.2da
-                         ac=ds_ac(m.get('base_ac', m.get('ac', 10))) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
+                         # Both games start with character AC. GemRB applies DEX via dexmod.2da.
+                         ac=ds_ac(m.get('base_ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]

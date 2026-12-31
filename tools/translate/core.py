@@ -167,8 +167,14 @@ def away_name(oid):
 
 def away_guard(oid, handlers):
     """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
-    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
-    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
+    from translate import actions
+    # The rename protects the handoff before ActionOverride runs. Storage
+    # restores the CRE name, but preserves the copy's no-orders registration.
+    keys = [actions.own_key(ch, off) for ch, off, rng, *_ in handlers.get(('N', oid), ()) if rng == AWAY]
+    if not keys:
+        return []
+    return [f'!Name("{away_name(oid)}",Myself)',
+            *(f'!Global("{actions.own_var("N")}","LOCALS",{key})' for key in keys)]
 
 
 def resolve_aliases(acts):
