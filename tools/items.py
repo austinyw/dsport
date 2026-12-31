@@ -974,6 +974,10 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                 launcher = 0                                 # needs no launcher (a sling without the ammo bit)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
+            # DS takes missile APR from the weapon type, even for creatures. Opcode 1 (set)
+            # uses the CRE encoding. Keep it off ammo and melee weapons with a second header.
+            if kind == 4 or (kind == 2 and not ammo):
+                hit_fx.append(effect(1, F.apr_code(bt.attacks), 1))
             # ammo: 1 charge, removed silently when used up (CHG_NOSOUND); GemRB's Item::UseCharge never depletes a
             # header with 0 charges, and on a stack it counts the stack (Usages[0]), so each shot uses one arrow
             ex = ext_header(kind, 1, rng, sides, dice, bonus, dmg, dmg_type,

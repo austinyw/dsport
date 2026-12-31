@@ -5162,30 +5162,45 @@ def searched_copies(oid, text, spots):
 # DS2 scenery, placed several times but for 3235, whose field 7 a dialog counts: (region, object id). REQUEST 48/49 take the slot of the
 # clicked copy (gname[7]) and the field lies in that slot's own item record, so each pile of the Sultan's treasure has a
 # count of its own (GPL 63@0x06a2; .okf/reference/ds2-request-codes.md "Field 7 belongs to one copy")
-OWN_COUNT = {(59, oid) for oid in range(3231, 3236)}
-MOST_FINDS = 4                  # no pile counts further (GPL 63@0x0670)
+# Nonzero values a click can leave behind. Grates store flags (GPL 9), including
+# the high trap bit, and rusted chests use sparse trap states (GPL 325).
+GRATE_STATES = tuple(v for v in range(1, 256) if not v & 8)
+OWN_COUNT = {
+    **{(0x3B, oid): range(1, 5) for oid in range(3231, 3236)},  # GPL 63@0x0670
+    (0x43, 1344): (1, 2, 3),
+    (0x43, 3090): GRATE_STATES,
+    (0x43, 3091): GRATE_STATES,
+    (0x3E, 3514): (1,),
+    (0x3A, 5099): range(1, 7),
+    (0x45, 5508): (1, 10, 99),
+    (0x39, 5847): (1,),
+}
 
 
-def own_count_blocks(oid, j):
+def own_count_blocks(oid, j, values):
     """Top blocks of the info point of copy `j` of an OWN_COUNT object. The handler and its dialogs keep reading
     F7_<oid>; C7_<oid> says whose count that is (copy + 1), and that copy keeps F7_<oid>_<copy> up to date. A click on
     another copy loads that one's, a number at a time: AddGlobals is queued in a script, and the handler's blocks test
     the count in this very pass."""
+    import doors
     f7, own, whose, click = C.field7_name(oid), f'{C.field7_name(oid)}_{j}', f'C7_{oid}', 'WalkedToTrigger([ANYONE])'
     gone = A.clicked_gone_var(oid)
 
     def block(tests, acts):
         return ('IF\n' + ''.join(f'  {t}\n' for t in tests) + 'THEN\n  RESPONSE #100\n'
                 + ''.join(f'    {a}\n' for a in acts) + '    Continue()\nEND\n\n')
+    # Before the first click F7 may already hold a value (e.g. an open grate).
     other = [click, f'!Global("{whose}","GLOBAL",{j + 1})']
+    if oid not in range(3231, 3236):
+        other.append(f'!Global("{whose}","GLOBAL",0)')
     return (f'// copy {j} of object {oid} has its own field 7 (bafbuild.OWN_COUNT)\n'
             + block([f'Global("{gone}","GLOBAL",1)', f'Global("{whose}","GLOBAL",{j + 1})'],     # actions.PILE_GONE
-                    [f'SetGlobal("{gone}","GLOBAL",0)', A.POINT_OFF])
+                    [f'SetGlobal("{gone}","GLOBAL",0)', f'AmbientActivate("{doors.picture_name(oid)}",0)', A.POINT_OFF])
             + block([f'Global("{whose}","GLOBAL",{j + 1})', f'!GlobalsEqual("{own}","{f7}")'],
                     [f'SetGlobal("{own}","GLOBAL",0)', f'AddGlobals("{own}","{f7}")'])
             + block(other, [f'SetGlobal("{f7}","GLOBAL",0)'])
             + ''.join(block(other + [f'Global("{own}","GLOBAL",{v})'], [f'SetGlobal("{f7}","GLOBAL",{v})'])
-                      for v in range(1, MOST_FINDS + 1))
+                      for v in values)
             + block([click], [f'SetGlobal("{whose}","GLOBAL",{j + 1})']))
 
 
@@ -6790,6 +6805,12 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, hkey, (order - 0.05, before))
                 if behind:
                     add(blocks, hkey, (order - 0.04, behind))
+            # Move2 can take the pendant encounter while Dariya's range test is pending.
+            # Drop that pass when disarmed, before it can start a second accusation.
+            if (C.GAME, letter, oid, ch, off) == ('ds2', 'L', 81, 39, 0x00c8):
+                add(blocks, hkey, (order - 0.05,
+                    f'IF\n  !{var}\n  GlobalGT("{h.pc}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{h.pc}","GLOBAL",0)\nEND\n\n'))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else with_party,
@@ -6957,14 +6978,15 @@ def translate_inits(ctx, regions, src_dir):
                 copied = searched
             if ctx.game == 'ds2' and k in OWN_COUNT:
                 counted = copied or (lambda j, loot, text=text: text)
-                copied = lambda j, loot, oid=oid, counted=counted: own_count_blocks(oid, j) + counted(j, loot)
+                copied = lambda j, loot, oid=oid, counted=counted, values=OWN_COUNT[k]: (
+                    own_count_blocks(oid, j, values) + counted(j, loot))
             inside = ctx.game == 'ds2' and oid in A.CONTENTS
             if inside:
                 rest = copied or (lambda j, loot, text=text: text)
                 copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
             if ctx.game == 'ds2' and (len(ks) > 1 or any(ks)):
                 import doors
-                # point_turn_blocks names the first picture. Only hide the vein mined at this point.
+                # point_turn_blocks and own_count_blocks name the first picture. Hide only this copy.
                 if oid in doors.PICTURES.get(rid, ()):
                     shared = copied or (lambda j, loot, text=text: text)
 

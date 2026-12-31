@@ -1000,7 +1000,8 @@ class DialogBuilder:
                         # it forks every pass; a script runs it (bafbuild, from the dialog's host scripts)
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
-                if n == 'IF' and f[0] != 'const' and (end :=condstore.silent(self, chunk, k, tgt)):
+                register_if = n == 'IF' and addr in condstore.REGISTER_IFS.get((C.GAME, chunk), ())
+                if n == 'IF' and not register_if and f[0] != 'const' and (end := condstore.silent(self, chunk, k, tgt)):
                     if self.collapse or not self.fork_conds:
                         acts = condstore.region(self, chunk, addr, end, env, actions)
                         if acts is not None:                # an IF that only assigns constants: no fork
@@ -1008,7 +1009,7 @@ class DialogBuilder:
                     else:
                         self.saw_conds = True
                 called = n == 'IF' and addr in condstore.CALLED_IFS.get((C.GAME, chunk), ())
-                forked = n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ())
+                forked = register_if or (n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ()))
                 if (self.collapse or called) and not forked and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     flags = self.loop_tests(chunk, addr, stack) if written else set()
@@ -3147,6 +3148,10 @@ class DialogBuilder:
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
         if C.GAME == 'ds2':
             self.max_actions = CHUNK_MAX_ACTIONS.get(chunk, MAX_ACTIONS)
+            if self.name == 'S02765C8':
+                # Ptar's field 25 branches push this caller past 600k. The next try
+                # assumes the tests of GF095 and GN003 at 46@0181 and @01e0.
+                self.max_actions = 1000000
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
