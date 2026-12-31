@@ -5113,6 +5113,30 @@ def scenery_ids(ctx, rid):
     return cache[rid] - set(ctx.creatures) - set(getattr(ctx, 'click_host', {}).values())
 
 
+def bottle_wind(ctx):
+    """S0170660 requests the wind at the nearest 1106 (GPL 17@04b0)."""
+    area = ctx.areas[0x1d]
+    geom = areaproj.of(area, ctx.scale)
+    cells = placed_cells(area, 1106)
+    # Each placement's nearest cells form one interval per row. Merge equal
+    # intervals vertically to keep the dialog's OR lists short. ETAB order breaks ties.
+    x0, y0, x1, y1 = geom.crop
+    boxes = collections.defaultdict(dict)
+    for y in range(y0 // C.CELL_PX, (y1 - 1) // C.CELL_PX + 1):
+        spans = {}
+        for x in range(x0 // C.CELL_PX, (x1 - 1) // C.CELL_PX + 1):
+            cell = min(cells, key=lambda p: (p[0] - x)**2 + (p[1] - y)**2)
+            spans.setdefault(cell, [x, x])[1] = x
+        for cell, (l, r) in spans.items():
+            boxes[cell].setdefault((l, r), [l, r, y, y])[3] = y
+    paths = []
+    for cell, bounds in boxes.items():
+        near = C.in_boxes('Player1', bounds.values(), geom)
+        _, x, y = ctx.point(0x1d, *cell)
+        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])']))
+    return blocks_baf(paths, ['Global("DS1WIND","GLOBAL",1)'], tail=['SetGlobal("DS1WIND","GLOBAL",0)'])
+
+
 def placed_cells(a, oid):
     """DS cells (x, y) of the ETAB placements of object `oid` in area `a` (what GETXY returns for one)."""
     if a is None or not hasattr(a, 'region'):
@@ -6328,6 +6352,8 @@ def translate_inits(ctx, regions, src_dir):
             h.usewith_item, h.carried_pair = other, True
         h.actor = 'pc'
         hu = h.build_handler(ch, off)
+        if ctx.game == 'ds1' and rid == 0x1d and oid == 30042:
+            blocks.setdefault(('area', rid), []).append((-2, bottle_wind(ctx)))
         head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
                 f'{len(h.todo)} TODO(s).')
         blocks.setdefault(('area', rid), []).append((-2, units_baf(
