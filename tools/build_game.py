@@ -17,6 +17,7 @@ Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-
   a, ab: then region ids (hex), or --full for every region. With neither, a worktree builds its task's regions
   (partialstage.py) and the main checkout every region.
   r: Stage A's rule tables only (refresh_rules), after a change to tools/rules.py's table output alone.
+  --selftest: check feedback strrefs across reserved TLK entries without building a game.
   Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
   `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
 """
@@ -25,7 +26,7 @@ from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 if __name__ == '__main__':   # before the slow imports: --help or a wrong argument ends here, nothing written
     import partialstage
-    stage, rest = partialstage.arguments(sys.argv[1:], __doc__, ('a', 'b', 'ab', 'r', 'rb'))
+    stage, rest = partialstage.arguments(sys.argv[1:], __doc__, ('a', 'b', 'ab', 'r', 'rb', '--selftest'))
 import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
@@ -261,6 +262,7 @@ def feedback_refs(strref, game):
     """strings.2da placeholder (row name) -> strref, for the texts above."""
     refs = {row: strref(text) for row, text in FEEDBACK.items()}
     refs['MAYNOTREST'] = strref(MAY_NOT_REST[game])
+    strref.make_room(len(BACKSTABS))
     stabs = [strref(text) for text in BACKSTABS]
     assert stabs == list(range(stabs[0], stabs[0] + len(stabs))), f'backstab strrefs not in a row: {stabs}'
     refs['STR_BACKSTAB_DOUBLE'] = stabs[0]
@@ -282,6 +284,14 @@ class Tlk:
             self.strings.append(text); self.ref[text] = len(self.strings) - 1
         return self.ref[text]
 
+    def make_room(self, count):
+        """Leave the next count slots free of reserved strrefs, padding only a split run."""
+        for i in sorted(self.reserved):
+            start = len(self.strings)
+            if start <= i < start + count:
+                self.strings.extend([''] * (i - start))
+                self.strings.append(self.reserved[i])
+
     def pad_reserved(self, end):
         """Pad with empty entries to `end` strings, then give each reserved strref its text."""
         self.strings += [''] * max(0, end - len(self.strings))
@@ -291,6 +301,31 @@ class Tlk:
 
     def write(self, path):
         open(path, 'wb').write(F.write_tlk(self.strings))
+
+
+def selftest():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'dialog.tlk'
+        for game in ('ds1', 'ds2'):
+            # Preload ordinary feedback so its allocation cannot skip a reserved slot first.
+            before = [*FEEDBACK.values(), MAY_NOT_REST[game]]
+            for start in range(9367, 9375):
+                strings = before + [''] * (start - len(before))
+                for i, text in ((9371, 'first'), (9372, 'second')):
+                    if i < start:
+                        strings[i] = text
+                path.write_bytes(F.write_tlk(strings))
+                tlk = Tlk(path)
+                tlk.reserved = {9371: 'first', 9372: 'second'}
+                base = feedback_refs(tlk, game)['STR_BACKSTAB_DOUBLE']
+                assert base == (9373 if 9368 <= start <= 9372 else start), (game, start, base)
+                tlk.pad_reserved(9400)
+                assert tlk.strings[9371:9373] == ['first', 'second']
+                assert tlk.strings[base:base + 4] == BACKSTABS
+    print('feedback strrefs OK')
 
 
 def read_kv(path):
@@ -1201,6 +1236,8 @@ def write_cfgs(lay):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
+    if stage == '--selftest':
+        sys.exit(selftest())
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
             import stageseed
