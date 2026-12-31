@@ -371,6 +371,9 @@ def _DialogItemWindow (slot_item, pc):
 	if not var.upper ().startswith ("IU"):
 		_dialog_item_window (slot_item, pc)
 		return
+	if var.upper () == "IU30120":
+		import DSExpr
+		DSExpr.MetalPiles ()
 	GemRB.SetGlobal (var, GemRB.GetCurrentArea (), 1)
 	win = GemRB.GetView ("WIN_INV")
 	if win:
