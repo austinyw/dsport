@@ -1,4 +1,4 @@
-"""DS2: the palette of the objects scripts create (ds2-rg37-magenta-blob).
+"""The palette of objects scripts create (ds2-rg37-magenta-blob, ds1-spawned-object-region-palette).
 
 DS draws every sprite with the live region palette. An object a region places gets that region's palette
 (actors.ActorBuilder.add_to_area); one that only a script creates (CLONE/TRANSFORM) got the world palette, PAL 1000
@@ -19,7 +19,7 @@ import sprites
 MAGENTA = (252, 0, 252)                                # an unfilled slot of a DS2 palette
 CREATE = re.compile(r'CreateCreature\w*\("D1C(\d{5})"')
 DLG_REGION = re.compile(r'\(region ([0-9A-F]+)\)')     # a .d file's first line (driver)
-SCRIPT = re.compile(r'D2RG([0-9A-F]{2})|(?:DS|W)(\d+)$')
+SCRIPT = re.compile(r'D[12]RG([0-9A-F]{2})|(?:DS|W)(\d+)$')
 
 
 def spawn_regions(src, homes):
@@ -73,11 +73,14 @@ class Palettes:
 
     def pick(self, oid, rids):
         """(palette, cycle ranges) for object `oid` created in regions `rids`: one sprite serves them all, so the
-        region whose palette draws the fewest of its pixels magenta, the lowest id among equals. (None, None),
+        lowest region id (in DS2 first minimise magenta pixels). (None, None),
         the world palette, without a known region."""
         rids = sorted(r for r in rids if r in self.regions)
         if not rids:
             return None, None
+        if not self.g.ds2:
+            rid = rids[0]
+            return self.regions[rid].pal, list(sprites.BOOT_CYCLES) + sprites.region_cycles(self.g.resource, rid)
         rid = min(rids, key=lambda r: self.magenta(oid, self.regions[r].pal))
         return self.regions[rid].pal, sprites.ds2_cycles(rid)
 
