@@ -6819,6 +6819,12 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, hkey, (order - 0.05, before))
                 if behind:
                     add(blocks, hkey, (order - 0.04, behind))
+            # Move2 can take the pendant encounter while Dariya's range test is pending.
+            # Drop that pass when disarmed, before it can start a second accusation.
+            if (C.GAME, letter, oid, ch, off) == ('ds2', 'L', 81, 39, 0x00c8):
+                add(blocks, hkey, (order - 0.05,
+                    f'IF\n  !{var}\n  GlobalGT("{h.pc}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{h.pc}","GLOBAL",0)\nEND\n\n'))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else with_party,
