@@ -278,6 +278,7 @@ WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
     102: (0x0192,), 109: (0x00FA,),
     21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079, 0x00BA), 164: (0x02AD,),
     244: (0x00E4, 0x0106, 0x095A), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
+TUNNEL_ROLL = ('ds2', 244, 0x095A)
 MAX_WAITS = 40              # such pages in one dialog
 
 # GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
@@ -1106,7 +1107,8 @@ class DialogBuilder:
                     addr = nxt_case; continue
                 test = C.case_test(cexpr, ins.args[0], env, chunk)
                 env2 = dict(env); env2[key] = (cexpr, True)
-                if self.collapse and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
+                if self.collapse and (C.GAME, chunk, ins.addr) != TUNNEL_ROLL and self.has_random(
+                        self.cond_of(test, env, chunk, ins, quiet=True)):
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
                     self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
                     env = env2; addr = nxt; continue
@@ -1610,11 +1612,15 @@ class DialogBuilder:
         """A condition no trigger expresses, computed at run time (translate/runtime.py): the call goes into the
         transition's actions, and a page of its own (dsrc.HELPER) tests the result, as after an arithmetic write
         (`branch`). None: a trigger does it, or it can't be computed."""
-        try:
-            C.formula(cond_e, env, chunk)
-            return None
-        except C.Untranslatable:
-            pass
+        # Collapsed tries can express the first case as RandomNum(8,1).
+        # That would roll independently of GN124 and collapse the next case.
+        # Compute the comparison against the saved roll even in those tries.
+        if not (self.collapse and (C.GAME, chunk, ins.addr) == TUNNEL_ROLL):
+            try:
+                C.formula(cond_e, env, chunk)
+                return None
+            except C.Untranslatable:
+                pass
         got = R.test(cond_e, env, chunk, ins.addr, self.ctx, self.chunk(chunk).ins)
         acts = None if got is None else R.before_page(actions, got[0], got[2])
         if got is not None and acts is None and (first := counts_first(actions, got[2])) is not None:
@@ -1628,7 +1634,7 @@ class DialogBuilder:
             return None
         # A journey can outlast the helper's timer. Roll and compare before it starts.
         early_roll = False
-        if waits and (chunk, ins.addr) == (244, 0x095A):
+        if waits and (C.GAME, chunk, ins.addr) == TUNNEL_ROLL:
             first = counts_first(actions, got[2], got[2])
             if first is not None:
                 acts = R.before_page(first, got[0], got[2])
