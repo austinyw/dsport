@@ -1478,6 +1478,11 @@ def static(e, env, chunk):
             except TypeError:
                 acc = int(acc == rhs) if op == '==' else int(acc != rhs) if op == '!=' else UNKNOWN
         return acc
+    # GPL 15's LOOK and GPL 1's nest reward call a talk with an info point as target.
+    # GET_FIELD returns 0x270f for a field absent from the record (DS2 ovr35+0x2327).
+    if GAME == 'ds2' and chunk == 24 and t == 'call' and e[1].name == 'REQUEST' and e[1].addr == 7 \
+            and env.get('_click_owner') in (2994, 3308):
+        return 9999
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         if is_used_id(e) and env and env.get('_click_gname7') \
@@ -4962,6 +4967,12 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    # Halla's talk selects her via SET_OTHER or a nearby lookup (240@20c3).
+    # Surrakina's (254) reads OTHER1 without setting it. Use the speaker there.
+    if GAME == 'ds2' and chunk in (240, 254) and l[1] == ('special', 0x20 + REG_OTHER1) \
+            and path == ('ds2', 77) and op == '==' and r == ('num', 7):
+        speaker = '"DS95"' if chunk == 240 else '"DS10"'
+        return ('lit', f'Specifics({speaker},7)')
     if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
         f = other1_formula(l, op, r, env, chunk)
         if f is not None:

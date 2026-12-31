@@ -867,6 +867,9 @@ class InitBuilder:
                     self.tells_copy = True
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
+        # The nest's reward page calls GPL 3 and then GPL 24 with the clicked object still in gname[7].
+        if C.GAME == 'ds2' and env.get('_click_owner') == 3308 and key[1] == 1:
+            regs['_click_owner'] = 3308
         if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
             regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
