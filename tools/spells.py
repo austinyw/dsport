@@ -111,6 +111,7 @@ def cure_disease():
 
 # SPIN id: (name, type, level, DS range, levelled, effects(level) -> [effect]); names from SPIN (catalogue)
 SPELLS = {
+    42: ('Confusion', WIZARD, 4, 200, True, lambda L: [cond(128, (2 + L) * ROUND, sb=-2)]),
     9: ('Magic Missile', WIZARD, 1, 720, True,      # ((lvl+1)/2) missiles of 1d4+1, no save
         lambda L: [dmg(1, 4, 1) for _ in range(min((L + 1) // 2, 5))]),
     19: ("Melf's Acid Arrow", WIZARD, 2, 800, False,  # 2d4 acid (DS Acid condition: not ported)
@@ -334,7 +335,7 @@ def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
 
 
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
-AREA = {23: ('B', 40), 28: ('B', 80), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
+AREA = {23: ('B', 40), 28: ('B', 80), 42: ('B', 240), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
 PAF_CONE, PEF_WALL, PSF_IGNORE_CENTER = 0x800, 0x8000, 16
 LINE_LENGTH = 4    # a line's length / its width (DS area template 13: width 2, length 8; 612E:2A99)
 WALL_DELAY = 30    # ticks a wall target is immune after its hit; the wall itself lasts Delay * count 0 = one pass
@@ -351,6 +352,7 @@ PX_PER_SIXTEENTH = areaproj.SHARED.length(1)   # one original pixel, shared SPL 
 # BVOC id). Per spell, not per element: Fireball and Cone of Cold sound 95, Magic Missile and Lightning Bolt 97.
 # SPIN id: (FX object, BVOC id)
 HIT_FX = {9: (8211, 97), 19: (8200, 94), 23: (8307, 96), 28: (8405, 95), 33: (8210, 97), 46: (8412, 97),
+          42: (8302, 96),
           54: (8213, 98), 59: (8420, 95), 73: (8300, 97), 79: (8302, 95), 87: (8302, 96), 96: (8300, 98),
           98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98),
           72: (8309, 98), 95: (8307, 98), 97: (8307, 98), 113: (8309, 98), 119: (8307, 95), 136: (8309, 98)}
@@ -544,9 +546,29 @@ def ds2_return_to_earth(L):
     return [dict(apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, DS2_RETURN_SPL), save='spells')]
 
 
+def vampiric_touch(L):
+    """As Life Draining, pair the damage and temporary HP on the target's single percentile roll.
+    Round cumulative Nd6 probabilities so the bands still cover exactly 0..99."""
+    counts = [1]
+    for _ in range(max(1, L // 2)):
+        counts = [sum(counts[max(0, k - 6):k]) for k in range(len(counts) + 6)]
+    fx = []
+    lo = 0
+    for k, count in enumerate(counts):
+        if count:
+            hi = round(100 * sum(counts[:k + 1]) / sum(counts))
+            if hi > lo:
+                for e in (dmg(0, 0, k), apply_if(SPLPROT_ANY, 0, f'DSVAMP{k}')):
+                    fx.append(dict(e, prob=(hi - 1, lo)))
+                lo = hi
+    return fx
+
+
 def ds2_subs():
-    """{resref: [effect]} of the sub-spells the DS2 priest spells cast by opcode 326."""
+    """{resref: [effect]} of the sub-spells DS2 spells cast by opcode 326."""
     out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
+    for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
+        out[f'DSVAMP{k}'] = [on_caster(buff(18, HOUR, p1=k))]
     for L in range(1, MAX_LEVEL + 1):
         for ally, by in ((True, 1), (False, -1)):
             out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
@@ -577,6 +599,18 @@ DS2_PARTY_BOOK = set(range(116, 128)) | {
 # door wards of air and water (GPL 137@0x01d9), the gate of air (GPL 125@0x010f); task ds2-ward-door-water-air
 DS2_TRAP_SPELLS = {144, 173}
 DS2_SPELLS = {
+    # Charged items. DS2 SPIN 85 has 2d8+1 fire damage even on a successful save vs death.
+    2: ('Burning Hands', WIZARD, 1, 40, True, lambda L: [dmg(1, 3, 2 * L, 'fire', 'spells')]),
+    19: ('Acid Arrow', WIZARD, 2, 800, False, same(19)),
+    26: ('Blink', WIZARD, 3, -1, True, lambda L: [buff(BLINK_OP, L * ROUND, p2=1)]),
+    39: ('Vampiric Touch', WIZARD, 3, -2, True, vampiric_touch),
+    53: ('Stone Skin', WIZARD, 4, -2, True, lambda L: rolled(4, lambda k: buff(218, HOUR, p1=k + L // 2))),
+    55: ('Wall of Fire', WIZARD, 4, 180, True, lambda L: [dmg(2, 6, L, 'fire')]),
+    62: ('Dominate', WIZARD, 5, 0, True, lambda L: [cond(5, FIGHT, sb=-2)]),
+    73: ('Disintegrate', WIZARD, 6, 0, True, lambda L: [dmg(0, 0, 10000, save='spells', half=False)]),
+    85: ('Finger of Death', WIZARD, 7, 240, False,
+         lambda L: [dmg(0, 0, 10000, save='spells', half=False), dmg(2, 8, 1, 'fire')]),
+    100: ('Power Word Blind', WIZARD, 8, 0, True, lambda L: [cond(74, 0, None, timing=1)]),
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
     # p263). fx_set_charmed_state skips a target whose GENERAL is not param1: HUMANOID, which actors.cre_general
@@ -720,6 +754,7 @@ DS2_SPELLS = {
 }
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
 DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
+           19: 1, 26: 11, 53: 96, 62: 20, 100: 10,
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
            # the party book: Cursed, Invisible to Undead, Protected vs Evil (121 and 123 not ported), Afraid removed
@@ -819,6 +854,7 @@ def cond_spls():
 # rules). The book's 1 creature/level cap, closest to the centre first, is not ported (GemRB's area projectiles
 # have no count).
 DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('B', 120),
+            2: ('C', 40), 55: ('W', (0, 80)), 100: ('B', 60),
             181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40),
             8: ('B', 40), 17: ('B', 80), 25: ('B', 80), 120: ('B', 160), 141: ('B', 60), 151: ('B', 120),
             229: ('B', 480), 230: ('B', 120), 231: ('B', 120), 91: ('C', 40), 131: ('C', 40),
@@ -837,17 +873,18 @@ DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('
 # 209 (target 2, template 82) is a circle as wide as the points are apart: radius 240 / 2. Incendiary Cloud 94
 # (target 1, template 52: width 1, length 2, a quarter turn) is a box 2 x 80 across the facing, 80 along it.
 # Chain Lightning 70 (template 45) is Cone of Cold's cone (5, 2).
-DS2_WALL_THICKNESS = {101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
+DS2_WALL_THICKNESS = {55: 60, 101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
 TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
 # (dice averaged). GemRB: a burst explodes again every round (Delay, explosion count), a wall re-hits each of
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
-DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
+DS2_LASTING = {55: lambda L: L, 94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164}   # and a summons, by the caster
+DS2_SELF = {13, 14, 26, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164}   # and a summons, by the caster
 DS2_SELF_AREA = {187}   # range 0: an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
+                       62: 20, 73: 60, 100: 60,
                        64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120, 146: 120, 160: 120}
 DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power records (opends extract-catalogue)
 
@@ -960,7 +997,7 @@ SPELLS.update({
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
              8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
-FIXED_CONES = {('ds1', 5)}   # a cone whose area does not grow with the level (Cone of Cold's does)
+FIXED_CONES = {('ds1', 5), ('ds2', 2)}   # a cone whose area does not grow with the level (Cone of Cold's does)
 SELF = {10, 20, 39, 45, 48, 66, 67, 80}   # DS1 spells aimed at the caster (DS target 7); a summons by the caster
 RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
 HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: (8309, 97), 25: (8421, 98),
@@ -1833,6 +1870,7 @@ def selftest_ds2():
     if rules:
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
         want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS
+        want |= {2, 19, 26, 39, 53, 55, 62, 73, 85, 100}  # charged items
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
