@@ -2328,6 +2328,10 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if (ctx.game, chunk, ins.addr) == ('ds2', 45, 0x0614):
+            # Magnolia's exit runs both on her no-orders and on the end of combat
+            # (2975). It is her walk to (124,88) that ends with TELEPORT(4).
+            C.set_register(env, C.REG_OTHER, '"DS4"', 4)
         if (C.GAME, chunk, ins.addr) in CLICKED_CELLS:          # gname[1..3] = the cell of the clicked copy
             src = CLICKED_CELLS[(C.GAME, chunk, ins.addr)][1]
             for k in C.GETXY_KEYS:
@@ -2359,6 +2363,12 @@ def _map_action(ins, env, chunk, ctx):
             # An object only the game knows by its id, and nothing tells Python where an actor stands. The statement does
             # nothing but fill gname[1..3]: each reader of the cell has its own TODO, but GOXY to the object's own cell
             env[C.CELL_OF] = src[2] if src[0] == 'var' and src[1] == 'gname' else -1
+        if (ctx.game, chunk, ins.addr) == ('ds2', 29, 0x039c):
+            # Ptar can move before "Ergo! Gorik!" (0479), even across a script/dialog cut.
+            from translate import runtime
+            saved = runtime.store('DSPTARX', ('var', 'gname', 1), env, chunk, ctx)
+            if saved:
+                return saved[0], None
         return [], None
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
@@ -2919,12 +2929,9 @@ def _map_action(ins, env, chunk, ctx):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
         if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
-            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
-            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
-            return ['TextScreen("D2CREDIT")'], None
-        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
-            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
-            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
+            # GPL 126: 5.FLI includes credits, its substitute stills need the cards. ds2req handles deaths.
+            screen = 'D2SAVE' if 5 in _installed_flis() else 'D2CREDIT'
+            return [f'TextScreen("{screen}")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
