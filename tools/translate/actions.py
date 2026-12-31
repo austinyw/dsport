@@ -442,6 +442,15 @@ def ds2_missile(ins, env, chunk, ctx):
         acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
     elif healed:
         acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
+    elif at_object and tgt and sid in spells.DS2_CREATURE_MISSILES and (
+            tgt != 'Player1' or (chunk, ins.addr) == (126, 0x06D0)):  # unrolled GETPARTY includes Player1
+        # GPL 98 immediately deals 500 damage to the same creature. Leave the kill to that order.
+        if chunk == 124 and sid in (241, 43):
+            # The door is outside, but the clone is created in D24401. Send these
+            # orders with the clone's HUNT so submap_rooms queues them after creation.
+            acts.append(f'ActionOverride({tgt},ApplySpellRES("{spells.record_res(sid)}",Myself))')
+        elif (chunk, ins.addr) != (98, 0x17D7):
+            acts.append(f'ApplySpellRES("{spells.record_res(sid)}",{tgt})')
     elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
@@ -1999,10 +2008,17 @@ def away_loop(ch, k, env, chunk, ctx):
     ctx.entity_handler('N', oid, to, off, C.AWAY, noorders.name)
     env[C.var_key(done.args[0], chunk)] = 0
     C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    if chunk == 119 and oid == 242:
+        # The projected retreat from the dais lands beyond closed doors. Start
+        # toward the rear gate inside the hall. GPL 74 continues FLEE from there.
+        _, px, py = ctx.point(ctx.region, 50, 61)
+        flight = _who_actions(who, f'MoveToPoint([{px}.{py}])')
+    else:
+        flight = flee_actions(who)
     return [f'SetGlobal("{C.var_name(*done.args[0][1:3], chunk)}","GLOBAL",0)',
             f'SetScriptName("{C.obj_script_name(oid)}",{who})',
             f'ActionOverride({who},SetGlobal("{own_var("N")}","LOCALS",{own_key(to, off)}))',
-            *flee_actions(who)]
+            *flight]
 
 
 NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
@@ -3012,6 +3028,11 @@ def _map_action(ins, env, chunk, ctx):
                 # of other handlers, orders without a NOORDERS handler: task narrator-blocks-go-party
                 return (_order(ins.args[1], 'GO', env, chunk, ctx) +
                         [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.PARTY_POINT)})']), None
+            if C.GAME == 'ds1' and chunk == 119 and who == '"DS242"' and tgt == '"DS10"':
+                # The way through gates 1151 and 1147 to the occupied temple needs
+                # IE_NPCBUMP, or GO ends at spawn and NOORDERS reports from there.
+                return (_order(ins.args[1], 'GO', env, chunk, ctx) +
+                        [f'ChangeStat({who},190,1,FALSE)'] + _who_actions(who, f'MoveToObject({tgt})')), None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:

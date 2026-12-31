@@ -40,6 +40,7 @@ Usage: spells.py <override dir> writes them (the build calls write()); spells.py
 """
 import os
 import struct
+import areaproj
 import sys
 
 ROUND = 6                       # seconds
@@ -231,7 +232,8 @@ def request_subs():
     # weapon speed - IE_PHYSICALSPEED + (d6 - 4), clamped to 0-10 (Actor::PerformAttack): +13 / -13 gives 0 / 10
     return {'DSFSTR0': [buff(190, R.FIRST_STRIKE_SECS, 13)], 'DSFSTR1': [buff(190, R.FIRST_STRIKE_SECS, -13)],
             R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)],      # 0: nothing dispels it
-            **{record_res(n): fx() for n, fx in DS2_RECORD_CASTS.items()}}
+            **{record_res(n): fx() for n, fx in DS2_RECORD_CASTS.items()},
+            **{record_res(n): fx() for n, fx in DS2_CREATURE_MISSILES.items()}}
 
 
 # Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
@@ -239,9 +241,24 @@ def request_subs():
 # 173 Dehydrate: GPL 137@0x01d9, level 15 capped at 10 (ovr24+0x1fc5).
 DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 10)]}
 
+# Single-object REQUEST 46. Use just the effects, even for a caster-only buff or an area dispel.
+# The level digits at these sites are 12 or 14 (damage capped at 10). Disintegrate has no dice:
+# save vs poison or die. Give the missile a second to land so the sender can finish its actions
+# when it is itself the victim (GPL 146 still places the clones and orders the attack).
+DS2_CREATURE_MISSILES = {
+    9: lambda: DS2_SPELLS[9][5](10),
+    27: lambda: DS2_SPELLS[151][5](99),  # wizard Dispel Magic uses the priest effect
+    29: lambda: [dmg(5, 6, kind='fire')],  # Flaming Arrow
+    43: lambda: DS2_SPELLS[43][5](12),
+    54: lambda: DS2_SPELLS[54][5](10),
+    175: lambda: [dmg(2, 6, 10, 'fire', 'spells')],  # Focus Heat
+    237: lambda: [cond(13, 1, 'poison', p2=4, timing=4)],
+    241: lambda: PSIONICS[144][5](12),  # Inertial Barrier
+}
+
 
 def record_res(sid):
-    """the SPL of DS2_RECORD_CASTS[sid]."""
+    """The single-target SPL of a scripted DS2 record (one-based id)."""
     return f'DSMR{sid:03d}'
 
 
@@ -326,7 +343,7 @@ PAF_ENEMIES = 0x40  # GemRB PAF_ENEMY: the caster's enemies only, neutrals not (
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
-PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
+PX_PER_SIXTEENTH = areaproj.SHARED.length(1)   # one original pixel, shared SPL and PRO
 
 # DS1's own hit effect per spell (task spell-hit-effects-ds1), from its DSUN.EXE power record (file 0x41F70 +
 # 0x20 * (id - 1)): the hit object (+0x14, an OJFF id in SEGOBJEX.GFF) or, when that is -1, the area FX of its

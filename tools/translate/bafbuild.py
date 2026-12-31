@@ -135,6 +135,9 @@ def instant_hits(conds, acts, tested=None):
     return False
 CONTINUE = 'Continue()'
 AREA_VAR = 'DS_AREA'
+# MAS 11 has one uninterrupted group of eight CREATEs after GPL 177.
+# An EXIT_GPL in that call stops the MAS. Keep the result across split rooms.
+MOVE_GROUP = {('ds1', 0x0B): (0x0167, 'DSMV0B_MAS')}
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 TRAP_NPC = 64                    # the region fires for actors outside the party only (InfoPoint::Entered)
 WALKER_ANY = 2                   # a move box's gate (its highest *who*): creatures set it off too
@@ -1081,7 +1084,11 @@ class InitBuilder:
             box, (off, ch, gate) = (v[0], v[1], 1, 1), v[2:5]
         else:
             box, (off, ch, gate) = tuple(v[0:4]), v[4:7]
-        if (box, off, ch, gate) in movelatch.boxes(self.ctx.g, self.ctx.game, self.rid):
+        group = MOVE_GROUP.get((self.ctx.game, self.rid))
+        if group:
+            if ins.addr == group[0]:
+                actions.append(f'SetGlobal("{group[1]}","GLOBAL",1)')
+        elif (box, off, ch, gate) in movelatch.boxes(self.ctx.g, self.ctx.game, self.rid):
             actions.append(f'SetGlobal("{movelatch.var(self.rid, ch, off)}","GLOBAL",1)')
         elif C.simplify(path) != ('const', True):
             self.note(key, ins, 'move trigger registered under a condition; registered always', actions)
@@ -2872,6 +2879,13 @@ class InitBuilder:
                 C.learn_attacker(e, t_env, True); C.refine_other1(e, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                # GPL 114@0a76. A dead DS156 can hide a living clone or placed slime.
+                # On the failed name test let each survivor set the flag before leaving,
+                # as in dlgbuild.cull_gate. GN085 starts at zero here (no subtraction).
+                if C.GAME == 'ds1' and cid == 114 and n == 'IF' and A.cull_present_test(e, env, cid) == ('"DS156"',):
+                    counted = A.cull_overrides(actions, ('"DS156"',), ['IncrementGlobal("GF429","GLOBAL",1)'])
+                    if counted is not None:
+                        actions = counted + ['SetGlobal("DSWAIT156","GLOBAL",1)']
                 C.learn_attacker(e, env, False); C.refine_other1(e, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
@@ -3999,6 +4013,28 @@ def attack_last(acts, side=False):
     return rest + ([f'ActionOverride(Myself,{own})', CONTINUE] if side else [own])
 
 
+_SUM_ROLL = re.compile(r'SetGlobalRandom\("DSRND","GLOBAL",(\d+),(\d+)\)$')
+
+
+def independent_rolls(acts):
+    """Repeated RAND additions in one response share RandomNumValue in the four-argument form.
+    Use Roll(1, width, -1) for a fresh zero-based die (Plus=0 selects the shared form),
+    then restore the lower bound before AddGlobals consumes DSRND."""
+    rolls = {i: m for i, a in enumerate(acts) if (m := _SUM_ROLL.match(a))}
+    if len(rolls) < 2:
+        return acts
+    out = []
+    for i, a in enumerate(acts):
+        if i not in rolls:
+            out.append(a)
+            continue
+        lo, hi = map(int, rolls[i].groups())
+        out.append(f'SetGlobalRandom("DSRND","GLOBAL",1,{hi - lo + 1},-1)')
+        if lo:
+            out.append(f'IncrementGlobal("DSRND","GLOBAL",{lo})')
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, chain=(), orders=None, go_on=False,
                busy=None, idle_on=False, travel_joins=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
@@ -4069,7 +4105,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             out.append('\n' + submaps.clear_for_travel(tests).rstrip())
         out += ['', 'IF'] + ['  ' + x for x in tests]
         out += ['THEN', '  RESPONSE #100']
-        acts = C.script_shakes(list(acts))
+        acts = independent_rolls(C.script_shakes(list(acts)))
         if side:
             out += ['    ' + a for a in (first or ([HOLD] if held else [])) + attack_last(C.drop_idle_gathers(drop_dead_sets(list(acts))), True)]
         else:
@@ -4473,13 +4509,13 @@ WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks 
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
-def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
+def dispatch_guard(letter, kind, rng, host, armed_hostile=False, geom=areaproj.SHARED):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
     if host not in ('actor', 'sensor'):
         return None
     if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
-        r = 3 * max(rng or 0, 0)
+        r = geom.range_units() * max(rng or 0, 0)
         # DS runs sight scripts from the map update outside a fight only (they re-run while the sight
         # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
@@ -6141,7 +6177,11 @@ def translate_inits(ctx, regions, src_dir):
                 f'tools/translate/bafbuild.py.\nInit: runs once per party entry ({AREA_VAR} = {v}); '
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         guard = [f'!Global("{AREA_VAR}","GLOBAL",{v})', f'AreaCheckObject("{a.name}",Player1)']
-        area_text[rid] = forget_block(movelatch.clears(ctx.g, ctx.game, rid), guard, b.pc) + units_baf(
+        clears = movelatch.clears(ctx.g, ctx.game, rid)
+        group = MOVE_GROUP.get((ctx.game, rid))
+        if group:
+            clears.append(f'SetGlobal("{group[1]}","GLOBAL",0)')
+        area_text[rid] = forget_block(clears, guard, b.pc) + units_baf(
             units, b.pc, guard, head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True,
             counting=b.counting())
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
@@ -6249,6 +6289,8 @@ def translate_inits(ctx, regions, src_dir):
                 who = '[ANYONE]' if kind == 'travel region' else 'Player1'
                 latch = [f'Global("{movelatch.var(rid, ch, off)}","GLOBAL",1)'] if any(
                     m[1:3] == (off, ch) for m in movelatch.boxes(ctx.g, ctx.game, rid)) else []
+                if group:
+                    latch.append(f'Global("{group[1]}","GLOBAL",1)')
                 once = ''
                 if len(grp) > 1 and kind != 'travel region':
                     hu, once = one_box_dialog(hu, rid, name)
@@ -6755,7 +6797,8 @@ def translate_inits(ctx, regions, src_dir):
                              [A.trig_check(letter, oid, i + 1)])
                 continue
             else:
-                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
+                geom = areaproj.of(a, ctx.scale) if a is not None and hasattr(a, 'crop') else areaproj.SHARED
+                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight, geom)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
@@ -6802,6 +6845,8 @@ def translate_inits(ctx, regions, src_dir):
                 for block in patrol.patrol_blocks(ctx, rid, a, oid, var, blocks_baf, DISPATCH_ORDER.index('N')):
                     add(blocks, ('actor', oid), block)
                 continue
+            if S.active(ctx) and oid in S.TOWNSFOLK and (letter, ch, off) == ('N', 196, 1):
+                continue    # TN<oid> is served by the city area, even when the clone is idle off screen
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
@@ -6934,7 +6979,7 @@ def translate_inits(ctx, regions, src_dir):
                     arm_blocks.setdefault(('area', rid), []).append(
                         f'IF\n  Global({flag},1)\nTHEN\n  RESPONSE #100\n'
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
-            if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
+            if letter == 'N' and host == 'actor':
                 text = count_before_walk(text)
             # The plants share a sight trigger, but only the copy that measured
             # the party may consume the result and change allegiance on resume.
@@ -7145,6 +7190,11 @@ def translate_inits(ctx, regions, src_dir):
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
+        if ctx.game == 'ds1' and rid == 0x28:
+            # The area can run before the slimes execute their queued increments.
+            # End this pass before TN1373 can read GF429 and disarm itself.
+            song += ('IF\n  Global("DSWAIT156","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
+                     '    SetGlobal("DSWAIT156","GLOBAL",0)\nEND\n\n')
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]) + area_last.get(rid, ''))
     for rid in area_text:                       # every dialog is built: what each one tests is known
