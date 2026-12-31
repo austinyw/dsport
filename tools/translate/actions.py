@@ -1999,10 +1999,17 @@ def away_loop(ch, k, env, chunk, ctx):
     ctx.entity_handler('N', oid, to, off, C.AWAY, noorders.name)
     env[C.var_key(done.args[0], chunk)] = 0
     C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    if chunk == 119 and oid == 242:
+        # The projected retreat from the dais lands beyond closed doors. Start
+        # toward the rear gate inside the hall. GPL 74 continues FLEE from there.
+        _, px, py = ctx.point(ctx.region, 50, 61)
+        flight = _who_actions(who, f'MoveToPoint([{px}.{py}])')
+    else:
+        flight = flee_actions(who)
     return [f'SetGlobal("{C.var_name(*done.args[0][1:3], chunk)}","GLOBAL",0)',
             f'SetScriptName("{C.obj_script_name(oid)}",{who})',
             f'ActionOverride({who},SetGlobal("{own_var("N")}","LOCALS",{own_key(to, off)}))',
-            *flee_actions(who)]
+            *flight]
 
 
 NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
@@ -3012,6 +3019,11 @@ def _map_action(ins, env, chunk, ctx):
                 # of other handlers, orders without a NOORDERS handler: task narrator-blocks-go-party
                 return (_order(ins.args[1], 'GO', env, chunk, ctx) +
                         [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.PARTY_POINT)})']), None
+            if C.GAME == 'ds1' and chunk == 119 and who == '"DS242"' and tgt == '"DS10"':
+                # The way through gates 1151 and 1147 to the occupied temple needs
+                # IE_NPCBUMP, or GO ends at spawn and NOORDERS reports from there.
+                return (_order(ins.args[1], 'GO', env, chunk, ctx) +
+                        [f'ChangeStat({who},190,1,FALSE)'] + _who_actions(who, f'MoveToObject({tgt})')), None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:
