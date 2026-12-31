@@ -24,8 +24,7 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
   as thick as DS2.EXE's area template says (DS2_WALL_THICKNESS; selftest reads the templates, task
   ds2-area-template-trace); a lasting area (DS2_LASTING: Incendiary Cloud, Prismatic Wall, Blade Barrier)
   re-hits once a round (task ds2-spell-walls).
-  None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee killed him in
-  the arena bout (bout_pacing); DS1 spares the caster of a cone only (task spell-area-hits-caster).
+  DS1 bursts and lines can hit their caster. Cones spare it (PSF_IGNORE_CENTER, task spell-area-hits-caster).
 - Units (DSUN.EXE, task spell-area-size-check): DS areas and ranges are in sixteenths of a DS cell, and a DS
   cell is 48 port px, so 3 px each. A circle's radius is its area (8BEB:086F doubles it, 612E:2DCC takes
   half): Fireball 80 = 5 cells = 240 px. A cone reaches area / 2 and spans 2 * atan2(5, 4) = 103 degrees
@@ -1485,16 +1484,17 @@ def weapon_pro():
     return bytes(b)
 
 
-def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH):
+def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout); `thick`: a wall's DS extent along the
     caster's facing."""
     b = bytearray(0x300)
     b[0:8] = b'PRO V1.0'
     ext = PEF_WALL if shape in 'LW' else 0
     struct.pack_into('<HH', b, 0x08, 3, 20 if shape == 'C' else 0)  # type: area, speed (0: at the target)
-    # never the caster (as GemRB's cones), but an allies' circle ('A': Bless) and an any-side buff ('O': Haste)
-    # include it
-    struct.pack_into('<I', b, 0x0c, 0 if shape in 'AO' else PSF_IGNORE_CENTER)
+    # DS1 circles and lines include the caster subject to allegiance (612E:2DCC, 2A99).
+    # DS2 includes it only for allies' circles (Bless) and any-side buffs (Haste).
+    ignore_caster = shape == 'C' if game == 'ds1' else shape not in 'AO'
+    struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER if ignore_caster else 0)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     # 'E': an enemies' circle (Curse)
     aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
@@ -1678,7 +1678,7 @@ def write(ovr, strref, game='ds1'):
             spl(sid, strref(table[sid][0]), strref(describe(sid, game)), game))
     rows = ['IDS V1.0']
     for i, (name, *params) in enumerate(projectiles(game)):
-        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params))
+        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params, game=game))
         rows.append(f'{pro_value(i)} {name}')
     assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
@@ -2104,7 +2104,7 @@ def selftest_ds2_walls(cat):
         _, _, heads = parse(spl(sid, 1, 2, 'ds2'))
         h = heads[L - 1] if len(heads) > 1 else heads[0]
         name, *params = {pro_value(i) + 1: p for i, p in enumerate(projectiles('ds2'))}[h[4]]
-        b = pro(*params)
+        b = pro(*params, game='ds2')
         return (name, h[3], struct.unpack_from('<I', b, 0x2c)[0], *struct.unpack_from('<HH', b, 0x204), *struct.unpack_from('<H', b, 0x210),
                 b[0x216], struct.unpack_from('<H', b, 0x224)[0])
     if exe is not None:
@@ -2324,7 +2324,11 @@ def selftest():
           struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 240 and
           struct.unpack_from('<H', pro('C', 80), 0x206)[0] == 120 and
           struct.unpack_from('<I', pro('B', 80), 0x2c)[0] == 0 and
-          struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == PSF_IGNORE_CENTER)
+          struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == 0)
+    check('DS1 lines include the caster, cones and DS2 bursts spare it',
+          struct.unpack_from('<I', pro('L', 40), 0x0c)[0] == 0 and
+          struct.unpack_from('<I', pro('C', 40), 0x0c)[0] == PSF_IGNORE_CENTER and
+          struct.unpack_from('<I', pro('B', 80, game='ds2'), 0x0c)[0] == PSF_IGNORE_CENTER)
     cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
     check('Cone of Cold cone per level', cone == [pro_name('C', 40 * L) for L in range(1, 10)] and
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
