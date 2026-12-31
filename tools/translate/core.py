@@ -60,7 +60,7 @@ def effect_name(oid):
 
 
 def missile_name(oid):
-    return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
+    return f'D1M{oid:05d}'         # flight BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
 
 
 def guard_call_region(dlg, chunk, entry):
