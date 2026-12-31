@@ -12,6 +12,7 @@
 # game's Broken Weapon (dsbreak.2da BROKEN) in the same slot, and the message log says so (MESSAGE).
 import GemRB
 from ie_slots import SLOT_SHIELD, SLOT_WEAPON
+from ie_restype import RES_2DA
 
 TICK_MS = 100
 TABLE = "dsbreak"
@@ -20,6 +21,8 @@ HARD = 3             # "Difficulty Level" slider: 3 Hard, 4 Hideous (tools/diffi
 COLOR = 0xd7d7be
 
 _installed = False
+_detonate = None
+SCR_RESERVED = 3
 _odds = None         # {weapon resref: N}
 _broken = ""
 _message = -1
@@ -118,6 +121,32 @@ def Update(pc):
 		_seen.pop(pc, None)
 
 
+def DetonateRoll():
+	return GemRB.Roll(1, 20, 0)
+
+
+def Detonate(pc):
+	# Party AI off suppresses scripts below override. Consume the same one-shot
+	# script as a marker here, irrespective of AI or the weapon wear difficulty.
+	if (GemRB.GetPlayerScript(pc, SCR_RESERVED) or "").upper() != "DSDETON":
+		return
+	GemRB.SetPlayerScript(pc, "", SCR_RESERVED)
+	active = GemRB.GetEquippedQuickSlot(pc)
+	worn = []
+	for slot in GemRB.GetSlots(pc, 0, 1):
+		kind = GemRB.GetSlotType(slot)["Type"]
+		if kind in (-1, 0, 2048) or (kind == SLOT_WEAPON and slot != active):
+			continue  # backpack, fist, quick items, spare weapons
+		res = GemRB.GetSlotItem(pc, slot)["ItemResRef"].upper()
+		if res in _detonate:
+			rank, limit = _detonate[res]
+			worn.append((rank, res, slot, limit))
+	if worn:
+		_, _, slot, limit = min(worn)
+		if DetonateRoll() < limit:
+			GemRB.RemoveItem(pc, slot, 1)
+
+
 def Tick():
 	try:
 		n = GemRB.GetPartySize()
@@ -126,12 +155,18 @@ def Tick():
 	except RuntimeError:          # no game loaded (the start menu after quitting; the timer keeps running)
 		return
 	for pc in range(1, n + 1):
+		if _detonate:
+			Detonate(pc)
 		Update(pc)
 
 
 def Install():
-	global _installed
+	global _installed, _detonate
 	_seen.clear()
 	if not _installed:
+		if GemRB.HasResource("dsdeton", RES_2DA):
+			t = GemRB.LoadTable("dsdeton")
+			_detonate = {t.GetRowName(i).upper(): (int(t.GetValue(i, 0)), int(t.GetValue(i, 1)))
+			             for i in range(t.GetRowCount())}
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS, -1)

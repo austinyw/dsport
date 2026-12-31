@@ -52,7 +52,7 @@ def main(game_dir, out):
 #   BMP 11009-11011: the SSI, AD&D and title cards (own PALs): the same code shows them before cinematic 1's stills;
 #   BMP 11164:       11157's portal without its caption (not in DSUN.EXE's table, written for later use);
 #   BMP 11166-11174: credit cards (PAL 1000: gold letters, as the title screens);
-#   BMP 11101-11138: 122x154 text pages, the Lord Warrior's mid-game monologues (not the intro; PAL 1000 assumed).
+#   BMP 11101-11138: transition speech fallback, over BMP 11015 with PAL 1002 (DSUN ovr18+0x20eb).
 # Orientation follows the encoding (dsimg.upright): the RLE ones (11157, 11164 and most text pages) are
 # flipped, the PLNR/PLAN ones are not (image-orientation-by-encoding, 2026-12-08).
 # Names (8-char resrefs): <big prefix><id> at 3x, <small prefix><id> at 2x. A sequence is a 2DA named as the
@@ -63,14 +63,15 @@ DS2_STILLS = sorted(i for ids in DS2_STORY.values() for i in ids) + [11164]
 STILL_MS = 8000                       # 800 polls of 10 ms each (file 0x727CB)
 DS2_CREDITS = list(range(11166, 11175))
 DS2_PAGES = list(range(11101, 11139))
-DS2_SETS = ((DS2_STILLS, 'D2I', 'D2J', None), (DS2_CREDITS, 'D2C', 'D2D', 1000), (DS2_PAGES, 'D2T', 'D2U', 1000))
+DS2_SETS = ((DS2_STILLS, 'D2I', 'D2J', None), (DS2_CREDITS, 'D2C', 'D2D', 1000), (DS2_PAGES, 'D2T', 'D2U', 1002))
 DS2_TABLES = (*((fli2mve.stills_name(n), ids, 'D2I', 'D2J', STILL_MS) for n, ids in DS2_STORY.items()),
-              ('D2CREDIT', DS2_CREDITS, 'D2C', 'D2D', 5000))
+              ('D2CREDIT', DS2_CREDITS, 'D2C', 'D2D', 5000),
+              *((f'D2PAGE{i - 11100}', [i], 'D2T', 'D2U', 14000) for i in DS2_PAGES))
 
 
 def ds2(game_dir, out):
     """Write DS2's story stills, credit cards and text pages (3x and 2x PNGs) and the D2STL<n>/D2CREDIT sequence
-    tables into out; return {id: (w, h)} of the pictures written (1x sizes)."""
+    and D2PAGE<n> tables into out; return {id: (w, h)} of the pictures written (1x sizes)."""
     from PIL import Image
     res_path = game_file(game_dir or '', 'RESOURCE.GFF')
     if not os.path.exists(res_path):
@@ -79,10 +80,17 @@ def ds2(game_dir, out):
     res = GFF(res_path)
     os.makedirs(out, exist_ok=True)
     sizes = {}
+    orb = dsimg.decode_upright(res.get('BMP ', 11015))
     for ids, big, small, pal_id in DS2_SETS:
         for i in ids:
             pal = dsimg.palette(res.get('PAL ', pal_id or i))
-            im = dsimg.decode_upright(res.get('BMP ', i), 0).to_image(pal, transparent=None).convert('RGB')
+            frame = dsimg.decode_upright(res.get('BMP ', i), 0)
+            if i in DS2_PAGES:
+                im = orb.to_image(pal, transparent=None).convert('RGB')
+                page = frame.to_image(pal).convert('RGBA')
+                im.paste(page, (160, 20), page)
+            else:
+                im = frame.to_image(pal, transparent=None).convert('RGB')
             for name, k in ((big + str(i), 3), (small + str(i), 2)):
                 im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, name + '.png'))
             sizes[i] = im.size

@@ -451,12 +451,13 @@ def ds2_missile(ins, env, chunk, ctx):
             acts.append(f'ActionOverride({tgt},ApplySpellRES("{spells.record_res(sid)}",Myself))')
         elif (chunk, ins.addr) != (98, 0x17D7):
             acts.append(f'ApplySpellRES("{spells.record_res(sid)}",{tgt})')
-    elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+    elif at_object and sid in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+        # The tome and ward specify their own level, independent of the reader's spellbook.
+        acts.append(f'ApplySpellRES("{spells.record_res(sid)}",Player1)')
+    elif at_object and sid in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
-        acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
-    elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
-        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
+        acts.append(f'ApplySpellRES("{spells.resref(sid)}",Player1)')
     if cast or aimed:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
@@ -1605,7 +1606,7 @@ def award_counters(ctx, chunk):
 def write_xplist(ovr, game):
     """xplist.2da with a row XP<n> per PARTY_AWARDS value, read by AddXP2DA (column "0")."""
     rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in PARTY_AWARDS[game]]
-    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
 
 
@@ -2213,6 +2214,11 @@ def _installed_flis():
     return fli2mve.installed(paths.DS2_DATA)
 
 
+# DS1 GPL 47: the device's tenth roll and the successful leap through the
+# flames. The area script consumes the selected destination once.
+DEVICE_TRIPS = {(90, 70): 1, (17, 46): 2}
+
+
 def map_action(ins, env, chunk, ctx):
     from translate import renameloop
     group = renameloop.orders(ins, chunk, ctx)
@@ -2327,6 +2333,10 @@ def _map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if (ctx.game, chunk, ins.addr) == ('ds2', 45, 0x0614):
+            # Magnolia's exit runs both on her no-orders and on the end of combat
+            # (2975). It is her walk to (124,88) that ends with TELEPORT(4).
+            C.set_register(env, C.REG_OTHER, '"DS4"', 4)
         if (C.GAME, chunk, ins.addr) in CLICKED_CELLS:          # gname[1..3] = the cell of the clicked copy
             src = CLICKED_CELLS[(C.GAME, chunk, ins.addr)][1]
             for k in C.GETXY_KEYS:
@@ -2358,6 +2368,12 @@ def _map_action(ins, env, chunk, ctx):
             # An object only the game knows by its id, and nothing tells Python where an actor stands. The statement does
             # nothing but fill gname[1..3]: each reader of the cell has its own TODO, but GOXY to the object's own cell
             env[C.CELL_OF] = src[2] if src[0] == 'var' and src[1] == 'gname' else -1
+        if (ctx.game, chunk, ins.addr) == ('ds2', 29, 0x039c):
+            # Ptar can move before "Ergo! Gorik!" (0479), even across a script/dialog cut.
+            from translate import runtime
+            saved = runtime.store('DSPTARX', ('var', 'gname', 1), env, chunk, ctx)
+            if saved:
+                return saved[0], None
         return [], None
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
@@ -2486,6 +2502,8 @@ def _map_action(ins, env, chunk, ctx):
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
                 env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
+                if C.GAME == 'ds1' and chunk == 47 and r == 0x27 and (tx, ty) in DEVICE_TRIPS:
+                    return [f'SetGlobal("DS47TRIP","MYAREA",{DEVICE_TRIPS[tx, ty]})'], None
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
@@ -2918,18 +2936,16 @@ def _map_action(ins, env, chunk, ctx):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
         if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
-            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
-            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
-            return ['TextScreen("D2CREDIT")'], None
-        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
-            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
-            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
+            # GPL 126: 5.FLI includes credits, its substitute stills need the cards. ds2req handles deaths.
+            screen = 'D2SAVE' if 5 in _installed_flis() else 'D2CREDIT'
+            return [f'TextScreen("{screen}")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
             # across the area change (only ambients reset), over the new region rather than blocking it.
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
-            if isinstance(line, int) and 0 < line < 50:
+            # Lines with a fallback page need the same resource check as rolled lines (DSExpr._intr).
+            if isinstance(line, int) and 0 < line < 50 and not (C.GAME == 'ds2' and line <= 38):
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
@@ -3398,7 +3414,15 @@ def rename_actions(ref, value, env, chunk):
             env['_reg_speaker_id'] = abs(n)  # dlgbuild.widen keeps _reg keys across pages
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
-        return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+        acts = [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who)]
+        if C.GAME == 'ds1' and abs(n) == 254:
+            # MAS 30 registers this before any 254 exists. Every patroller takes it from the start.
+            acts += _who_actions(who, f'SetDialog("{C.dlg_name(197, 0x0566)}")')
+        return acts + [f'SetScriptName({who},"{name}")'], None
+    if C.GAME == 'ds2' and chunk == 89 and abs(n) == 254:
+        # GPL 89@0x0f81 ends the soup run. The original override script and talk are still on this copy.
+        return [_stamp(254, 'Myself'), 'SetScriptName(Myself,"DS254")',
+                f'ForceAIScript("NONE",Myself,{SCR_SPECIFICS})'], None
     own, fo = env.get('_owner'), C.field_obj(ref[1], env)
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':

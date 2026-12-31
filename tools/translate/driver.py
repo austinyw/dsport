@@ -49,18 +49,18 @@ class Ctx:
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
-        recs = json.load(open(recs)) if os.path.exists(recs) else []
+        recs = json.load(open(recs, encoding='utf-8')) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         C.ITEM_VALUES = {r['rdff']: r['value'] for r in recs if r.get('value')}
         mons = os.path.join(records, 'monsters.json')
-        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
+        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons, encoding='utf-8'))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
-        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
+        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons, encoding='utf-8')) if m.get('allegiance') == 2} \
             if game == 'ds1' and os.path.exists(mons) else set()
-        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
+        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons, encoding='utf-8'))}
                            if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
                                                          if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
@@ -152,7 +152,7 @@ class Ctx:
         call is LOCALS (its speaker's script runs it); a script dialog's is GLOBAL (the script that started it).
         `seed`: static values {var key: value} the code starts from. A GLOBAL call belongs to one dialog (its
         hosts run it; another dialog's hosts must not run it too), a LOCALS call is shared by talk dialogs."""
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -967,7 +967,7 @@ class _RecordCtx:
         return ret
 
     def dialog_call(self, dlg, chunk, entry, stop, seed):
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -1537,7 +1537,7 @@ def _can_commit(ctx, log):
                 return False
         elif kind == 'dialog_call':
             dlg, ch, entry, stop, seed = args
-            scope = 'GLOBAL' if dlg in ctx.dialog_hosts else 'LOCALS'
+            scope = 'GLOBAL' if dlg in ctx.dialog_hosts or C.guard_call_region(dlg, ch, entry) else 'LOCALS'
             key = (scope, dlg if scope == 'GLOBAL' else None, ch, entry, stop, tuple(sorted(seed.items(), key=repr)))
             if calls is None:
                 calls = dict(ctx.dialog_calls)

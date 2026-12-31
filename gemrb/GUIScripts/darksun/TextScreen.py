@@ -35,8 +35,7 @@ SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play the decree even with SkipInt
 _state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0, "done": None}
 
 
-# The won ending's credits (DS2 REQUEST(19, .., 0, 1), ds2-ending-cinematic): never skipped as an intro, and the
-# game ends when they close (the translated block would otherwise show them again on its next tick).
+# Credits after the stills that replace a missing 5.FLI. The movie has its own roll.
 ENDINGS = ("D2CREDIT",)
 
 # The stills of a missing DS2 cinematic, never skipped in play either: they stand where StartMovie() would.
@@ -49,6 +48,8 @@ MOVIES = ("DSDECREE",)
 
 def _Skipped(name):
 	"""Intros (not the pictures, stills and endings of the game's own scripts) are left out under SkipIntroVideos."""
+	if name.startswith("D2PAGE"):  # REQUEST 39 replaces missing transition speech
+		return False
 	if name in PICTURES or name in ENDINGS or name in STILLS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
 		return False
 	print("[TextScreen] skip %s (SkipIntroVideos)" % name)
@@ -163,6 +164,14 @@ def StartTextScreen():
 		GemRB.GamePause(0, 3)
 		return
 
+	if name in ("D2SAVE", "D2LOST"):
+		import DSPauseMenu
+		if name == "D2SAVE":
+			DSPauseMenu.OpenSaveName(ending=True)
+		else:
+			DSPauseMenu.QuitToMenu()
+		return
+
 	if name in MOVIES or name == "DSCIN100":
 		if name == "DSCIN100" or not _Skipped(name):
 			# GAMEWIN's pause hotkey otherwise intercepts Esc before the movie.
@@ -243,14 +252,12 @@ def _OnClose():
 	gamewin = GemRB.GetView("GAMEWIN")
 	if gamewin:
 		gamewin.SetDisabled(False)
-	GemRB.GamePause(0, 3)
 	print("[TextScreen] close %s" % name)
-	if name in ENDINGS:            # the won GAME_OVER: the game ends, back to the start menu (as DSPauseMenu.QuitToMenu)
-		if GemRB.GetVar("DSHarness"):
-			import DSHarness
-			DSHarness.QuittingToMenu()
-		GemRB.QuitGame()
-		GemRB.SetNextScript("Start")
+	if name in ENDINGS:
+		import DSPauseMenu
+		DSPauseMenu.OpenSaveName(ending=True)
+	else:
+		GemRB.GamePause(0, 3)
 
 
 def EndTextScreen():
