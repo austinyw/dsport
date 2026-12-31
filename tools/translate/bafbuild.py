@@ -1081,7 +1081,12 @@ class InitBuilder:
             box, (off, ch, gate) = (v[0], v[1], 1, 1), v[2:5]
         else:
             box, (off, ch, gate) = tuple(v[0:4]), v[4:7]
-        if (box, off, ch, gate) in movelatch.boxes(self.ctx.g, self.ctx.game, self.rid):
+        # MAS28's ten consecutive CREATEs share one registration point. The call
+        # to GPL 15@03c3 can end init before any of them (Wyvern Master).
+        if self.ctx.game == 'ds1' and key == ('MAS ', 28) and 0x139 <= ins.addr <= 0x1bc:
+            if ins.addr == 0x139:
+                actions.append('SetGlobal("DSMV1C","GLOBAL",1)')
+        elif (box, off, ch, gate) in movelatch.boxes(self.ctx.g, self.ctx.game, self.rid):
             actions.append(f'SetGlobal("{movelatch.var(self.rid, ch, off)}","GLOBAL",1)')
         elif C.simplify(path) != ('const', True):
             self.note(key, ins, 'move trigger registered under a condition; registered always', actions)
@@ -6148,7 +6153,11 @@ def translate_inits(ctx, regions, src_dir):
                 f'tools/translate/bafbuild.py.\nInit: runs once per party entry ({AREA_VAR} = {v}); '
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         guard = [f'!Global("{AREA_VAR}","GLOBAL",{v})', f'AreaCheckObject("{a.name}",Player1)']
-        area_text[rid] = forget_block(movelatch.clears(ctx.g, ctx.game, rid), guard, b.pc) + units_baf(
+        clears = movelatch.clears(ctx.g, ctx.game, rid)
+        castle_moves = ctx.game == 'ds1' and rid == 28
+        if castle_moves:
+            clears.append('SetGlobal("DSMV1C","GLOBAL",0)')
+        area_text[rid] = forget_block(clears, guard, b.pc) + units_baf(
             units, b.pc, guard, head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True,
             counting=b.counting())
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
@@ -6256,6 +6265,8 @@ def translate_inits(ctx, regions, src_dir):
                 who = '[ANYONE]' if kind == 'travel region' else 'Player1'
                 latch = [f'Global("{movelatch.var(rid, ch, off)}","GLOBAL",1)'] if any(
                     m[1:3] == (off, ch) for m in movelatch.boxes(ctx.g, ctx.game, rid)) else []
+                if castle_moves:
+                    latch.append('Global("DSMV1C","GLOBAL",1)')
                 once = ''
                 if len(grp) > 1 and kind != 'travel region':
                     hu, once = one_box_dialog(hu, rid, name)
