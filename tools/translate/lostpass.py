@@ -115,8 +115,12 @@ def stand_in(oid, blocks, names):
 
 def mark_blocks(oid):
     """The mark of a living creature, off again in its dying pass. On top of its script; SetGlobal is instant."""
+    # The guide runs DS144 in the specifics slot alongside his original script.
+    # Let only DS144 maintain the mark or both scripts overwrite it on every pass.
+    from translate import core
+    guard = '  !Name("DS144",Myself)\n' if core.GAME == 'ds1' and oid in (51, 135) else ''
     return (f'{HEAD}\nIF\n  Die()\nTHEN\n  RESPONSE #100\n    SetGlobal("{MARK}","LOCALS",0)\n    Continue()\nEND\n\n'
-            f'IF\n  !Die()\n  !Global("{MARK}","LOCALS",{oid})\nTHEN\n  RESPONSE #100\n'
+            f'IF\n  !Die()\n{guard}  !Global("{MARK}","LOCALS",{oid})\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{MARK}","LOCALS",{oid})\n    Continue()\nEND\n\n')
 
 
