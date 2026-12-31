@@ -241,6 +241,15 @@ def _factor_baf(text, counts, stem):
         return None
     if stem in ONE_PASS_AREAS:
         parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
+    if stem == 'D2RG01':
+        # GPL 48 also stores a returning encounter copy. After the DestroySelf
+        # removals split off, its two orders share a Continue block of their own.
+        storage = ['    ActionOverride("DS133",MakeGlobal())',
+                   '    ActionOverride("DS133",Deactivate(Myself))', '    Continue()']
+        for i, part in enumerate(parts):
+            if part[0] == 'block' and part[3] == storage:
+                kind, trig, resp, acts, end = part
+                parts[i] = (kind, trig[:-1] + ['  Exists("DS133")'] + trig[-1:], resp, acts, end)
 
     # Deduplicate each block's action list and collect deferrable actions across safe blocks.
     block_info = {}     # part_idx -> (safe, deduped_lines, multi_vars)
