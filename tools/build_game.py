@@ -441,6 +441,7 @@ def extract(regions=None, reason=None):
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
+    submap_rooms.guard_areas(list(areas.values()) + subs, src)
     # area sources: <src>/areas/<AREA>.yaml + png
     for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art

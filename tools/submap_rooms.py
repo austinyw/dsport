@@ -82,7 +82,6 @@ WORN = re.compile(r'SetScriptName\("(DS\d+)","\1_P\d+"\)$')
 # DS1's cull: the names it gives the copies it has dealt with (instances.reach_culled_copies), and its count per copy
 CULLED = re.compile(r'SetScriptName\("(DS\d+)","(\1_CULL\d+)"\)$')
 COUNT_OFF = re.compile(r'ActionOverride\("\w+",IncrementGlobal\("\w+","GLOBAL",-1\)\)$')
-PARTY = 4                                                 # MaxPartySize (build_game.py)
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -1180,17 +1179,6 @@ class World:
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
         return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
 
-    def deserted(self, r, p):
-        """The block place p's area script starts with: nothing runs where only dead companions lie. A body stays in the
-        area where he fell and keeps its script running beside that of the area the party is in; an area nobody is in
-        runs none. Both answered the requests the two scripts share as GLOBALs, each by the cells, near counts and
-        doors of its own place, and whichever came first took them (task ds2-schedule-request-other-area). A list the
-        script is still running is not cut off. With Player1 here it runs, dead or not: the scripts ask for him."""
-        here = lambda k: f'!AreaCheckObject("{self.name(r, p)}",Player{k})'
-        return (f'// only the dead are left here\nIF\n  {here(1)}\n'
-                + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
-                + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
-
     def post_office(self, r, p):
         """The blocks place p's area script starts with: recalls, mail, presence."""
         tag, out = ('M' if p is MAIN else f'{p:02d}'), []
@@ -1469,7 +1457,7 @@ class World:
             s = self.areas[r]['script']
             on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
             got = {k: self.age(t, ageing) for k, t in got.items()}
-            scripts[r, p] = {**got, s: self.deserted(r, p) + self.post_office(r, p) + on + got[s]}
+            scripts[r, p] = {**got, s: self.post_office(r, p) + on + got[s]}
         for o in self.pending_walks:
             if o in self.bafs:
                 files[o] = self.wait_for_walk(o, files.get(o, self.bafs[o]))
@@ -1555,6 +1543,31 @@ def edge_objects(world):
                 if near and all((r, i) in world.opened for i in near):
                     out.append((world.name(r, MAIN), kind, it.get('name') or it.get('script_name') or it.get('oid'), min(near)))
     return out
+
+
+PARTY = 4  # MaxPartySize (build_game.py)
+
+
+def deserted(area):
+    """Stop an idle area script where only dead companions remain. A body keeps the area running,
+    so it can consume a GLOBAL request (e.g. DSTGCLK) before the party's area sees it. Let a list
+    finish and keep running with Player1 here, even dead, since the scripts ask for him."""
+    here = lambda k: f'!AreaCheckObject("{area}",Player{k})'
+    return (f'// only the dead are left here\nIF\n  {here(1)}\n'
+            + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
+            + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
+
+
+def guard_areas(areas, src):
+    """Run last so the guard precedes lostpass blocks as well as room mail and region requests."""
+    for area in areas:
+        if not area.script:
+            continue
+        path = os.path.join(src, 'baf', area.script + '.baf')
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(deserted(area.name) + text)
 
 
 def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
