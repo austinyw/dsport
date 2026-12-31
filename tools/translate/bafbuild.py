@@ -4432,7 +4432,9 @@ WALKS_THEN_IDLE = {('ds2', 405, 265, 0x0380)}
 # the walk, and it came before the first step: the talk began again for ever. So the handler waits WALK_SECS after the walk
 # began. GPL 261@0x0001: the leader of the beasthead giants takes the party's surrender
 # (task ds2-sight-talk-restarts-after-yield)
-WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)}
+# Fayina's repeat ("Don't talk to me!", GPL 138@0x00dc) gives no new order.
+RESUMES_AFTER_TALK = {('ds2', 59, 138, 0x0001)}
+WALKS_BETWEEN_TALKS = {('ds2', 195, 261, 0x0001)} | RESUMES_AFTER_TALK
 WALK_TIMER, WALK_SECS = 'DSWALKS', 2          # LOCALS of the speaker; he walks a DS cell (48 px) in 1.5 s
 
 
@@ -5622,9 +5624,15 @@ def walk_blocks(ctx, oid):
                     f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                     f'    {walk}\nEND\n')
             continue
+        # A sight response interrupts MoveToPoint and drops the rest of its queue.
+        # Keep WK through that interruption, but never restart a move still in progress.
+        resume = any(h[:2] == (C.GAME, oid) for h in RESUMES_AFTER_TALK)
+        idle = '  ActionListEmpty()\n' if resume else ''
+        clear = f'    SetGlobal("{v}","GLOBAL",0)\n'
+        move = f'{step}    MoveToPoint([{px}.{py}])\n'
+        actions = move + clear if resume else clear + move
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
-                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n{step}'
-                f'    MoveToPoint([{px}.{py}])\nEND\n')
+                f'IF\n  Global("{v}","GLOBAL",{k})\n{idle}THEN\n  RESPONSE #100\n{actions}END\n')
     return out
 
 
