@@ -2761,7 +2761,8 @@ def _map_action(ins, env, chunk, ctx):
                 # test: 0x7xxx -> 0xFFFFFxxx (0xFxxx) -> 0xFFFF7xxx (0x7xxx) -> ... Adding +0x8000 would not: the
                 # stat is clamped to 65535 unless negative as signed (Actor::ClampStat). ChangeStat takes its
                 # target itself, so no ActionOverride clears the actor's queue
-                return [f'ChangeStat({who},{ANIMATION_ID_STAT},{TOGGLE_ANIM_ADD},1)'], None
+                one = C.GAME == 'ds2' and chunk == 319 and ins.addr == 0xbf
+                return [f'ChangeStat({who},{ANIMATION_ID_STAT},{TOGGLE_ANIM_ADD},1)' + (' // range target' if one else '')], None
             if oid is not None and door is None and oid not in ctx.toggle_sets()[0]:
                 # no second resting picture (no SCMD toggle sequence, or it ends on the rest frame: 62, 2257,
                 # 1108, 1252): DS plays the sequence once and sets object flag 0x40, which no GPL reads (the one

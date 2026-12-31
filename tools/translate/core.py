@@ -3985,6 +3985,11 @@ def scratch_var(ref, env):
     if oid is None or f == 25 and any(abs(oid) in o.values() for o in FIELD25_CHUNKS.values()):
         return None
     key = (f'f{f}', abs(oid))
+    if GAME == 'ds2' and f == 7 and oid == 5870 and ref[1] == ('special', 0x28):
+        # GPL 319 calls the same routine with two different grates in OTHER.
+        # The second one's REQUEST 49 must not overwrite the first one's mark.
+        if env.get('_reg8') in ('"DS5870_2"', '"DS5870_4"'):
+            key = ('f7', env['_reg8'][3:-1])
     return scratch_name(key), key
 
 

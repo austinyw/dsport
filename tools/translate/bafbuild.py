@@ -2603,6 +2603,21 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if self.ctx.game == 'ds2' and self.rid == 0x34 and key == ('GPL ', 319) and self.walk_box:
+                # MAS 52's two entry boxes each have a single nearest grate throughout.
+                # Bind OTHER before GETXY and the toggle subroutine, even for the first
+                # copy (instances would otherwise expand the toggle to all six).
+                if addr == 0x49:
+                    box = self.walk_box.boxes[0][0]
+                    grate = {(40, 2): '"DS5870"', (70, 5): '"DS5870_4"'}[box[0], box[2]]
+                    C.set_register(env, C.REG_OTHER, grate, 5870)
+                    addr = nxt; continue
+                if addr == 0x76:
+                    # OTHER is now the last clone at (56,3). Grate two at (57,1)
+                    # always wins and is within ten cells. Testing a pre-spawn
+                    # 406 here would instead miss REQUEST 49 and its second call.
+                    C.set_register(env, C.REG_OTHER, '"DS5870_2"', 5870)
+                    addr = 0x86; continue
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.ATTACKED) and addr == patrol.HEIR \
                     and patrol.group_of(self.owner):          # a dead leader's escorts walk on without it
                 actions.extend(patrol.promote(self.owner)); addr = patrol.HEIR_END; continue
