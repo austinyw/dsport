@@ -186,8 +186,8 @@ FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit
 # every hand weapon, gloves included, but never the ammo: a bow's shot casts the bow's id, an arrow's id is never
 # read. Not ported: DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
 # weapon with a negative enchantment (+0x16), never from the +3 Jasmine and +3 Promere hammer; DS2 323 and 327 lie
-# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS2 315-317 are innate powers with no damage and
-# no port in spells.MONS; DS1 ids >= 0xC4 are a no-op in the router (+1 Draketooth 250, +3 Dag's Dagger 255).
+# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS1 ids >= 0xC4 are a no-op in the router
+# (+1 Draketooth 250, +3 Dag's Dagger 255).
 EFFECT_LEVEL = 6
 
 
@@ -197,8 +197,16 @@ def _cast(table, sid):
     return name, lambda: effects(EFFECT_LEVEL), level
 
 
-def _vampiric():   # 1d6 a 2 levels, no save (record 000100a0); the caster's gain is not ported
-    return 'Vampiric Touch', lambda: [spells.dmg(EFFECT_LEVEL // 2, 6)], 3
+def _vampiric():
+    # IWDOpcodes VampiricTouch, mode 0. DamageFlags on opcode 12 require EE and add caster-level dice.
+    return 'Vampiric Touch', lambda: [dict(op=0x1B3, p1=0, p2=0, n=EFFECT_LEVEL // 2, sides=6,
+                                           timing=1, dur=0)], 3
+
+
+def _weapon_sound(name, sound):
+    # DS2 0x7E49B plays record +0x0F. No dice, condition or special handler for records 314-316
+    # (0x656D6 and 0x66A41). Heartseeker (315) is ammo, so its power never fires.
+    return name, lambda: [dict(op=174, p1=0, p2=0, timing=1, dur=0, res=sound, resist=0)], 0
 
 
 def _burning_hands():   # 1d3 + 2 a level, fire, save vs spells for half (record 020903a1)
@@ -216,6 +224,7 @@ WEAPON_EFFECTS = {
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
     'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1
+            316: _weapon_sound('Rainbow sound', 'D2S013'), 317: _weapon_sound('Magma sound', 'D2S006'),
             33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
             175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2),   # 2-12 + 1 a level
             2: _burning_hands(), 11: _shocking_grasp(), 37: _cast(spells.DS2_SPELLS, 37), 39: _vampiric(),
