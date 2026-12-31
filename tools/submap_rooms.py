@@ -1135,6 +1135,8 @@ class World:
         tilde = lambda old, lines: f'~{old}~' if split(old) == lines else '~' + ''.join(f'\n      {x}' for x in lines) + '\n    ~'
 
         places = frozenset(ctx)
+        climb_areas = {self.name(r, p) for r, _ in places
+                       if self.game == 'ds1' and r in (0x1E, 0x28) for p in (MAIN, 0)}
 
         def once(key, work):
             """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
@@ -1170,6 +1172,15 @@ class World:
             self.beside, self.close = self.near(old[0]), self.near(old[0], False)
             out = []
             for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
+                # Stop EndDialog's return pan before ChangeMap centres the new level.
+                # Match the trip, not the dialog name: once() shares options between
+                # the two cliff dialogs. Leave trips from other regions alone.
+                if climb_areas:
+                    for i, act in enumerate(acts):
+                        trip = LEAVE.search(act) if act.startswith('ActionOverride(Player1,') else None
+                        if trip and trip[1] in climb_areas:
+                            acts = acts[:i] + ['MoveViewObject(Player1,0)'] + acts[i:]
+                            break
                 if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
                     out.append((tilde(m[1], trig + self.guard(ps, 'Player1')), f'DO {tilde(m[3], acts)} ' if acts and m[3] else ''))
             return out
