@@ -466,9 +466,8 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
         oid = env.get('_click_host')                       # a dialog the click on it started
     if not isinstance(oid, int) or not C.MINDS or abs(oid) in C.MINDS or ctx.placed_actor(oid):
         return None
-    times = [ctx.times_placed(r, oid) for r in getattr(ctx, 'areas', None) or ()]
+    n_here = ctx.max_times_placed(oid)
     enc = R._Encoder(env, chunk, ctx)
-    n_here = max(times, default=0)
     text = f'spot({oid})' if n_here == 1 else (f'laid({oid},' if n_here else 'feet(') + f'{enc.point("Player1")})'
     if n_here > 1 and env.get('_click_at') and oid == env.get('_click_host'):
         text = f'g({env["_click_at"]})'                    # the clicked copy told where it stands (bafbuild.start_dialog)
