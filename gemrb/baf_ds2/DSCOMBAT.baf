@@ -15110,6 +15110,110 @@ THEN
 END
 
 IF
+  Global("DSMISS","LOCALS",1)
+  Global("DSMED","LOCALS",0)
+  HasItemEquipedReal("DI00706",Myself)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",1)
+    ApplySpellRES("DSMEDIUM",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMED","LOCALS",1)
+  !Global("DSMISS","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",0)
+    ApplySpellRES("DSMEDCLR",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMED","LOCALS",1)
+  !HasItemEquipedReal("DI00706",Myself)
+  !HasItemEquipedReal("DI00745",Myself)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",0)
+    ApplySpellRES("DSMEDCLR",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",1)
+  Global("DSMED","LOCALS",0)
+  HasItemEquipedReal("DI00745",Myself)
+  Exists(LastTargetedBy(Myself))
+  !StateCheck(LastTargetedBy(Myself),2048)
+  !PersonalSpaceDistance(LastTargetedBy(Myself),22)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",1)
+    ApplySpellRES("DSMEDIUM",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMED","LOCALS",1)
+  HasItemEquipedReal("DI00745",Myself)
+  Exists(LastTargetedBy(Myself))
+  !StateCheck(LastTargetedBy(Myself),2048)
+  PersonalSpaceDistance(LastTargetedBy(Myself),22)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",0)
+    ApplySpellRES("DSMEDCLR",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMISS","LOCALS",1)
+  Global("DSMED","LOCALS",0)
+  HasItemEquipedReal("DI00745",Myself)
+  OR(2)
+    !Exists(LastTargetedBy(Myself))
+    StateCheck(LastTargetedBy(Myself),2048)
+  Detect(NearestEnemyOf(Myself))
+  !PersonalSpaceDistance(NearestEnemyOf(Myself),22)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",1)
+    ApplySpellRES("DSMEDIUM",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMED","LOCALS",1)
+  HasItemEquipedReal("DI00745",Myself)
+  OR(2)
+    !Exists(LastTargetedBy(Myself))
+    StateCheck(LastTargetedBy(Myself),2048)
+  Detect(NearestEnemyOf(Myself))
+  PersonalSpaceDistance(NearestEnemyOf(Myself),22)
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",0)
+    ApplySpellRES("DSMEDCLR",Myself)
+    Continue()
+END
+
+IF
+  Global("DSMED","LOCALS",1)
+  HasItemEquipedReal("DI00745",Myself)
+  OR(2)
+    !Exists(LastTargetedBy(Myself))
+    StateCheck(LastTargetedBy(Myself),2048)
+  !Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    SetGlobal("DSMED","LOCALS",0)
+    ApplySpellRES("DSMEDCLR",Myself)
+    Continue()
+END
+
+IF
   DifficultyGT(3)
   !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)

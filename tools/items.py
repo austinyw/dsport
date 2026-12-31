@@ -1045,6 +1045,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
+    if ds2:
+        missilerange.write_creature_spells(out_dir)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
         open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')

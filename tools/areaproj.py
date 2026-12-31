@@ -103,20 +103,21 @@ class Proj:
         axis-aligned rect in ds, a 2:1 parallelogram in iso)."""
         return [self.to_px(l, t), self.to_px(r, t), self.to_px(r, b), self.to_px(l, b)]
 
-    def rect_cover(self, l, t, r, b, strips=8):
+    def rect_cover(self, l, t, r, b):
         """Original px rect -> axis-aligned area rects (l, t, r, b) whose union covers its projection: the rect
-        itself in ds; in iso up to `strips` horizontal bands, each as wide as the parallelogram within it (an
-        overcover of at most one band's slant at the two side corners)."""
+        itself in ds, horizontal bands in iso. At any X in a band the polygon contains that X somewhere
+        in the band. Moving vertically by scale area pixels changes both inverse coordinates by one
+        original pixel, so a band at most CELL * scale high overreaches by at most one cell per axis."""
         poly = self.rect_to_poly(l, t, r, b)
         if not self.iso:
             (L, T), (R, B) = poly[0], poly[2]
             return [(L, T, R, B)]
         ys = [p[1] for p in poly]
         top, bot = min(ys), max(ys)
-        n = max(1, min(strips, math.ceil((bot - top) / (CELL * self.scale / 2))))
+        height = CELL * self.scale
         out = []
-        for k in range(n):
-            ya, yb = top + (bot - top) * k // n, top + (bot - top) * (k + 1) // n
+        for ya in range(top, bot, height):
+            yb = min(ya + height, bot)
             xs = [p[0] for p in poly if ya <= p[1] <= yb]
             for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
                 for yy in (ya, yb):
@@ -168,6 +169,20 @@ def _selftest():
             cover = p.rect_cover(l, t, l + 3 * CELL, t + 2 * CELL)
             for X, Y in poly:
                 assert any(a <= X <= c and b <= Y <= d for a, b, c, d in cover), (poly, cover)
+            # A map-wide test catches a fixed strip cap. The inverse is affine, so extrema
+            # over each band occur at its corners. Check the whole perimeter for gaps too.
+            r, b = crop[2], crop[3]
+            cover = p.rect_cover(l, t, r, b)
+            for L, T, R, B in cover:
+                for X in (L, R):
+                    for Y in (T, B):
+                        x, y = p.from_px(X, Y)
+                        assert l - CELL <= x <= r + CELL and t - CELL <= y <= b + CELL
+            for x in range(l, r + 1, CELL):
+                for y in range(t, b + 1, CELL):
+                    if x in (l, r) or y in (t, b):
+                        X, Y = p.to_px(x, y)
+                        assert any(L <= X <= R and T <= Y <= B for L, T, R, B in cover)
     print('areaproj selftest ok')
 
 

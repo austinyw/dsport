@@ -35,6 +35,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import creature_spells  # noqa: E402
+import missilerange  # noqa: E402
 import spells  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'baf', 'DSCOMBAT.baf')
@@ -571,6 +572,33 @@ def missile_blocks(gate):
                   ['SetGlobal("DSMISS","LOCALS",0)', 'EquipMostDamagingMelee()', 'Continue()'])]
 
 
+def medium_blocks():
+    """DS2's DS320 and DS504 shoot a staff sling (no short range), DS4 throws a dagger.
+    Only change the effect on crossing the boundary: a response can interrupt an attack."""
+    sling = 'HasItemEquipedReal("DI00706",Myself)'
+    dagger = 'HasItemEquipedReal("DI00745",Myself)'
+    short = missilerange.units(missilerange.THROWN_SHORT)
+    off = 'Global("DSMED","LOCALS",0)'
+    on = 'Global("DSMED","LOCALS",1)'
+    shooting = 'Global("DSMISS","LOCALS",1)'
+    apply = ['SetGlobal("DSMED","LOCALS",1)', f'ApplySpellRES("{missilerange.MEDIUM}",Myself)', 'Continue()']
+    clear = ['SetGlobal("DSMED","LOCALS",0)', f'ApplySpellRES("{missilerange.CLEAR}",Myself)', 'Continue()']
+    out = [block([shooting, off, sling], apply),
+           block([on, '!' + shooting], clear),
+           block([on, '!' + sling, '!' + dagger], clear)]
+    # DS4 can already be throwing with LastTargetedBy empty. In that case use the
+    # same nearest enemy as the weapon switch, including on the first attack.
+    last = 'LastTargetedBy(Myself)'
+    missing = ['OR(2)', f'  !Exists({last})', f'  StateCheck({last},2048)']
+    for who, tests in ((last, [f'Exists({last})', f'!StateCheck({last},2048)']),
+                       ('NearestEnemyOf(Myself)', [*missing, SEE_ENEMY])):
+        near = f'PersonalSpaceDistance({who},{short})'
+        out += [block([shooting, off, dagger, *tests, '!' + near], apply),
+                block([on, dagger, *tests, near], clear)]
+    out.append(block([on, dagger, *missing, '!' + SEE_ENEMY], clear))
+    return out
+
+
 def archer_blocks(gate):
     """Tactic 11: a ranged weapon equipped and an enemy close: run from it for STEP_TIME s, at most every
     STEP_TIME + ARCHER_WAIT s."""
@@ -918,7 +946,10 @@ def baf(game='ds1', iso_areas=()):
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids, iso_areas)
-    out += missile_blocks(gate) + archer_blocks(gate) + guard_blocks(gate)
+    out += missile_blocks(gate)
+    if game == 'ds2':
+        out += medium_blocks()
+    out += archer_blocks(gate) + guard_blocks(gate)
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)

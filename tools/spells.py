@@ -237,8 +237,8 @@ def request_subs():
 
 # Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
 # the script gives. 11 Shocking Grasp: GPL 184@0x039d, the tome's jolt, level 10: 1d8 + 1 a level, no save
-# 173 Dehydrate: GPL 137@0x01d9, the ward's water jet, level 15: 2d6 + 1 a level, no save
-DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 15)]}
+# 173 Dehydrate: GPL 137@0x01d9, level 15 capped at 10 (ovr24+0x1fc5).
+DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 10)]}
 
 
 def record_res(sid):
@@ -249,7 +249,11 @@ def record_res(sid):
 # The area spells a script's MISSILE casts at a cell (translate.actions.ds2_missile; GPL 1, 16, 18, 86, 87, 89, 101, 164,
 # 185, 187, 188, 226, 312, 322, 325), each at the level in the script's number. DSUN.EXE rolls the dice at level 10 at
 # most (ovr24+0x1fc5). An SPL of its own per level: a creature's has headers for levels 1-9 only.
-DS2_MISSILE_AREAS = (23, 28, 33, 44, 59, 70, 84, 91, 94)
+DS2_MISSILE_AREAS = (23, 28, 33, 44, 59, 70, 84, 91, 94, 151)
+# (SPIN, packed first and last cells) -> projectile and SPL name. All four shots roll at the cap.
+DS2_FIRE_WALLS = {(55, 42021, 56021): 'DSFW312', (55, 35041, 35047): 'DSFW317L',
+                  (55, 63040, 63047): 'DSFW317R', (208, 69037, 74042): 'DSFW164'}
+DEATH_FOG = 'DSFOG008'
 MISSILE_MAX_LEVEL = 10
 MISSILE_CASTER, MISSILE_CASTER_CRE = 'DSMISSC', 'D1MISSC'     # who casts it: an invisible helper (build_game.py)
 # The helper goes by itself: core.order_actions moves the DestroySelf lines of a list to its end, where the name finds only
@@ -281,24 +285,34 @@ def missile_res(sid, level):
 
 def missile_spls():
     """{name: SPL} of every spell and level missile_res names."""
-    return {missile_res(sid, lv): spl(sid, -1, -1, 'ds2', at=lv)
+    made = {missile_res(sid, lv): spl(sid, -1, -1, 'ds2', at=lv)
             for sid in DS2_MISSILE_AREAS for lv in range(1, MISSILE_MAX_LEVEL + 1 if DS2_SPELLS[sid][4] else 2)}
+    names = [p[0] for p in projectiles('ds2')]
+    for (sid, _, _), name in DS2_FIRE_WALLS.items():
+        fx = dmg(2, 6, 10, 'fire') if sid == 55 else dmg(4, 4, 10, 'fire')
+        made[name] = sub_spl(-1, [fx], 4 if sid == 55 else 5, pro_value(names.index(name)) + 1,
+                             WIZARD if sid == 55 else PRIEST)
+    made[DEATH_FOG] = sub_spl(-1, [dmg(12, 2, kind='acid')], 6, pro_value(names.index(DEATH_FOG)) + 1, WIZARD)
+    return made
 
 
-def sub_spl(name_ref, effects, level):
-    """a one-header priest SPL (cast on one actor, dead or alive) carrying `effects`, cast by opcode 326."""
+def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
+    """One header for opcode 326 on an actor or a scripted projectile at a point."""
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
-    struct.pack_into('<H', hdr, 0x1c, PRIEST)
+    struct.pack_into('<H', hdr, 0x1c, kind)
     struct.pack_into('<I', hdr, 0x34, level)
     struct.pack_into('<H', hdr, 0x38, 1)
     ext = bytearray(0x28)
     ext[0], ext[0x0c], ext[0x0d] = 1, 3, 1                          # standard, a dead actor, 1 target
+    if projectile != 1:
+        hdr[0x27] = MISSILE_SECTYPE
+        ext[0x0c], ext[0x0d] = 4, 0
     struct.pack_into('<H', ext, 0x02, 2)
-    struct.pack_into('<HHH', ext, 0x0e, 1, 1, 0)                     # range, level, cast time
+    struct.pack_into('<HHH', ext, 0x0e, 100 if projectile != 1 else 1, 1, 0)
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    struct.pack_into('<H', ext, 0x26, 1)                             # projectile: none
+    struct.pack_into('<H', ext, 0x26, projectile)
     struct.pack_into('<IHIHH', hdr, 0x64, 0x72, 1, 0x72 + 0x28, 0, 0)
     return bytes(hdr) + bytes(ext) + b''.join(feature(e, level) for e in effects)
 
@@ -671,7 +685,7 @@ DS2_SPELLS = {
     # trap both rays hit at once. The priest's own casting (the lens in the hand, RDFF 6980) is not ported
     144: ('Air Lens', PRIEST, 3, 0, False, lambda L: [dmg(2, 6), dmg(2, 6)]),
     # 2d6 + 1 a level; the door's MISSILE is the only cast, and its digits (1115172) give level 15
-    173: ('Dehydrate', PRIEST, 4, -2, False, lambda L: [dmg(2, 6, 15)]),
+    173: ('Dehydrate', PRIEST, 4, -2, False, lambda L: DS2_RECORD_CASTS[173]()),
     181: ('Produce Fire', PRIEST, 4, 120, False, lambda L: [dmg(1, 4, kind='fire')]),
     189: ('Thorns of Binding', PRIEST, 4, 30, True,   # bound (held) 1+2L rounds and 1d4 if the save fails
           lambda L: [dmg(1, 4, save='spells', half=False), cond(175, (1 + 2 * L) * ROUND)]),
@@ -1295,6 +1309,14 @@ def projectiles(game='ds1'):
                 p = pro_key(sid, lv, g)
                 if p not in out:
                     out.append(p)
+    if game == 'ds2':
+        import math
+        for (_, a, b), name in DS2_FIRE_WALLS.items():
+            # Face from a to the midpoint. PEF_WALL's trigger extent runs along that facing.
+            length = math.dist(divmod(a, 1000), divmod(b, 1000)) + 1
+            out.append((name, 'W', 16, 0, round(length * 16)))
+        # GPL 8 gives Death Fog twice the same cell. One cell, 10 + mean d4 rounds rounded down.
+        out.append((DEATH_FOG, 'W', 16, 12, 16))
     return out
 
 
