@@ -1068,13 +1068,18 @@ def _psp(who, v):
 
 
 # classes.ids -> the DS class code of the sheet (1-4 cleric, 5-8 druid, 9 fighter, 10 gladiator, 11 preserver, 12
-# psionicist, 13-16 ranger, 17 thief; the first of each four: the port keeps no element) and its class bits (as
+# psionicist, 13-16 ranger, 17 thief; base codes before DS2 priest elements) and its class bits (as
 # core.CLASS_BIT_IDS: a gladiator is a fighter with a kit, so both have both bits)
 CLASSES = {3: (1, 0x00F), 11: (5, 0x010), 2: (9, 0x060), 1: (11, 0x080), 22: (12, 0x100), 12: (13, 0x200), 4: (17, 0x400)}
 
 
 def _is_class(name, cid, level):
 	"""Has the creature more than `level` levels in the class?"""
+	from ie_restype import RES_2DA
+	# GameSwapPCs changes InParty. PlayerNFill follows that slot like GetPlayerStat
+	# and DSSlots, whereas PlayerN still checks the original actor.
+	if name.startswith("Player") and name[6:].isdigit() and GemRB.HasResource("dselem", RES_2DA):
+		name += "Fill"
 	return _is("LevelInClassGT(%s,%d,%d)" % (name, level, cid))
 
 
@@ -1089,9 +1094,23 @@ def _class_code(who, k, *levels):
 	may change places: whoever reads the level beside the code gets the same number."""
 	name, levels = _names(who)[0], [Eval(v) for v in levels]
 	left = [cid for cid in CLASSES if _is_class(name, cid, 0)]
+	element = 0
+	if name.startswith("Player") and (3 in left or 11 in left):
+		import DSSpellbook, DSSlots
+		pc = int(name[6:])
+		DSSlots.Check()
+		element = DSSpellbook.PriestElement(pc)
+		if element and len(left) > 1:
+			# Break level ties in level-stat order (Thy'rokh is fighter 6, druid 6).
+			import DSLevelUp
+			table = GemRB.LoadTable("classes")
+			order = [table.GetValue(m["row"], "ID") for m in DSLevelUp.Members(pc)]
+			left.sort(key=lambda c: order.index(c) if c in order else len(order))
 	for i, level in enumerate(levels[:k + 1]):
 		cid = next((c for c in left if level and _is_class(name, c, level - 1) and not _is_class(name, c, level)), None)
 		if i == k:
+			if element and cid in (3, 11):
+				return CLASSES[cid][0] + element.bit_length() - 1
 			return CLASSES[cid][0] if cid else 0
 		if cid:
 			left.remove(cid)
