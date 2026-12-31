@@ -32,7 +32,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, missilerange, music, objid, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, traps, ui_kit, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, hunters, instances, journal, lostpass, scriptcache, stores
-from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
+from translate.core import cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
@@ -734,14 +734,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
-            # it walks a round, a schedule or off between two repeats of its talk, or a dialog sends it to the party (it stops
-            # touching Player1): it may push past others
-            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or walkers.walks_between_talks(script) or \
-                    PARTY_POINT in getattr(ctx, 'dialog_walks', {}).get(oid, ()):
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or \
+                    walkers.walks_after_talk(getattr(ctx, 'dialog_walks', {}).get(oid, ())):
                 b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight, '
-          f'{nround} walk a round, a schedule or to the party and may push past others; '
+          f'{nround} walk a round, a schedule or after a talk and may push past others; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     if ctx.no_pics:
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
