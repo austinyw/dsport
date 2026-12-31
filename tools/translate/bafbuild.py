@@ -5182,6 +5182,7 @@ def own_count_blocks(oid, j, values):
     F7_<oid>; C7_<oid> says whose count that is (copy + 1), and that copy keeps F7_<oid>_<copy> up to date. A click on
     another copy loads that one's, a number at a time: AddGlobals is queued in a script, and the handler's blocks test
     the count in this very pass."""
+    import doors
     f7, own, whose, click = C.field7_name(oid), f'{C.field7_name(oid)}_{j}', f'C7_{oid}', 'WalkedToTrigger([ANYONE])'
     gone = A.clicked_gone_var(oid)
 
@@ -5194,7 +5195,7 @@ def own_count_blocks(oid, j, values):
         other.append(f'!Global("{whose}","GLOBAL",0)')
     return (f'// copy {j} of object {oid} has its own field 7 (bafbuild.OWN_COUNT)\n'
             + block([f'Global("{gone}","GLOBAL",1)', f'Global("{whose}","GLOBAL",{j + 1})'],     # actions.PILE_GONE
-                    [f'SetGlobal("{gone}","GLOBAL",0)', A.POINT_OFF])
+                    [f'SetGlobal("{gone}","GLOBAL",0)', f'AmbientActivate("{doors.picture_name(oid)}",0)', A.POINT_OFF])
             + block([f'Global("{whose}","GLOBAL",{j + 1})', f'!GlobalsEqual("{own}","{f7}")'],
                     [f'SetGlobal("{own}","GLOBAL",0)', f'AddGlobals("{own}","{f7}")'])
             + block(other, [f'SetGlobal("{f7}","GLOBAL",0)'])
@@ -6666,6 +6667,10 @@ def translate_inits(ctx, regions, src_dir):
                     guard = guard + [f'Global("{A.trig_var("N", oid)}","GLOBAL",0)']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_BETWEEN_TALKS:
                     guard = guard + [f'!GlobalTimerNotExpired("{WALK_TIMER}","LOCALS")']
+                if letter == 'L' and (C.GAME, oid, ch, off) == ('ds2', 59, 138, 0x0001):
+                    # Behind closed DR2497 both walks fail in sight. Let GPL 23@002f
+                    # remove Fayina before another rebuff can preempt it.
+                    guard = guard + ['!Global("TN59","GLOBAL",2)']
                 if (C.GAME, oid, ch, off) == ('ds1', 41, 14, 0x01bb) and letter in ('L', 'N'):
                     # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
                     # Let the party walk until the guard takes over, even on a sight pass.
@@ -6985,7 +6990,7 @@ def translate_inits(ctx, regions, src_dir):
                 copied = lambda j, loot, oid=oid, rest=rest: contents_block(oid, j) + rest(j, loot)
             if ctx.game == 'ds2' and (len(ks) > 1 or any(ks)):
                 import doors
-                # point_turn_blocks names the first picture. Only hide the vein mined at this point.
+                # point_turn_blocks and own_count_blocks name the first picture. Hide only this copy.
                 if oid in doors.PICTURES.get(rid, ()):
                     shared = copied or (lambda j, loot, text=text: text)
 

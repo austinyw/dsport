@@ -32,7 +32,7 @@ has rooms in submaps.OPEN_ROOMS:
 
 What it cannot write stays in `problems` and keeps the room closed: `python tools/submap_rooms.py [src]` lists every
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
-import collections, functools, glob, os, re, sys, types
+import collections, functools, glob, itertools, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 import doors, paths, readahead
 from translate import submaps
@@ -1225,8 +1225,21 @@ class World:
                 block([f'GlobalGT("{q}","GLOBAL",0)'], [f'IncrementGlobal("{q}","GLOBAL",-1)', *acts])
                 continue
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
-            block([f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
-                  [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+            ready = [f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait]
+            if q in self.snapshots:
+                # One letter can make several kinds of creature. Keep the order, but skip the
+                # creations and orders for just the kinds recalled since it was sent.
+                def guard(a):
+                    made, verb = CREATED.match(a), VERB.match(a)
+                    n = f'DS{int(made[1])}' if made else base(verb[2]) if verb else None
+                    return self.snapshots[q].get(n)
+
+                for pair, group in itertools.groupby(acts, guard):
+                    check = [f'!GlobalsGT("{pair[0]}","{pair[1]}")'] if pair else []
+                    block(ready + check, list(group))
+                block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
+            else:
+                block(ready, [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n in sorted(self.crossers[r, p]):              # come from the other side: near nobody yet (script)
             for v in self.counts(n):
                 if v.startswith('DSRG'):
@@ -1307,17 +1320,23 @@ class World:
 
     def ageing(self):
         """What removes a creature that mail makes -> the flags of that mail: a recall by (region, number), and the flag
-        of a mail that destroys (a cull elsewhere). Only DS1: some lists of DS2's arenas would mark over 100 mails."""
+        of a mail that destroys (a cull elsewhere). DS2 instead saves the recall numbers when posting:
+        a single arena removal list would otherwise have to mark over 100 different letters."""
         out, posts = collections.defaultdict(set), {}
         self.aged = collections.defaultdict(set)          # those flags -> the names that are removed
-        if self.game != 'ds1':
-            return out
+        self.snapshots = {}
         for (r, p), mail in self.mail.items():
             for acts, k in mail.items():
                 posts[r, p, k] = ({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)},
                                   {base(m[1]) for m in map(OVER.match, acts) if m and m[2] == 'DestroySelf()'})
         flag = lambda r, p, k: f'DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{k}'
         for (r, p, k), (made, _) in posts.items():
+            if self.game == 'ds2':
+                q = flag(r, p, k)
+                names = made & self.recall[r]
+                if names:
+                    self.snapshots[q] = {n: (f'DSK{r:02X}_{n}', f'DSV{q[3:]}_{n}') for n in sorted(names)}
+                continue
             for x in self.recall[r]:
                 if base(x) in made:
                     out[r, base(x)].add(flag(r, p, k))
@@ -1330,6 +1349,11 @@ class World:
 
     def age(self, text, ageing):
         """TEXT with the older mail marked before each removal: an unread flag (1) is doubled, one that is read (0) stays 0."""
+        if self.snapshots:
+            def stamp(m):
+                return ''.join(f'{m[1]}SetGlobal("{saved}","GLOBAL",0)\n{m[1]}AddGlobals("{saved}","{recall}")\n'
+                               for recall, saved in self.snapshots.get(m[2], {}).values()) + m[0]
+            return re.sub(r'(?m)^([ \t]*)SetGlobal\("(DSQ\w+)","GLOBAL",1\)', stamp, text)
         if not ageing:
             return text
         out, done = [], set()                             # done: marked, posted or read by this list already

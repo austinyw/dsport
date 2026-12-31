@@ -232,7 +232,7 @@ def add_slabs(area, game, rid, sr):
         _add_picture(area, name, oid, x, y, False, oid in placed)
 
 
-def _add_picture(area, name, oid, x, y, mirror, active, foreground=()):
+def _add_picture(area, name, oid, x, y, mirror, active, foreground=(), layer=0):
     """An area animation `name` with the picture of object `oid` standing at region pixel (x, y)."""
     f, (hx, hy) = area.region.object_frame(oid)
     px = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
@@ -249,7 +249,7 @@ def _add_picture(area, name, oid, x, y, mirror, active, foreground=()):
     area.slab_art[key] = px
     ax, ay = area.proj.to_px(x - hx, y - hy)
     area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
-                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT})
+                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT + layer})
 
 
 def picture_ids(game, rid):
@@ -266,6 +266,10 @@ def add_pictures(area, game, rid, skip):
     area.picture_points = {}
     seen = {}
     entries = area.region.etab
+    # A pile behind another must be complete when the front one goes. Draw the
+    # animations in map paint order, retaining ETAB order for copy numbers.
+    piles = sorted((e[1], i) for i, e in enumerate(entries) if abs(e[4]) in D.TREASURE_PILES)
+    layers = {i: n for n, (_, i) in enumerate(piles)}
     for i, (x, y, z, fl, oid) in enumerate(entries):
         oid = abs(oid)
         if oid in ids:
@@ -275,7 +279,7 @@ def add_pictures(area, game, rid, skip):
             front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
             name = D.picture_name(oid, k)
             area.picture_points[name] = f'Obj{oid}_{k}'
-            _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front)
+            _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front, layers.get(i, 0))
 
 
 SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
