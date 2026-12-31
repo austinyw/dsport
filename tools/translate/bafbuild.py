@@ -3575,7 +3575,7 @@ class ArmSets:
         blocks, text = self.split(text)
         return blocks + text
 
-    def split(self, text):
+    def split(self, text, guard=()):
         """resolve() as (arm blocks, script text): a dispatch script puts the arm blocks of all its handlers at
         its top, above every block that could match without Continue() and hold them off."""
         occ = {}
@@ -3603,9 +3603,9 @@ class ArmSets:
         out = [f'// trigger arms of {self.pc} (bafbuild ArmSets): a path sets the bits of its arm groups in '
                f'{self.var}; they are armed at the start of the next tick']
         for ps in kept:
-            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', 'THEN', '  RESPONSE #100']
+            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', *guard, 'THEN', '  RESPONSE #100']
             out += ['    ' + a for a in atoms[ps]] + ['    Continue()', 'END']
-        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', 'THEN', '  RESPONSE #100',
+        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', *guard, 'THEN', '  RESPONSE #100',
                 f'    SetGlobal("{self.var}","GLOBAL",0)', '    Continue()', 'END', '']
         return '\n'.join(out) + '\n', text
 
@@ -4385,7 +4385,8 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         out = [t.replace(f'"{pc}","GLOBAL"', f'"{pc}","LOCALS"') for t in out]
     if not arms:
         return '\n'.join(out)
-    blocks, text = arms.split('\n'.join(out))
+    # Deferred trigger registrations belong to the same area as the no-orders step that set them.
+    blocks, text = arms.split('\n'.join(out), ['  ' + g for g in resume_guard] if idle_on else ())
     if arm_out is None:
         return blocks + text
     if blocks:
@@ -4552,18 +4553,12 @@ AFTER_FIGHT = {(94, 0x0fdf)}
 # to do: such a path gets no block, which without a Continue() would hold back the rest of the script for two minutes.
 REGION_CLOCKS = {'ds1': {(1357, 10, 0x012d)}}
 
-# No-orders handlers of one region each that make monsters where the party is, so they too run only where Player1 is.
-# Dark Sun drops a region's object triggers when the party changes region (DSUN.EXE 039D:0000), but GemRB runs an area's
-# script while any party member is in it, a dead one too, and the dead stay behind. DS1's wandering monsters of regions
-# 0F (object 2303) and 05 (1356): one handler, one clock and the same locals, registered on two objects.
-PARTY_CLOCKS = {'ds1': {(2303, 99, 0x0492), (1356, 99, 0x0492)}}
-
 
 def after_fight_latch(tv, i):
     """(latch variable, area block): notes a fight while handler `i` of trigger variable `tv` is registered."""
     seen = f'DSFIGHT{tv}'
     return seen, (f'// {tv} = {i} runs when the fight that follows its registration is over\n'
-                  f'IF\n  Global("{tv}","GLOBAL",{i})\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
+                  f'IF\n  Global("{tv}","GLOBAL",{i})\n  InMyArea(Player1)\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
                   f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",1)\n    Continue()\nEND\n')
 
 
@@ -6656,9 +6651,9 @@ def translate_inits(ctx, regions, src_dir):
                     # After "Hurry!", WAIT(41) and register 1357's party check (0247-024b).
                     # Let the party walk until the guard takes over, even on a sight pass.
                     guard = guard + ['OR(2)', '!Global("GN028","GLOBAL",1)', '!' + A.trig_check('N', 1357, 2)]
-                if letter == 'N' and host == 'area' and (oid, ch, off) in region_clocks:
-                    guard = guard + ['InMyArea(Player1)']
-                if letter == 'N' and host == 'area' and (oid, ch, off) in PARTY_CLOCKS.get(C.GAME, ()):
+                if letter == 'N' and host == 'area':
+                    # Dark Sun drops object triggers on leaving (DSUN.EXE 039D:0000). A dead companion
+                    # keeps this script running in GemRB. Split rooms each get the region's blocks.
                     with_party = ['InMyArea(Player1)']
                     guard = guard + with_party
                 if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
