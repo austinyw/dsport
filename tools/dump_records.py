@@ -18,6 +18,6 @@ for name, fn in [('items', lambda: P.parse_items(gpl, obj)),
         data = fn()
     except Exception as e:
         print(f'{name}: FAILED {type(e).__name__}: {e}'); continue
-    with open(os.path.join(out, name + '.json'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(out, name + '.json'), 'w', encoding='utf-8', newline='\r\n') as f:
         json.dump(data, f, indent=1, default=lambda o: o.hex() if isinstance(o, bytes) else str(o))
     print(f'{name}: {len(data)}')

@@ -304,7 +304,7 @@ def load_records(path, game):
     CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
     task ds2-default-party-start-state)."""
     import json
-    recs = json.load(open(path))
+    recs = json.load(open(path, encoding='utf-8'))
     if getattr(game, 'ds2', False):
         for r in recs:
             r['bonus'] = r.get('flags', 0)
@@ -631,7 +631,7 @@ def gear_look(itype, name):
         return None
     if _LOOKS is None:
         idx = os.path.join(ITEM3D, 'index.json')
-        _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
+        _LOOKS = json.load(open(idx, encoding='utf-8')) if os.path.isfile(idx) else {}
     gear = CODE_GEAR.get(ANIM_CODE.get(itype))
     looks = _LOOKS.get(gear)
     if not looks:
@@ -1060,7 +1060,7 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
     for res, idx, legal, special, value, name in rows:
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
-    open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, 'dsitems.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
@@ -1068,10 +1068,10 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         missilerange.write_creature_spells(out_dir)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
-        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     lines = ['2DA V1.0', '0', ' ' * 10 + 'HEADER     KEEP']
     lines += [f'{res:<10}{head:<11}{keep}' for res, (head, keep) in sorted(charged.items())]
-    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
@@ -1087,7 +1087,7 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines = ['2DA V1.0', '*', ' ' * 10 + 'ODDS']
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
-    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 def write_carry_table(out_dir, weights, msg_ref):
@@ -1096,4 +1096,4 @@ def write_carry_table(out_dir, weights, msg_ref):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
     lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
     lines.append(f'{"MESSAGE":<10}{msg_ref}')
-    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')

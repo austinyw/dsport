@@ -141,7 +141,7 @@ def write(out_dir, found, itms, strref):
     rows = [(itms[oid], strref('\n\n'.join(p))) for oid, p in sorted(found.items()) if oid in itms]
     lines = ['2DA V1.0', '-1', ' ' * 10 + 'STRREF']
     lines += [f'{res:<10}{ref}' for res, ref in rows]
-    with open(os.path.join(out_dir, TABLE), 'w', newline='\n') as f:
+    with open(os.path.join(out_dir, TABLE), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
     return len(rows)
 

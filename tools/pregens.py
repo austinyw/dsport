@@ -74,7 +74,7 @@ class Table:
     """A 2DA: rows by name, columns by name (values as strings)."""
 
     def __init__(self, path):
-        lines = [ln.split() for ln in open(path).read().splitlines()[2:] if ln.strip()]
+        lines = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[2:] if ln.strip()]
         self.cols = lines[0]
         self.rows = {ln[0]: dict(zip(self.cols, ln[1:])) for ln in lines[1:]}
 
@@ -555,12 +555,12 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
         open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
         open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
-    open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
+    open(os.path.join(ovr, 'DSPSION.2DA'), 'w', encoding='utf-8', newline='\r\n').write(
         rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
-    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
+    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', encoding='utf-8', newline='\r\n').write(
         rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)]), ('NO_CAST', [strref(NO_CAST_TEXT)])], '*'))
-    open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
-    open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
+    open(os.path.join(ovr, 'DSPARTY.2DA'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(prow) + '\n')
+    open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)
 
 
