@@ -10,6 +10,30 @@ Windows: msvcrt; WSL/Linux: fcntl. The OS drops the lock when the process dies, 
 import contextlib, os, sys, threading, time
 
 _held = {}            # lock path -> [open file, depth]
+_building = threading.local()
+
+
+def current_build():
+    """The outer build lock, shared by nested stages and held across pool waits."""
+    return getattr(_building, 'path', None)
+
+
+def busy(path):
+    """Probe a recorded build lock without waiting for its owner."""
+    if path in _held:
+        return True
+    try:
+        with open(path, 'r+b') as f:
+            try:
+                _try_lock(f)
+            except OSError:
+                return True
+            _unlock(f)
+    except FileNotFoundError:
+        pass
+    return False
+
+
 BUILD = '.build.lock'
 GATE_GAME = 'DSPORT_GATE_GAME'      # session.py gate sets it on its builds while it holds BUILD for them
 GAMES = ('ds1', 'ds2')
@@ -95,9 +119,13 @@ def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None, name='.bu
             waited = True
         time.sleep(poll)
     _held[path] = [f, 1]
+    previous = current_build()
+    if whole or name in (game_lock(g) for g in GAMES):
+        _building.path = path
     try:
         yield
     finally:
+        _building.path = previous
         del _held[path]
         try:
             _unlock(f)
