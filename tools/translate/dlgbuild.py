@@ -851,6 +851,14 @@ class DialogBuilder:
             if n not in ('IF', 'WHILE'):
                 C.HERE[:] = chunk, addr
             root = self.depth == 0                        # no state yet: nothing to attach actions to
+            if (C.GAME, chunk, addr) == ('ds2', 30, 0x057c):
+                # The tunnel's move and the room's 6081 -> 81 mail are still queued.
+                # Let D20102 test for her, run her regular GPL 33 and then arm
+                # the sight handler (30@0591). Leave the earlier duplicate test alone.
+                sight = self.ctx.entity_handler('L', 81, 39, 200, 8, 'CREATE_INLOS_TRIGGER')
+                actions = actions + [f'SetGlobal("DSDARIYA","GLOBAL",{sight})']
+                addr = 0x059c
+                continue
             if (C.GAME, chunk, addr) in C.KNOWN_STRETCHES and C.known_routine(chunk, addr, env):
                 addr = C.KNOWN_STRETCHES[C.GAME, chunk, addr]; continue
             if onecall.starts(('GPL ', chunk), addr, self.ctx) and (alts := self.one_call(chunk, addr, stack, env, actions)):
