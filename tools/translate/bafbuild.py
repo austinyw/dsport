@@ -34,6 +34,7 @@ import areaproj, buildslots, gpl, gplir, exits, notes, sidejob
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
+from translate import hostilesight
 from translate import schedule as S
 from translate import arith, byid, ds2req, endless, gamelevel, idvars, loops, metalwand, movelatch, onecall, partymenu, patrol, presence, \
     renameloop, toggles, tryhints
@@ -6697,7 +6698,7 @@ def translate_inits(ctx, regions, src_dir):
             if own:                               # the other copies run this script too: its resume point is this one's
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
-            if before_fight:
+            if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:
                 if host != 'actor':                       # actions.map_action left its HUNT to its script
                     raise SystemExit(f'object {oid}: a scene before the fight, but no script of its own to HUNT from')
                 add(blocks, hkey, (order + 0.5, own_hunt_block(oid)))
