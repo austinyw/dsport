@@ -3222,8 +3222,8 @@ class WalkBoxes:
     each answer its own script. Where a test cuts a box in two, the run-time test stays, but open past the box's edge
     (in a box of cells 101-102, `x == 101` is x <= 101): one who has left the box counts as in its nearest cell
     (DS2 GPL 74@0x010c, the tents of D2RG3B). The plain run-time test stays for joined exit boxes that differ and for an
-    `==` test that none of the handler's boxes (`every`) holds: DS1 GPL 205@0x000e asks for row 55 between its boxes
-    in rows 54 and 56, and the guard's attack behind it is reached only by a walker already past the box."""
+    `==` test that none of the handler's boxes (`every`) holds, except for DS1's entry cell (Player1). DSUN.EXE
+    039D:0620 reads that cell from the same actor coordinates as the box check (GPL 205, row 55)."""
     WALKER = ('LastTrigger', 'Player1')              # the party moves as one figure
 
     def __init__(self, boxes, every=None):
@@ -3239,9 +3239,10 @@ class WalkBoxes:
             got.add(True if part in m else tuple(tuple(None if v == p else v for v, p in zip(x, part)) for x in m) or False)
         return got.pop() if len(got) == 1 else None
 
-    def test(self, dnf, op):
+    def test(self, dnf, op, walker):
         """The answer all boxes share to `cell[axis] op c` (bounds `dnf`; see `answer`), or None."""
-        if op in ('==', '!=') and len({self.answer(b, dnf) for b in self.every} - {op == '!='}) == 0:
+        if (not (GAME == 'ds1' and walker == 'Player1') and op in ('==', '!=') and
+                all(self.answer(b, dnf) == (op == '!=') for b in self.every)):
             return None
         got = tuple(self.answer(b, dnf) for b in self.boxes)
         if len(set(got)) == 1:
@@ -3430,7 +3431,7 @@ def _pos_cmp(l, op, r, env, chunk):
                 if f is not None:
                     return f
             if isinstance(c, int) and env.get('_walk_box') and env.get('getxy') in WalkBoxes.WALKER:
-                hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o)
+                hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o, env['getxy'])
                 if hit is not None:
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):

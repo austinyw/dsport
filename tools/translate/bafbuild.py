@@ -947,7 +947,7 @@ class InitBuilder:
             return {}
         out = []
         for axis, op, c in sorted(self.cell_tests([(key, addr), *stack])):
-            hit = self.walk_box.test(C.axis_bounds(axis, op, c), op)
+            hit = self.walk_box.test(C.axis_bounds(axis, op, c), op, env['getxy'])
             if hit is not None:                            # a test that cuts the box: its bounds, open at the box's edge
                 out.append((axis, op, c, hit))
         return {C.BOX_CELLS: tuple(out)} if out else {}
