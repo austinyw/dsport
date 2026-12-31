@@ -1064,6 +1064,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    if not ds2:
+        write_detonate(out_dir, records, done)
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
     if ds2:
@@ -1080,6 +1082,36 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
                        'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
+
+
+def write_detonate(out_dir, records, done):
+    """DS1 80F5:1F4B. PCs use the same priorities in DSWeaponBreak even with party AI off.
+    Opcode 82 installs this one-shot script in SCR_RESERVED on the victim only."""
+    from plain import baf
+    candidates = sorted((r['special'], done[r['rdff']], 15 - r['bonus']) for r in records
+                        if r['rdff'] in done and r['special'] < 6)
+    rows = ['2DA V1.0', '0', '           SPECIAL LIMIT']
+    clear = 'ChangeAIScript("",3)'
+    blocks = []
+    for rank, res, limit in candidates:
+        rows.append(f'{res:<11}{rank:<8}{limit}')
+        # First match wins even on a failed roll. DestroyItem consumes one unit.
+        blocks.append(f'''IF
+  !InParty(Myself)
+  HasItemEquipedReal("{res}",Myself)
+THEN
+  RESPONSE #{limit - 1}
+    DestroyItem("{res}")
+    {clear}
+  RESPONSE #{21 - limit}
+    {clear}
+END''')
+    blocks.append(f'IF !InParty(Myself) THEN RESPONSE #100 {clear} END')
+    with open(os.path.join(out_dir, 'dsdeton.2da'), 'w', encoding='ascii') as f:
+        f.write('\n'.join(rows) + '\n')
+    script = baf.Compiler().compile('\n'.join(blocks), 'DSDETON')
+    with open(os.path.join(out_dir, 'DSDETON.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write(baf.write_bcs(script))
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
