@@ -33,7 +33,7 @@ from ie_spells import *
 from ie_restype import RES_BAM, RES_PNG
 
 InventoryWindow = None
-PaperDoll.StanceAnim = "WK"
+PaperDoll.StanceAnim = "G1" # actors.pc_figures writes G1/G2, no demo WK
 
 # ground slots are transposed with one outlier, so map them to something normal
 # 68 71 -> 68 69
@@ -176,13 +176,12 @@ def SetPaperSheet (Window):
 LEGS_SLOT_ID = 120 # slottype.2da row 14 (the unused 4th quiver slot), type bit 16 = LEGS (itemtype.2da)
 
 def CreateLegsSlot (Window):
-	"""Dark Sun armour has leg pieces: add a slot button the demo window lacks, at the bottom centre of the
-	paperdoll frame (the window has no free space beside the other slots)."""
+	"""Keep the legs slot at the lower right of the stock frame, clear of tall figures' feet."""
 	if Window.GetControl (LEGS_SLOT_ID):
 		return
 	f = Window.GetControl (25).GetFrame ()       # boots: slot size
 	d = Window.GetControl (50).GetFrame ()       # paperdoll
-	Button = Window.CreateButton (LEGS_SLOT_ID, d["x"] + (d["w"] - f["w"]) // 2, d["y"] + d["h"] - f["h"] - 6, f["w"], f["h"])
+	Button = Window.CreateButton (LEGS_SLOT_ID, d["x"] + d["w"] - f["w"], d["y"] + d["h"] - f["h"] - 6, f["w"], f["h"])
 	Button.SetFlags (IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_ALIGN_RIGHT | IE_GUI_BUTTON_ALIGN_BOTTOM, OP_OR)
 	Button.SetTooltip ("Legs")
 
@@ -230,13 +229,12 @@ def RefreshInventoryWindow ():
 
 	Button.SetFlags (IE_GUI_BUTTON_CENTER_PICTURES, OP_OR)
 	pdoll = PaperDoll.GetActorPaperDoll (pc)
-	# FIXME: animation bleeds through top window
-	# NOTE: regenerate invenwin.png with a transparent hole if we
-	# can ever keep drawing the gamecontrol underneath ...
-	# and then remove this block
+	# sprites.creature_bam: nine walk cycles then south stand. Keep the
+	# figure's own palette (these aren't recolourable demo avatars).
 	if GemRB.HasResource (pdoll, RES_BAM):
-		pal = [GemRB.GetPlayerStat (pc, c) for c in range(IE_METAL_COLOR, IE_HAIR_COLOR + 1)]
-		Button.SetAnimation (pdoll, 0, A_ANI_ACTIVE, pal)
+		Button.SetBAM (pdoll, 9, 0, -1)
+	else:
+		Button.SetPicture ("")
 
 	# portrait
 	Button = Window.GetControl (84)
