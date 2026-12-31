@@ -273,10 +273,11 @@ REPLY_TAIL_TRIAL = frozenset(
 # that or another reason: 9@0x0331, 11@0x039a, 29@0x03a5, 96@0x05fc, 119@0x0657, 218@0x07ba, task
 # ds2-conditions-behind-waiting-actions).
 WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
+    33: (0x17E2, 0x17FE, 0x181A, 0x1836),
     63: (0x03FF,),
     102: (0x0192,), 109: (0x00FA,),
     21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079, 0x00BA), 164: (0x02AD,),
-    244: (0x00E4, 0x0106), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
+    244: (0x00E4, 0x0106, 0x095A), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
 MAX_WAITS = 40              # such pages in one dialog
 
 # GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
@@ -1583,6 +1584,20 @@ class DialogBuilder:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
 
+    def travel_after_stage(self, alt, travel):
+        """Dariya's stage helper sets up her menu. Its instant writes must also precede the fade.
+        The same helper may be entered without travelling, so give the tunnel its own exits."""
+        dst = alt.target
+        if not isinstance(dst, int) or self.states[dst]['text'] != HELPER:
+            return Alt(alt.cond, alt.actions + [BREAK] + travel, dst, alt.label)
+        key = ('travel', dst, tuple(travel))
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.states[idx]['trans'] = [dict(t, actions=t['actions'] + [BREAK] + travel)
+                                         for t in self.states[dst]['trans']]
+        return Alt(alt.cond, alt.actions, idx, alt.label)
+
     def computed(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env):
         """A condition no trigger expresses, computed at run time (translate/runtime.py): the call goes into the
         transition's actions, and a page of its own (dsrc.HELPER) tests the result, as after an arithmetic write
@@ -1603,7 +1618,26 @@ class DialogBuilder:
         waits = acts is None and got is not None and (C.GAME, chunk, ins.addr) in WAIT_FOR and immediate(got[0])
         if acts is None and not waits:
             return None
-        key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+        # A journey can outlast the helper's timer. Roll and compare before it starts.
+        early_roll = False
+        if waits and (chunk, ins.addr) == (244, 0x095A):
+            first = counts_first(actions, got[2], got[2])
+            if first is not None:
+                acts = R.before_page(first, got[0], got[2])
+                waits = acts is None
+                early_roll = not waits
+        # Dariya restores four bits from the same copy. Keep the journey pending
+        # until all four comparisons have run, so none queues behind the fade.
+        travel = []
+        if chunk == 33 and (C.GAME, chunk, ins.addr) in WAIT_FOR and got is not None:
+            first = counts_first(actions, got[2], got[2] | {'GF095', 'GF096', 'GF100'})
+            if first and BREAK in first:
+                head = first[:first.index(BREAK)]
+                if immediate(head + got[0]):
+                    travel = first[len(head) + 1:]
+                    acts, waits = head + got[0], False
+                    self.exact.add(self.depth)
+        key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply(), tuple(travel), early_roll)
         idx = self.memo.get(key)
         if idx is None:
             idx = self.new_state(key, HELPER)
@@ -1611,10 +1645,19 @@ class DialogBuilder:
             try:
                 f = got[1]
                 t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
+                if early_roll:
+                    # The later cases can test the roll itself on this page.
+                    e_env.pop(('gnum', 124), None)
+                    C.forget(e_env, ('gnum', 124))
                 C.learn_region(cond_e, t_env, True); C.learn_region(cond_e, e_env, False)
+                # The last branch writes GF101 and the conversation stage. Commit
+                # those instant writes before starting the trip to the next page.
+                finish = travel and ins.addr == 0x1836
                 alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target, a.label)
                         for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
-                        for a in self.run(chunk, at, stack, en, [])]
+                        for a in self.run(chunk, at, stack, en, [] if finish else travel)]
+                if finish:
+                    alts = [self.travel_after_stage(a, travel) for a in alts]
                 self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
             finally:
                 self.depth -= 1
