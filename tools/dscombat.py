@@ -125,7 +125,7 @@ SEARCH_UNIT = 16
 VISUAL_RANGE = 28
 
 
-# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its circle, foes too. The AI
+# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its area, foes too. The AI
 # keeps it out of the offensive pick. See haste_block for DS2's separate friendly aim.
 def any_side_buff(sid, game='ds1'):
     area = spells.GAMES[game][1]
@@ -899,8 +899,8 @@ def psi_blocks(sids, iso_areas=(), ds2=False):
 def haste_block():
     """DS2 Haste has EXE weight zero and no set uses it. Give a supplied copy priority after heals."""
     ally = '[EVILCUTOFF]'  # nearest hostile other than the caster
-    # DSPO160 reaches Range 30, beyond sight (28). NearestEnemyOf misses even a PC at
-    # the rim, so check each party slot from the proposed centre regardless of visibility.
+    # Keep a Range 30 buffer around the square (240 px half-side) for movement during casting.
+    # This extends beyond sight (28), so check party slots directly too.
     clear = [test for foe in [NEAREST, *(f'Player{i}' for i in range(1, 7))]
              for test in (f'NextTriggerObject({ally})', f'!Range({foe},30)')]
     return block(['HaveSpellRES("DSSP030")', CAN_CAST, 'Allegiance(Myself,EVILCUTOFF)',

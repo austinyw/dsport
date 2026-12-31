@@ -332,6 +332,21 @@ def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 
+def spell_flight_bam(objex, oid, pal):
+    """DS1 Magic Missile and Fireball have nine groups of frames from north through east to south.
+    PRO Aim 9 wants south through west to north, then GemRB mirrors those cycles for east."""
+    chunk = objex.get('BMP ', struct.unpack_from('<H', objex.get('OJFF', oid), 12)[0])
+    count, remainder = divmod(dsimg.frame_count(chunk), 9)
+    assert count and not remainder
+    frames, cycles = [], []
+    for direction in reversed(range(9)):
+        cycles.append(list(range(len(frames), len(frames) + count)))
+        for i in range(count):
+            f = dsimg.decode_object(chunk, direction * count + i)
+            frames.append(_frame(f, anchor=(f.w // 2, f.h // 2), mirror=True))
+    return F.write_bam(frames, cycles, pal)
+
+
 def missile_bam(objex, oid: int, pal) -> bytes:
     """One-shot BAM of a DS2 missile object (REQUEST 46, OJFF 8100 + n, no SCMD): every frame of its BMP in
     order at the object's anchor. The frames are the missile in its flight facings (which frame is which
