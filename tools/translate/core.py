@@ -4277,7 +4277,8 @@ def _subst_rand(e, env, chunk):
 # DS2 rolls whose median no character reaches, though DSUN.EXE lets the strongest pass now and then: by GPL chunk, the
 # score of the best character there can be (a half-giant's STR, 20 + 4). 40@0x1910 `STR > 20 + RAND(10)`: only who snaps
 # Magnolia's chain hears "Too late! Here he comes." and meets Ptar with her free (task ds2-present-after-transform)
-BEST_SCORE_PASSES = {('ds2', 40): 24}
+# 38@0x0bdf: breaking door 3534 needs STR > 21 + RAND(10), median 26.
+BEST_SCORE_PASSES = {('ds2', 38): 24, ('ds2', 40): 24}
 
 
 def _ability_roll_cmp(l, op, r, env, chunk):
