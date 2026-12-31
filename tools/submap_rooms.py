@@ -1196,6 +1196,16 @@ class World:
         tag, out = ('M' if p is MAIN else f'{p:02d}'), []
         block = lambda trig, acts: out.append('IF\n' + ''.join(f'  {t}\n' for t in trig) + 'THEN\n  RESPONSE #100\n'
                                               + ''.join(f'    {a}\n' for a in acts) + '    Continue()\nEND\n\n')
+        if (self.game, r, p) == ('ds2', 1, 2):
+            # GPL 30@057c. The transform runs here on arrival. Only the live
+            # Dariya can take the greeting, once, after the party has crossed.
+            here = ['AreaCheckObject("D20102",Player1)', 'InMyArea("DS81")', '!StateCheck("DS81",2048)']
+            block(['GlobalGT("DSDARIYALOS","GLOBAL",0)', *here, 'ObjectActionListEmpty("DS81")'],
+                  ['SetGlobal("TL81","GLOBAL",0)', 'AddGlobals("TL81","DSDARIYALOS")',
+                   'SetGlobal("DSDARIYALOS","GLOBAL",0)'])
+            block(['GlobalGT("DSDARIYA","GLOBAL",0)', *here],
+                  ['AddGlobals("DSDARIYALOS","DSDARIYA")', 'SetGlobal("DSDARIYA","GLOBAL",0)',
+                   'ActionOverride("DS81",StartDialogNoSet(Player1))'])
         mine = lambda n: p in self.homes[r].get(base(n), ())
         gone = {n for n in self.recall[r] if mine(n)}
         mail = self.mail.get((r, p), {}).items()
