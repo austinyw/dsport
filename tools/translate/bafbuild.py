@@ -6822,13 +6822,18 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
                 guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             at_body = False
+            note_hitter = False
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
                 gone, at_body = at_corpse(beside_party(gone, oid), oid, h.dying_pc, ctx)
+                rest = units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())
+                # Myself is now the area. instances.hitter_copies binds the hitter to the right corpse.
+                note_hitter = C.ATTACKER in rest
+                rest = rest.replace(C.ATTACKER, f'DyingHitter({oid},{h.dying_pc})')
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
-                                            + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
+                                            + rest))
             if sensor and letter == 'L' and (C.GAME, oid) in SEEN_BY_COPY:
                 guard, before, behind = seen_by_copy(kind, var, guard)
                 add(blocks, hkey, (order - 0.05, before))
@@ -6853,6 +6858,9 @@ def translate_inits(ctx, regions, src_dir):
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
             if at_body:
                 text = note_corpse(text, h.dying_pc)
+            if note_hitter:
+                text = re.sub(rf'^( *)(?=SetGlobal\("{h.dying_pc}","GLOBAL",[1-9])',
+                              rf'\1NoteHitter({oid},{h.dying_pc})\n\1', text, flags=re.M)
             if (C.GAME, ch, off) == ('ds2', 188, 0x04b9) and 5035 <= oid <= 5041:
                 # GemRB suppresses an actor's console text with subtitles off.
                 # The dying continuation already speaks from the area. Relay the
