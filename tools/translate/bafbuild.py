@@ -808,6 +808,10 @@ class InitBuilder:
         """A creature attacked this one and the code after the text gives that attacker orders or measures from him (DS1
         GPL 137@0x1065): a dialog cannot name him (start_dialog), this script can. Without a menu ahead the text goes
         over the head instead, and the script goes on."""
+        # The debris message is followed by two RANGE checks from the collapsing rock.
+        # A narrator dialog loses that origin and damages distant enemies too.
+        if (self.ctx.game, key) == ('ds2', ('GPL ', 188)) and 0x0515 <= addr < 0x0562:
+            return True
         if env.get('_reg6') != C.ATTACKER or env.get('_regid6') is not None:
             return False
         calls = [(k[1], a) for k, a in stack]
@@ -2012,7 +2016,9 @@ class InitBuilder:
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += tuple((k, env[k]) for k in ('_reg6', '_regid6') if k in env)   # the attacker this path knows
         locs += self.loop_counter(key, addr, env, dict(locs))
-        if (self.ctx.game, key[1]) == ('ds1', 137) and 0x0f37 <= addr < 0x0fa5 and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
+        keep_owner = ((self.ctx.game, key[1]) == ('ds1', 137) and 0x0f37 <= addr < 0x0fa5
+                      or (self.ctx.game, key) == ('ds2', ('GPL ', 188)) and 0x050e <= addr < 0x05ae)
+        if keep_owner and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
             locs += tuple((k, env[k]) for k in (f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}') if k in env)   # SET_OTHER(gname[7])
         locs += self.sleeper(key, addr, env)
         locs += self.cell_object(key, addr, stack, env)
@@ -2762,9 +2768,7 @@ class InitBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and (got := ds2req.fading_shake(ch, k, env, cid)) is not None:
                     actions.extend(got); addr = tgt; continue
-                walk = n == 'WHILE' and loops.party(ch, k)
-                if walk and C.GAME == 'ds2' and not any(f[1] == 'sum' for f in walk[0]):
-                    walk = None
+                walk = n == 'WHILE' and loops.party(ch, k, cid)
                 f = ('const', True) if walk else self.cond(e, env, key, ins, actions)      # its first test holds
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
