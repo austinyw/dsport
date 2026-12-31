@@ -6979,7 +6979,7 @@ def translate_inits(ctx, regions, src_dir):
                     arm_blocks.setdefault(('area', rid), []).append(
                         f'IF\n  Global({flag},1)\nTHEN\n  RESPONSE #100\n'
                         f'    SetGlobal({flag},0)\n    {show[0]}\n    Continue()\nEND\n\n')
-            if C.GAME == 'ds1' and letter == 'N' and host == 'actor':     # DS2: ds2-count-behind-walk
+            if letter == 'N' and host == 'actor':
                 text = count_before_walk(text)
             # The plants share a sight trigger, but only the copy that measured
             # the party may consume the result and change allegiance on resume.
