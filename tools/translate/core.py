@@ -4021,6 +4021,7 @@ NO_EFFECT_DS2 = {
                    'talk a click on the tapestry starts',
     (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
                    'gone',
+    (244, 0x07ea): 'the hit points are only written to the sleeping figure (0x0816), an item record without such a field',
 }
 
 
