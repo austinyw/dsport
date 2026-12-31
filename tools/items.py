@@ -130,6 +130,7 @@ PSI_IDS = range(139, 173)
 FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
 FRUIT_RDFF = {False: range(31017, 31041), True: range(31900, 32000)}   # the exe's own test
 HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
+FULL_HEAL_FRUIT = {False: 249, True: 326}  # ITEM_SPELLS, no spell level or regular heal_text
 # what the description says of the other spells (their effects at spells.ITEM_LEVEL), by spell name
 USE_TEXT = {
     'Strength': '+1 to +6 Strength for 6 hours',
@@ -304,7 +305,7 @@ def load_records(path, game):
     CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
     task ds2-default-party-start-state)."""
     import json
-    recs = json.load(open(path))
+    recs = json.load(open(path, encoding='utf-8'))
     if getattr(game, 'ds2', False):
         for r in recs:
             r['bonus'] = r.get('flags', 0)
@@ -476,7 +477,8 @@ def power_header(pid, icon):
 
 def heal_item(rec, ds2):
     """The healing spell id a fruit or potion gives its user, or None."""
-    if rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1 and rec['quantity'] in HEAL_SPELLS[ds2]:
+    if (rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1
+            and rec['quantity'] in (*HEAL_SPELLS[ds2], FULL_HEAL_FRUIT[ds2])):
         return rec['quantity']
     return None
 
@@ -631,7 +633,7 @@ def gear_look(itype, name):
         return None
     if _LOOKS is None:
         idx = os.path.join(ITEM3D, 'index.json')
-        _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
+        _LOOKS = json.load(open(idx, encoding='utf-8')) if os.path.isfile(idx) else {}
     gear = CODE_GEAR.get(ANIM_CODE.get(itype))
     looks = _LOOKS.get(gear)
     if not looks:
@@ -1060,24 +1062,56 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
     for res, idx, legal, special, value, name in rows:
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
-    open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, 'dsitems.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    if not ds2:
+        write_detonate(out_dir, records, done)
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
     if ds2:
         missilerange.write_creature_spells(out_dir)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
-        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     lines = ['2DA V1.0', '0', ' ' * 10 + 'HEADER     KEEP']
     lines += [f'{res:<10}{head:<11}{keep}' for res, (head, keep) in sorted(charged.items())]
-    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
             json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
                        'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
+
+
+def write_detonate(out_dir, records, done):
+    """DS1 80F5:1F4B. PCs use the same priorities in DSWeaponBreak even with party AI off.
+    Opcode 82 installs this one-shot script in SCR_RESERVED on the victim only."""
+    from plain import baf
+    candidates = sorted((r['special'], done[r['rdff']], 15 - r['bonus']) for r in records
+                        if r['rdff'] in done and r['special'] < 6)
+    rows = ['2DA V1.0', '0', '           SPECIAL LIMIT']
+    clear = 'ChangeAIScript("",3)'
+    blocks = []
+    for rank, res, limit in candidates:
+        rows.append(f'{res:<11}{rank:<8}{limit}')
+        # First match wins even on a failed roll. DestroyItem consumes one unit.
+        blocks.append(f'''IF
+  !InParty(Myself)
+  HasItemEquipedReal("{res}",Myself)
+THEN
+  RESPONSE #{limit - 1}
+    DestroyItem("{res}")
+    {clear}
+  RESPONSE #{21 - limit}
+    {clear}
+END''')
+    blocks.append(f'IF !InParty(Myself) THEN RESPONSE #100 {clear} END')
+    with open(os.path.join(out_dir, 'dsdeton.2da'), 'w', encoding='ascii') as f:
+        f.write('\n'.join(rows) + '\n')
+    script = baf.Compiler().compile('\n'.join(blocks), 'DSDETON')
+    with open(os.path.join(out_dir, 'DSDETON.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write(baf.write_bcs(script))
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
@@ -1087,7 +1121,7 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines = ['2DA V1.0', '*', ' ' * 10 + 'ODDS']
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
-    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 def write_carry_table(out_dir, weights, msg_ref):
@@ -1096,4 +1130,4 @@ def write_carry_table(out_dir, weights, msg_ref):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
     lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
     lines.append(f'{"MESSAGE":<10}{msg_ref}')
-    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')

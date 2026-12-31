@@ -735,7 +735,7 @@ def write(ovr, strref, exe_path):
         if isinstance(text, bytes):
             open(os.path.join(ovr, name.lower()), 'wb').write(text)
         else:
-            open(os.path.join(ovr, name.lower()), 'w', newline='\r\n').write(text)
+            open(os.path.join(ovr, name.lower()), 'w', encoding='utf-8', newline='\r\n').write(text)
     return sorted(out)
 
 

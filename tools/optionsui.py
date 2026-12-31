@@ -10,7 +10,7 @@ hide (DSOPTWIN.png, Stage A), a well per row and one for the caption. One CHU wi
 DSOptionsPanel.py fills the rows; rows it has no setting for stay hidden, their empty slots in the plate
 (the planned settings: sound, music, difficulty, walk/jog).
 
-Run: .venv/Scripts/python.exe tools/optionsui.py   (writes the CHU; rerun after layout changes)
+Run: python tools/optionsui.py   (writes the CHU; rerun after layout changes)
 """
 import os
 import struct
