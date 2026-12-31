@@ -490,9 +490,9 @@ def _check_host(name, h):
     """'' if host `name` can take a Stage A now, else why not (one ssh call: remote_build.py status)."""
     import remote_build
     try:
-        s = remote_build.call(name, h, 'status')
+        s = remote_build.call(name, h, 'status', {'maintain': True, 'min_free_gb': MIN_FREE_GB})
     except SystemExit as e:
-        return f'unreachable ({str(e)[-200:]})'
+        return f'status or Git maintenance failed ({str(e)[-200:]})'
     if not s.get('venv') or not s.get('extract'):
         return 'not set up (no venv or extract inputs: remote_build.py setup ' + name + ')'
     if s.get('free_gb', 0) < MIN_FREE_GB:
