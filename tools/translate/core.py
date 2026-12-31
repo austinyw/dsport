@@ -316,6 +316,16 @@ def drop_idle_gathers(acts):
     return out
 
 
+def drop_lost_walk(acts):
+    """A dialog's owner told to walk and removed in the same list does not walk. GOXY is an order and the script goes on
+    at once, so the TELEPORT away behind it finds him where he stands (GPL 73@0x02de, then 58@0x0013: Zorani 145 turns
+    into 470 on the spot). A MoveToPoint in his queue holds the rest until he arrives: 2.5 minutes, out of sight."""
+    if 'DestroySelf()' not in acts:
+        return acts
+    end = len(acts) - 1 - acts[::-1].index('DestroySelf()')
+    return [a for i, a in enumerate(acts) if i > end or not a.startswith('MoveToPoint(')]
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
@@ -4011,6 +4021,7 @@ NO_EFFECT_DS2 = {
                    'talk a click on the tapestry starts',
     (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
                    'gone',
+    (244, 0x07ea): 'the hit points are only written to the sleeping figure (0x0816), an item record without such a field',
 }
 
 
