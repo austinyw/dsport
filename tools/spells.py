@@ -236,7 +236,7 @@ def request_subs():
             **{record_res(n): fx() for n, fx in DS2_CREATURE_MISSILES.items()}}
 
 
-# Spells that no creature or player has in DS2, but a script's MISSILE casts (translate.actions.ds2_missile), at the level
+# Fixed-level MISSILE casts (translate.actions.ds2_missile) take precedence over learnable spells. Use the level
 # the script gives. 11 Shocking Grasp: GPL 184@0x039d, the tome's jolt, level 10: 1d8 + 1 a level, no save
 # 173 Dehydrate: GPL 137@0x01d9, level 15 capped at 10 (ovr24+0x1fc5).
 DS2_RECORD_CASTS = {11: lambda: [dmg(1, 8, 10, 'electricity')], 173: lambda: [dmg(2, 6, 10)]}

@@ -451,12 +451,13 @@ def ds2_missile(ins, env, chunk, ctx):
             acts.append(f'ActionOverride({tgt},ApplySpellRES("{spells.record_res(sid)}",Myself))')
         elif (chunk, ins.addr) != (98, 0x17D7):
             acts.append(f'ApplySpellRES("{spells.record_res(sid)}",{tgt})')
-    elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+    elif at_object and sid in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
+        # The tome and ward specify their own level, independent of the reader's spellbook.
+        acts.append(f'ApplySpellRES("{spells.record_res(sid)}",Player1)')
+    elif at_object and sid in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
-        acts.append(f'ApplySpellRES("{spells.resref(b % 1000 + 1)}",Player1)')
-    elif at_object and b % 1000 + 1 in spells.DS2_RECORD_CASTS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
-        acts.append(f'ApplySpellRES("{spells.record_res(b % 1000 + 1)}",Player1)')      # 184@0x039d's tome, 137@0x01d9's jet
+        acts.append(f'ApplySpellRES("{spells.resref(sid)}",Player1)')
     if cast or aimed:
         a = C.static(ins.args[2], env, chunk)
         if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
