@@ -189,6 +189,46 @@ def _locate(name):
 	return x, y
 
 
+def MetalPiles():
+	"""DS1 wand Use. Check live heap names in increasing DS cell distance, once per use."""
+	table = GemRB.LoadTable("dsmetal", True, True)
+	if not table:
+		return
+	pending = {}
+	for i in range(3):
+		key = "MWPILE%d" % (i + 1)
+		GemRB.SetGlobal(key, "GLOBAL", 0)
+		pending[key] = table.GetValue(i, 0, GTV_STR).split(",")
+	del _place[:]
+	at = _row("AT")
+	p = _locate("Player1")
+	if not at or not p:
+		return
+	x0, y0, scale = map(int, at.split("."))
+	cx, cy = _in_cells(p, x0, y0, scale)
+
+	def squares(cell, origin, size):
+		# Heap names use 16x12 squares. Attribute each square to the DS cell of its centre.
+		start = (cell * CELL - origin) * scale
+		first = (start + size // 2 - 1) // size
+		stop = (start + CELL * scale + size // 2 - 1) // size
+		return range(max(0, first), stop)
+
+	for r in range(3, table.GetRowCount()):
+		dx, dy = map(int, table.GetRowName(r).split("."))
+		for x in squares(cx + dx, x0, 16):
+			for y in squares(cy + dy, y0, 12):
+				heap = '"heap_%d.%d"' % (x, y)
+				if not _is("Exists(%s)" % heap):
+					continue
+				for key, items in list(pending.items()):
+					if any(_is('Contains("%s",%s)' % (item, heap)) for item in items):
+						GemRB.SetGlobal(key, "GLOBAL", int(table.GetValue(r, 0)))
+						del pending[key]
+				if not pending:
+					return
+
+
 def _by_id(oid, *geometry):
 	"""... of the object whose id was computed: the party member, every placed copy (actors.instance_name: DS<oid>,
 	DS<oid>_2, ...) or the scenery. Copies that scripts made share DS<oid>: the newest of them. DS has a region on one map,
