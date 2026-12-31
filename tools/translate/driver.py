@@ -602,6 +602,8 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    if C.GAME == 'ds1' and b.name == 'S0170660':
+        _bottle_wind(out)
     return out
 
 
@@ -620,6 +622,27 @@ def root_pics(b: DialogBuilder, states):
             trig = 'True()'
         pages.append((pic, dsrc._lines(trig)))
     return dlgportraits.root_counts(pages)
+
+
+def _bottle_wind(states):
+    """GPL 17@049d repeats the item-use range check while the party is stationary.
+    No DS1106 actor exists to test or destroy. Ask the area to play the effect
+    because GemRB only respects object rectangles in compiled scripts."""
+    test = 'Range("DS1106",57)'
+    effect = 'CreateVisualEffectObject("D1E08006","DS1106")'
+    for state in states:
+        exits = []
+        for t in state['trans']:
+            conditions = (t['trigger'] or '').splitlines()
+            if '!' + test in conditions:
+                continue
+            if test in conditions:
+                conditions.remove(test)
+                t['trigger'] = '\r\n'.join(conditions)
+                t['actions'] = ['SetGlobal("DS1WIND","GLOBAL",1)' if a == effect else a
+                                for a in t['actions'] if a != 'ActionOverride("DS1106",DestroySelf())']
+            exits.append(t)
+        state['trans'] = exits
 
 
 def _thin_other1(states):
