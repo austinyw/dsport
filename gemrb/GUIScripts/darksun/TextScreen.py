@@ -164,7 +164,7 @@ def StartTextScreen():
 		GemRB.GamePause(0, 3)
 		return
 
-	if name in ("D2SAVE", "D2LOST"):
+	if name in ("D2SAVE", "D2LOST", "DSEND"):
 		import DSPauseMenu
 		if name == "D2SAVE":
 			DSPauseMenu.OpenSaveName(ending=True)
