@@ -3112,6 +3112,10 @@ def range_formula(ins, op, n, env, chunk):
     if a == '[PC]' and n == 1 and op in ('<=', '>'):
         unit = 4        # an attacker beside it: a melee swing lands from a cell (48 px) north or south, 4 search-map units
     near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
+    if GAME == 'ds2' and chunk == 39 and script and a == '"DS1600"':
+        # Dariya sees the pendant carried by the party (also tested by GPL 30@097c).
+        # There is no DS1600 actor. Measure to the carrier as for party sight.
+        near = lambda c: ('and', [('lit', 'PartyHasItem("DI01600")'), ('lit', f'Range(Player1,{unit * c})')])
     if op == '<':
         return near(n - 1) if n > 0 else ('const', False)
     if op == '<=':
