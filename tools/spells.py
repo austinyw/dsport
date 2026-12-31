@@ -1003,6 +1003,7 @@ SPELLS.update({
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
              8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
 FIXED_CONES = {('ds1', 5), ('ds2', 2), ('ds2', 5), ('ds2', 42), ('ds2', 131)}
+CONE_ANGLES = {('ds2', 131): 23}   # Channel Stench, template 67: 2 * atan2(2, 10)
 SELF = {10, 20, 39, 45, 48, 66, 67, 80}   # DS1 spells aimed at the caster (DS target 7); a summons by the caster
 RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
 HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: (8309, 97), 25: (8421, 98),
@@ -1438,7 +1439,7 @@ def pro_name(shape, size, sid=None, level=1):
 
 
 def pro_key(sid, level, game='ds1'):
-    """(name, shape, DS area, rounds, thickness) of the area projectile spell `sid` casts at caster level
+    """(name, shape, DS area, rounds, thickness, cone degrees) of the projectile spell `sid` casts at caster level
     `level`; thickness (sixteenths along the caster's facing) is a wall's, else 0."""
     shape = GAMES[game][1][sid][0]
     size, rounds = area_size(sid, level, game), lasting_rounds(sid, level, game)
@@ -1455,12 +1456,13 @@ def pro_key(sid, level, game='ds1'):
             thick = 6 * size
         if thick and shape == 'B':
             shape = 'W'
-    own = thick or rounds
-    return pro_name(shape, size, sid if own else None, level if own else 1), shape, size, rounds, thick
+    angle = CONE_ANGLES.get((game, sid), CONE_WIDTH) if shape == 'C' else 0
+    own = thick or rounds or (game, sid) in CONE_ANGLES
+    return pro_name(shape, size, sid if own else None, level if own else 1), shape, size, rounds, thick, angle
 
 
 def projectiles(game='ds1'):
-    """[(name, shape, DS area, rounds, thickness)] in projectl.ids order (value: pro_value); DS2's include its monster
+    """[(name, shape, DS area, rounds, thickness, cone degrees)] in projectl.ids order (pro_value), including DS2 monster
     powers' (MONS_AREA)."""
     out = []
     for g in [game] + (['mons'] if game == 'ds2' else []):
@@ -1475,9 +1477,9 @@ def projectiles(game='ds1'):
         for (_, a, b), name in DS2_FIRE_WALLS.items():
             # Face from a to the midpoint. PEF_WALL's trigger extent runs along that facing.
             length = math.dist(divmod(a, 1000), divmod(b, 1000)) + 1
-            out.append((name, 'W', 16, 0, round(length * 16)))
+            out.append((name, 'W', 16, 0, round(length * 16), 0))
         # GPL 8 gives Death Fog twice the same cell. One cell, 10 + mean d4 rounds rounded down.
-        out.append((DEATH_FOG, 'W', 16, 12, 16))
+        out.append((DEATH_FOG, 'W', 16, 12, 16, 0))
     return out
 
 
@@ -1495,7 +1497,7 @@ def weapon_pro():
     return bytes(b)
 
 
-def pro(shape, size, rounds=0, thick=0):
+def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout); `thick`: a wall's DS extent along the
     caster's facing."""
     b = bytearray(0x300)
@@ -1523,7 +1525,7 @@ def pro(shape, size, rounds=0, thick=0):
     elif ext & PEF_WALL:
         struct.pack_into('<H', b, 0x210, WALL_DELAY)
     b[0x216], b[0x217] = rounds if rounds else 0 if ext & PEF_WALL else 1, 0xff
-    struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
+    struct.pack_into('<H', b, 0x224, angle if shape == 'C' else 0)
     return bytes(b)
 
 
@@ -1655,7 +1657,7 @@ def write_splspec(ovr):
             if flags:
                 rows.append(f'{name:<8} {flags:<6} 0       0')
     assert rows, 'splspec.2da without a row is loaded again at every lookup'
-    with open(os.path.join(ovr, 'splspec.2da'), 'w', newline='\n') as fh:
+    with open(os.path.join(ovr, 'splspec.2da'), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(['2DA V1.0', '0', '         FLAGS  AMOUNT  BONUS_LIMIT', *rows]) + '\n')
     return len(rows)
 
@@ -1672,7 +1674,7 @@ def write(ovr, strref, game='ds1'):
     """the game's spell files into `ovr`: DS1's (SPELLS) or DS2's (DS2_SPELLS, keyed by DS2 SPIN id)."""
     table = GAMES[game][0]
     if game == 'ds2':
-        with open(os.path.join(ovr, 'dspriest.2da'), 'w') as f:
+        with open(os.path.join(ovr, 'dspriest.2da'), 'w', encoding='utf-8', newline='\r\n') as f:
             f.write('2DA V1.0\n0\n         LEVEL MASK\n')
             for sid, mask in DS2_PRIEST_BOOK.items():
                 f.write(f'{resref(sid)} {table[sid][2]} {mask}\n')
@@ -1680,15 +1682,15 @@ def write(ovr, strref, game='ds1'):
         open(os.path.join(ovr, resref(sid) + '.SPL'), 'wb').write(
             spl(sid, strref(table[sid][0]), strref(describe(sid, game)), game))
     rows = ['IDS V1.0']
-    for i, (name, shape, size, rounds, thick) in enumerate(projectiles(game)):
-        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds, thick))
+    for i, (name, *params) in enumerate(projectiles(game)):
+        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params))
         rows.append(f'{pro_value(i)} {name}')
     assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
-    open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
-    open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
-    open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
+    open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
+    open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
+    open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
     for name in HIT_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':
@@ -2075,8 +2077,8 @@ def selftest_ds2_walls(cat):
             continue
         heads = parse(spl(sid, 1, 2, 'ds2'))[2]
         for L in range(1, MAX_LEVEL + 1):
-            _, shape, size, rounds, thick = by_id[heads[min(L, len(heads)) - 1][4]]
-            b = pro(shape, size, rounds, thick)
+            _, shape, *params = by_id[heads[min(L, len(heads)) - 1][4]]
+            b = pro(shape, *params)
             wall = struct.unpack_from('<I', b, 0x2c)[0] & PEF_WALL
             depth, width = struct.unpack_from('<HH', b, 0x204)
             kind, across, along = ds2_template_shape(t, L)
@@ -2112,7 +2114,7 @@ def selftest_ds2_walls(cat):
                 bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs {cat[sid][5]}')
                 break
     # the level 2-4 priest spells: size and thickness only (their sides are the spell text's); Dust Cloud's rounds
-    for sid in (146, 156, 162, 174) if exe is not None else ():
+    for sid in (131, 146, 156, 162, 174) if exe is not None else ():
         t = ds2_template(exe, resource, sid)
         for L in range(1, MAX_LEVEL + 1):
             got = (area_size(sid, L, 'ds2'), DS2_WALL_THICKNESS.get(sid, 0))
@@ -2123,10 +2125,16 @@ def selftest_ds2_walls(cat):
     def fields(sid, L):
         _, _, heads = parse(spl(sid, 1, 2, 'ds2'))
         h = heads[L - 1] if len(heads) > 1 else heads[0]
-        name, shape, size, rounds, thick = by_id[h[4]]
-        b = pro(shape, size, rounds, thick)
+        name, *params = by_id[h[4]]
+        b = pro(*params)
         return (name, h[3], struct.unpack_from('<I', b, 0x2c)[0], *struct.unpack_from('<HH', b, 0x204), *struct.unpack_from('<H', b, 0x210),
                 b[0x216], struct.unpack_from('<H', b, 0x224)[0])
+    if exe is not None:
+        t = ds2_template(exe, resource, 131)
+        angle = round(2 * math.degrees(math.atan2(t['w'], 2 * t['l'])))
+        stench = fields(131, 5)
+        if t['shape'] != 2 or stench[4] != explosion_radius('C', ds2_template_shape(t, 5)[1]) or stench[-1] != angle:
+            bad.append(f'ds2 Channel Stench: projectile {stench} vs DS2.EXE template {t}')
     # name, target type, ext flags, trigger (along the facing), explosion radius (across), Delay, count, cone
     want = {(101, 3): ('DSPW1013', 4, PEF_WALL, 180, 1443, 90, 30, 0),    # 481 x 60 sixteenths, 3 turns
             (209, 2): ('DSPB2092', 4, 0, 0, 360, 90, 6, 0),               # a circle of 120, 6 rounds

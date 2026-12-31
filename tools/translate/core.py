@@ -7057,7 +7057,7 @@ def write_counts(ovr):
     rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       MAX       ITEMS']
     rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{AMOUNT_CAPS.get(f, "-"):<10}{",".join(f[0])}'
              for f in COUNT_AMOUNTS]
-    with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
+    with open(os.path.join(ovr, 'dscount.2da'), 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(rows) + '\n')
 
 

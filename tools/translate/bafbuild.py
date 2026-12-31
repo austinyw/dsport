@@ -3523,26 +3523,33 @@ def merge_paths(paths):
 
 # BitGlobal (a USEWITH registration's bit, actions.usewith_bit) is a write too: it reads only its own variable
 _SET = re.compile(r'(Set|Increment|Bit)Global\("([^"]+)","([^"]+)",-?\d+(?:,\d+)?\)')
+_LOCAL_ROLL = re.compile(r'SetGlobalRandom\("(L\d{3}[FNB]\d{2})","GLOBAL",-?\d+,-?\d+\)$')
 
 
 def drop_dead_sets(acts):
     """Drop a SetGlobal that a later SetGlobal of the same variable overwrites, when only writes of other
     variables (or comments) come between: no action can read the first value. An init path re-arms the same
     trigger handlers once per registration: D1RG0B set 1996 of its 12184 actions twice."""
+    def overwritten(i, m):
+        for b in acts[i + 1:]:
+            if b.startswith('//'):
+                continue
+            if n := _SET.match(b):
+                if n.group(2, 3) == m.group(2, 3):
+                    return n[1] == 'Set'
+            elif _RESET.match(acts[i]) and (roll := _LOCAL_ROLL.match(b)):
+                # GPL 27 body loot. A constant-range roll reads no local. Keep the roll itself.
+                if roll[1] == m[2]:
+                    return True
+            else:
+                return False
+        return False
+
     out = []
     for i, a in enumerate(acts):
         m = _SET.match(a)
-        if m and m.group(1) == 'Set':
-            for b in acts[i + 1:]:
-                if b.startswith('//'):
-                    continue
-                n = _SET.match(b)
-                if not n or n.group(2, 3) == m.group(2, 3):
-                    break
-            else:
-                n = None
-            if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
-                continue
+        if m and m[1] == 'Set' and overwritten(i, m):
+            continue
         out.append(a)
     return C.drop_dead_other1(out)
 
@@ -4660,7 +4667,7 @@ def write_item_uses(ctx, bin_override):
     rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
     rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
     os.makedirs(bin_override, exist_ok=True)
-    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(rows) + '\n')
     return len(uses)
 
 

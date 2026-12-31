@@ -1606,7 +1606,7 @@ def award_counters(ctx, chunk):
 def write_xplist(ovr, game):
     """xplist.2da with a row XP<n> per PARTY_AWARDS value, read by AddXP2DA (column "0")."""
     rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in PARTY_AWARDS[game]]
-    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
 
 
@@ -2944,7 +2944,8 @@ def _map_action(ins, env, chunk, ctx):
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
             # across the area change (only ambients reset), over the new region rather than blocking it.
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
-            if isinstance(line, int) and 0 < line < 50:
+            # Lines with a fallback page need the same resource check as rolled lines (DSExpr._intr).
+            if isinstance(line, int) and 0 < line < 50 and not (C.GAME == 'ds2' and line <= 38):
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
