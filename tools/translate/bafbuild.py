@@ -4069,7 +4069,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 acts = acts + [CONTINUE]
             elif idle_on and all(a.startswith('//') or _RESET.match(a) for a in acts):
                 # a handler that waits (its timer runs, the party is not there yet) holds off no later handler
-                acts = acts + [CONTINUE]
+                # A random exit (DS2 GPL 25) must still stop this handler. Each later branch rolls again.
+                if idle_on != 'actor' or not any(t.lstrip('!').startswith('RandomNum') for t in tests):
+                    acts = acts + [CONTINUE]
             out += ['    ' + a for a in acts]
         out += ['END']
     return '\n'.join(out + close) + '\n'
@@ -4308,7 +4310,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
     (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
     follows unit 0: a pass that starts the handler does not go on with an older one.
-    `idle_on`: a no-orders handler of an area script. Its guard is a state that lasts, so a path of it with nothing to do
+    `idle_on`: the area or actor host of a no-orders handler. Its guard is a state that lasts, so a path with nothing to do
     (guard 1378's talk while the party is not near him) matches on every pass. In Dark Sun the handlers do not wait for
     each other: that block ends in Continue(), or every handler below it would stand still until the wait is over."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
@@ -6796,7 +6798,7 @@ def translate_inits(ctx, regions, src_dir):
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              fights=letter == 'A' and host == 'actor',
-                             idle_on=letter == 'N' and hkey[0] in ('area', 'area-last'),
+                             idle_on=hkey[0] if letter == 'N' and hkey[0] in ('area', 'area-last', 'actor') else False,
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area', 'area-last'),
