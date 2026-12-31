@@ -435,6 +435,11 @@ def ds2_missile(ins, env, chunk, ctx):
         acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
     elif healed:
         acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
+    elif at_object and tgt and sid in spells.DS2_CREATURE_MISSILES and (
+            tgt != 'Player1' or (chunk, ins.addr) == (126, 0x06D0)):  # unrolled GETPARTY includes Player1
+        # GPL 98 immediately deals 500 damage to the same creature. Leave the kill to that order.
+        if (chunk, ins.addr) != (98, 0x17D7):
+            acts.append(f'ApplySpellRES("{spells.record_res(sid)}",{tgt})')
     elif at_object and b % 1000 + 1 in spells.DS2_SPELLS and C.obj_ref(ins.args[1], env, chunk) == 'Player1':
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
