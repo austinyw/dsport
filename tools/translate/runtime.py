@@ -269,7 +269,14 @@ class _Encoder:
             raise _No('an object and itself')                 # two registers
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
-        args = f'{self.source(a, b, refs)},{self.objects(b)},{int(same)},{self.geometry()}'
+        source = self.source(a, b, refs)
+        # The dying rock's area continuation must test the same individual
+        # that _damage_actions hits, just as Range does in the living script.
+        if C.GAME == 'ds2' and refs[1] in ('"DS211"', '"DS208"') and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
+            target = f'of(o({self.point(refs[1])},{refs[1][1:-1]}))'
+        else:
+            target = self.objects(b)
+        args = f'{source},{target},{int(same)},{self.geometry()}'
         if ins.name == 'GET_LOS':
             self.reads.add('%sight')
             return f'los({self(ins.args[2])},{args})'

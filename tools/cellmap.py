@@ -44,7 +44,9 @@ def table(area, at, crop, gmap, etab, parts):
     out += [f'{n} ' + ','.join(f'{x}.{y}' for x, y in c) for n, c in sorted(doors.items())]
     placed, actors, away = {}, {a.get('oid') for p in parts for a in p.actors}, {}
     for x, y, _z, _fl, oid in etab:
-        if abs(oid) not in actors:
+        # The Ruby rocks never move. Their area continuations measure debris
+        # from the original cell after the dying actor loses its script name.
+        if abs(oid) not in actors or (area.name == 'D2RG3F' and 5035 <= abs(oid) <= 5041):
             placed.setdefault(abs(oid), []).append(f'{x // CELL}.{y // CELL}')
     out += [f'O{o} ' + ','.join(c) for o, c in sorted(placed.items())]
     for p in parts:

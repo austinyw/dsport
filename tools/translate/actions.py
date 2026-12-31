@@ -2171,6 +2171,10 @@ def _damage_actions(ins, env, chunk, ctx):
         from translate import fields
         acts = fields.damage_actions(ins, env, chunk, ctx)
         return (acts, None) if acts else ([], f'{ins.name} of a computed object')
+    # Falling rock: gname[8] is the one actor tested by RANGE. Keep that target
+    # through instances.expand_line, including the dying rock's area continuation.
+    if C.GAME == 'ds2' and chunk == 188 and ins.addr in (0x0581, 0x05a0):
+        return [act(who) + ' // range target'], None
     return [act(who)], None
 
 

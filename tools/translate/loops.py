@@ -72,11 +72,18 @@ def _tests_vars(e, names):
     return any(e == n for n in names) or isinstance(e, (list, tuple)) and any(_tests_vars(x, names) for x in e)
 
 
-def party(ch, k):
+def party(ch, k, chunk):
     """The WHILE at ch.ins[k] is such a loop -> ([(variable, kind, value or None, test, what it held or None)], `it`,
     (done variable, its last value), the address behind it), else None."""
     try:
-        return _party(ch, k)
+        got = _party(ch, k)
+        # DS2 normally walks slot by slot (bafbuild.party_step). The falling rock only needs
+        # to know whether any member is close. RANGE overwrites the member in gname[8],
+        # so evaluate it inside DSExpr's party walk where member() still identifies the PC.
+        if got and C.GAME == 'ds2' and (chunk, ch.ins[k].addr) != (188, 0x04d5) \
+                and not any(f[1] == 'sum' for f in got[0]):
+            return None
+        return got
     except (_Not, IndexError, KeyError, TypeError):
         return None
 
@@ -470,13 +477,11 @@ def _computed(env, keys, stale):
 def step(ch, k, env, chunk, ctx, stale):
     """The walkers' step at the WHILE ch.ins[k]: (actions, the address behind the loop), env updated; None: no such loop,
     or a test the game cannot be asked. `stale` as in runtime.assign."""
-    got = party(ch, k)
+    got = party(ch, k, chunk)
     if got is None:
         return pack_step(ch, k, env, chunk, ctx, stale)
     from translate import runtime as R
     found, it, done, end = got
-    if C.GAME == 'ds2' and not any(f[1] == 'sum' for f in found):      # walked slot by slot (bafbuild.party_step)
-        return None
     inner = {**env, f'_reg{C.REG_OTHER}': ME, 'getxy': ME, '_reg_getxy': ME}
     acts, sets = [], []
     for v, kind, x, tests, held in found:
