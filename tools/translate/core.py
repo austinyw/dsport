@@ -103,7 +103,8 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 135: (144,), 150: (276,)}
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # DS2's: GPL 198@0x19c3 CLONEs a 124 into region 3E and names it 287, the messenger GPL 209@0x13d4 waits for.
-RENAMED_IDS_DS2 = frozenset({287})
+# GPL 89 singles out one kitchen slave for the soup run. Its NOORDERS belongs to 285 alone.
+RENAMED_IDS_DS2 = frozenset({285, 287})
 # DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
 # (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
 # lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass

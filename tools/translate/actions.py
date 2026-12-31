@@ -3366,7 +3366,15 @@ def rename_actions(ref, value, env, chunk):
             env['_reg_speaker_id'] = abs(n)  # dlgbuild.widen keeps _reg keys across pages
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
-        return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+        acts = [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who)]
+        if C.GAME == 'ds1' and abs(n) == 254:
+            # MAS 30 registers this before any 254 exists. Every patroller takes it from the start.
+            acts += _who_actions(who, f'SetDialog("{C.dlg_name(197, 0x0566)}")')
+        return acts + [f'SetScriptName({who},"{name}")'], None
+    if C.GAME == 'ds2' and chunk == 89 and abs(n) == 254:
+        # GPL 89@0x0f81 ends the soup run. The original override script and talk are still on this copy.
+        return [_stamp(254, 'Myself'), 'SetScriptName(Myself,"DS254")',
+                f'ForceAIScript("NONE",Myself,{SCR_SPECIFICS})'], None
     own, fo = env.get('_owner'), C.field_obj(ref[1], env)
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
