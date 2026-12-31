@@ -5785,6 +5785,50 @@ def allegiance_blocks(ctx, oid):
 MIRROR_STEPS = 6                               # copies in range that mirror_blocks counts without a block that fires
 
 
+_REMOVE_COPY = re.compile(r'^([ \t]*)(?:ActionOverride\("(DS(\d+)(?:_\d+)?)",DestroySelf\(\)\)|DestroySelf\(\))', re.M)
+
+
+def leave_range_counts(ctx, src):
+    """Run after instance expansion and room mail, so the adjustment follows the actual removal
+    (including numbered copies), not the request. DestroySelf gets no Die() pass. Subtract the
+    target's own 0/1 membership, never the caller's, even when several copies share the script."""
+    import glob, readahead
+
+    held = {f'DS{o}': sorted(C.mirror_key_var(o, k) for k in keys)
+            for o, keys in getattr(ctx, 'range_mirrors', {}).items() if keys}
+    if not held:
+        return
+    # A bare DestroySelf in a shared talk belongs to the speaker. Only that speaker's
+    # own flags can be set, so the other possible speakers contribute zero.
+    speakers = {name: sorted(v for o in oids for v in held.get(f'DS{o}', ()))
+                for name, oids in ctx.speakers.items()}
+
+    def remove(m):
+        pad, target, oid = m.groups()
+        counts = held.get('DS' + oid, ()) if target else own
+        actions = []
+        for v in counts:
+            act = f'GlobalSubGlobal("{v}","MYAREA","{v}","LOCALS")'
+            actions.append(pad + (f'ActionOverride("{target}",{act})' if target else act) + '\n')
+        before = ''.join(actions)
+        # Partial builds can retain already expanded scripts.
+        if text.startswith(before, m.start() - len(before)):
+            return m[0]
+        return before + m[0]
+
+    for folder, ext in (('baf', '.baf'), ('dlg', '.d')):
+        paths = glob.glob(os.path.join(src, folder, '*' + ext))
+        for path, text in readahead.texts(paths, newline=None):
+            if 'DestroySelf()' not in text:
+                continue
+            stem = os.path.basename(path)[:-len(ext)]
+            own = (held if folder == 'baf' else speakers).get(stem, ())
+            changed = _REMOVE_COPY.sub(remove, text)
+            if changed != text:
+                with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(changed)
+
+
 def mirror_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
     for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area

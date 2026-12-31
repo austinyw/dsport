@@ -1623,6 +1623,9 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             head = '' if new == old else f'// {new}: {old} in the coordinates of sub-area {s.name} ({by})\n'
             if head and old != areas[r].script:            # the walk-in guard
                 text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
+            if game == 'ds2' and r == 0x38 and old == areas[r].script:
+                from translate import fans
+                head += fans.picture_blocks(s)
             write(new, head + text)
             n += bool(head)
         if s is not areas[r]:

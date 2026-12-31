@@ -6,7 +6,7 @@
 # invisible actors DS<oid> on either side of the door (tools/actors.py door_host_spots); here BashDoor is replaced by an
 # attack on the one nearer to the PC. d_hosts.2da (written by door_hosts there) has these doors per area.
 #
-# DSAttackRepeat.Tick finds the PCs that got an order while the player aimed. A click on a door leaves the attack cursor
+# Tick finds the PCs that got an order while the player aimed. A click on a door leaves the attack cursor
 # up for one more frame (EF_RESETTARGET), so a PC that is busy with the cursor still up was sent to a door, or its AI
 # script gave it something to do. Its order waits for a moment and the next frame tells which: the cursor is gone after a
 # click. That is in time for a PC beside the door: this runs before the game's next step, which would bash it.
@@ -14,11 +14,13 @@
 # The replacement stands in the PC's own queue, in front of the BashDoor, so another order given in the same pause
 # clears it. The leaf's actor carries it out: only somebody else can clear a PC's queue and then add to it.
 import GemRB
-from GUIDefines import GTV_INT, GTV_STR
+from GUIDefines import GTV_INT, GTV_STR, TARGET_MODE_ATTACK
 
 HOLD_TICKS = 4      # the held order, until the next frame
 SWAP_TICKS = 15     # BashDoor waits for the leaf's actor to clear it away
 
+_installed = False
+_idle = set()       # selected PCs idle in the last frame with the attack cursor up
 _held = {}          # PC slot -> leaves [oid] of the door it was sent to
 
 
@@ -85,4 +87,48 @@ def _swap(pc, leaves):
 
 
 def Clear():
+	_idle.clear()
 	_held.clear()
+
+
+def _is_idle(pc):
+	return GemRB.EvaluateString("ObjectActionListEmpty(Player%d)" % pc, True)
+
+
+def _over_actor():
+	"""A creature overlapping the door takes the click. Its LOCALS are separate from the area's."""
+	GemRB.SetGlobal("DSHOVER", "LOCALS", 1)
+	none = GemRB.EvaluateString('Global("DSHOVER","LOCALS",1)', True)
+	GemRB.SetGlobal("DSHOVER", "LOCALS", 0)
+	return not none
+
+
+def Tick():
+	"""Check every frame while the mouse is still on the clicked target."""
+	try:
+		aiming = GemRB.GameControlGetTargetMode() == TARGET_MODE_ATTACK
+		Release(not aiming)
+		if aiming:
+			selected = [pc for pc in range(1, GemRB.GetPartySize() + 1) if GemRB.GameIsPCSelected(pc)]
+			idle = {pc for pc in selected if _is_idle(pc)}
+			for pc in selected:
+				if pc in _idle and pc not in idle:
+					Hold(pc)
+			_idle.clear()
+			_idle.update(idle)
+		elif _idle:
+			sent = [pc for pc in sorted(_idle) if not _is_idle(pc)]
+			_idle.clear()
+			if sent and not _over_actor():
+				for pc in sent:
+					Clicked(pc)
+	except RuntimeError:
+		Clear()      # no game or area loaded, or the PC left
+
+
+def Install():
+	global _installed
+	Clear()
+	if not _installed:
+		_installed = True
+		GemRB.SetTimer(Tick, 0, -1)

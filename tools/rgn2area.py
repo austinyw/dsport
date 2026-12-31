@@ -233,9 +233,21 @@ def add_slabs(area, game, rid, sr):
         _add_picture(area, name, oid, x, y, False, oid in placed)
 
 
-def _add_picture(area, name, oid, x, y, mirror, active, foreground=(), layer=0):
+def _add_picture(area, name, oid, x, y, mirror, active, foreground=(), layer=0, animate=False):
     """An area animation `name` with the picture of object `oid` standing at region pixel (x, y)."""
     f, (hx, hy) = area.region.object_frame(oid)
+    frames = [f]
+    if animate:
+        objects = area.region.game.objex
+        bmp = int.from_bytes(objects.get('OJFF', oid)[12:14], 'little')
+        frames = dsimg.decode_all_objects(objects.get('BMP ', bmp))
+    art = [_picture_art(area, frame, x, y, hx, hy, mirror, foreground) for frame in frames]
+    ax, ay = area.proj.to_px(x - hx, y - hy)
+    area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': art if animate else art[0],
+                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT + layer})
+
+
+def _picture_art(area, f, x, y, hx, hy, mirror, foreground):
     px = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
     if mirror:
         px = px[:, ::-1]
@@ -248,14 +260,16 @@ def _add_picture(area, name, oid, x, y, mirror, active, foreground=(), layer=0):
     px = np.kron(px, np.ones((SCALE, SCALE), np.uint8))
     key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
     area.slab_art[key] = px
-    ax, ay = area.proj.to_px(x - hx, y - hy)
-    area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
-                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT + layer})
+    return area.name + key
 
 
 def picture_ids(game, rid):
     """The scenery of region rid that a script replaces by a creature (doors.PICTURES)."""
-    return D.PICTURES.get(rid, set()) if game.ds2 else set()
+    ids = D.PICTURES.get(rid, set()) if game.ds2 else set()
+    if game.ds2 and rid == 0x38:
+        from translate import fans
+        return ids.union(range(fans.FIRST, fans.LAST + 1))
+    return ids
 
 
 def add_pictures(area, game, rid, skip):
@@ -278,6 +292,12 @@ def add_pictures(area, game, rid, skip):
             seen[oid] = k + 1
             # Region.render_indexed paints in increasing y, breaking ties by ETAB order.
             front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
+            if oid not in D.PICTURES[rid]:
+                from translate import fans
+                for name, face, moving in fans.pictures(oid):
+                    area.picture_points[name] = f'Obj{oid}_{k}'
+                    _add_picture(area, name, fans.FACES[face], x, y - z, False, False, front, animate=moving)
+                continue
             name = D.picture_name(oid, k)
             area.picture_points[name] = f'Obj{oid}_{k}'
             _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front, layers.get(i, 0))

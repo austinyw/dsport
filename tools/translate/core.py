@@ -4345,7 +4345,7 @@ def skill_check_formula(ins, env, chunk):
     if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 24:
         return has_condition_formula(ins, env, chunk)
     if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 45:
-        return on_screen_formula(ins, env, chunk)
+        return animation_running_formula(ins, env, chunk)
     if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
         raise Untranslatable(f'condition on command {ins.name}')
     who = unwrap(ins.args[1])
@@ -4361,26 +4361,30 @@ def skill_check_formula(ins, env, chunk):
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
 
 
-def on_screen_formula(ins, env, chunk):
+def animation_running_formula(ins, env, chunk):
     """DS2 REQUEST(45, who, 0, 0): is the object's animation (or walk) running? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1
     when the object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte. Starting
     an SCMD sequence sets that bit (file 0x296e8), its stop record clears it (0x295ff, 0x29653).
     Scenery that asks about itself waits for the sequence that REQUEST 5 started. Those of the askers (the grates 3090
     and 3091 of GPL 9@0x00bc, the pedestal 3202 of GPL 101@0x0519) are one or two frames without a delay: over by the
     handler's next pass, so the answer is no.
-    A creature's own script still asks OnScreen, from when the bit was read as "drawn in the view"
-    (/tasks/ds2-request-45-animation-running.md)."""
+    The other scenery checks also follow toggles. The port applies those changes synchronously.
+    A walking actor stays busy until its move completes (see /tasks/ds2-request-45-animation-running.md)."""
     if (chunk, ins.addr) == (8, 0x0400):
         # Let the speech finish. By 3258's next idle pass the door's five undelayed frames
         # are over, and the area script has the placement needed to make guard 418.
         return ('const', DIALOG_CELLS is not None)
+    if chunk == 324:
+        # The inverse test: the crack must still be animating when 405 attacks. REQUEST 5
+        # has no timed sequence here, so take the attack on the first registered idle pass.
+        return ('const', True)
     owner = env.get('_owner')
-    if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1]:       # they ask gname[6] only
+    if chunk in (89, 265, 268, 287, 317) or (chunk in (9, 101) and owner and not owner[1]):
         return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
-        raise Untranslatable('REQUEST 45 (on screen) of another object')
-    return ('lit', 'OnScreen(Myself)')
+        raise Untranslatable('REQUEST 45 animation of another object')
+    return negate(('lit', 'ActionListEmpty()'))
 
 
 def stat_roll_formula(ins, env, chunk):

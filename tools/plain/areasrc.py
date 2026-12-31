@@ -182,11 +182,13 @@ def _base36(n: int) -> str:
 
 def picture_animations(area, path, out_dir):
     """The animations listed in the area source, whose `art` is a picture beside it (rgn2area.add_slabs): a BAM of
-    one frame, named by its content as in cycle_animations."""
+    one frame or a list of frames in playback order, named by content as in cycle_animations."""
     out = []
     for an in area.animations:
-        img, _pal = _read_png(os.path.join(os.path.dirname(path), an['art']))
-        bam = F.write_bam([(img, 0, 0)], [[0]], area.art['pal'])
+        art = an['art']
+        frames = [(_read_png(os.path.join(os.path.dirname(path), p))[0], 0, 0)
+                  for p in (art if isinstance(art, list) else [art])]
+        bam = F.write_bam(frames, [list(range(len(frames)))], area.art['pal'])
         ref = 'D' + _base36(int(hashlib.sha1(bam).hexdigest(), 16))[:7]
         open(os.path.join(out_dir, ref + '.BAM'), 'wb').write(bam)
         out.append({**{k: v for k, v in an.items() if k != 'art'}, 'bam': ref})
