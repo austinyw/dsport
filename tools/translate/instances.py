@@ -1375,7 +1375,47 @@ def expand_sources(src, counts, pool=None, areas=None, made=None):
 RENAMED = re.compile(r'SetScriptName\("DS\d+(?:_\d+)?","(DS(\d+)_\d+)"\)')
 
 
-def death_forward_blocks(names):
+DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)')
+# Only item proxies. A body container or a new enemy can use the same offset action.
+ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
+
+
+def copy_death_drops(text, names):
+    """Give a renamed creature its own single-block 2976 drop and inactive sync, like a placed copy.
+    Return also the shared DH counters to credit when forwarding, so the base drops nothing for it."""
+    copies = collections.defaultdict(list)
+    for oid, name in sorted(names):
+        copies[oid].append(name)
+    credit = collections.defaultdict(list)
+    for block in LOOP_BLOCK.finditer(text):
+        guard, actions = block.groups()
+        match = DROP_DEATH.search(guard)
+        if not match or 'Global("TU2976"' not in guard or match[1] not in ITEM_DROP.findall(actions):
+            continue
+        oid, dh = int(match[1]), match[2]
+        if oid not in copies or 'SetGlobal("PU2976_' in actions:
+            continue
+        credit[oid].append(dh)
+    if not credit:
+        return text, credit
+
+    def duplicate(block):
+        match = DROP_DEATH.search(block[1])
+        if not match or match[2] not in credit.get(int(match[1]), ()):
+            return block[0]
+        oid, dh = int(match[1]), match[2]
+        base = f'DS{oid}'
+        blocks = [block[0]]
+        for name in copies[oid]:
+            suffix = name[len(base):]
+            copy = block[0].replace(f'{base}"', f'{name}"').replace(f'{dh}"', f'{dh}{suffix}"')
+            blocks.append(re.sub(rf'("PU2976_\d+_{oid})"', rf'\1{suffix}"', copy))
+        return '\n\n'.join(blocks)
+
+    return LOOP_BLOCK.sub(duplicate, text), credit
+
+
+def death_forward_blocks(names, credit):
     """BAF blocks that add each death of a renamed created copy (SPRITE_IS_DEADDS428_2) to its object's death
     variable (SPRITE_IS_DEADDS428), which death handlers, Dead("DS428") and bout counts read: as DS2 counts by
     object id. DSDF<name> counts the deaths already forwarded. Continue(): the blocks after still run."""
@@ -1384,6 +1424,7 @@ def death_forward_blocks(names):
         dv, seen = f'SPRITE_IS_DEAD{name}', f'DSDF{name[2:]}'
         out += ['IF', f'  GlobalsGT("{dv}","{seen}")', 'THEN', '  RESPONSE #100',
                 f'    IncrementGlobal("{seen}","GLOBAL",1)', f'    IncrementGlobal("SPRITE_IS_DEADDS{oid}","GLOBAL",1)',
+                *(f'    IncrementGlobal("{dh}","GLOBAL",1)' for dh in credit.get(oid, ())),
                 '    Continue()', 'END', '']
     return out
 
@@ -1406,7 +1447,12 @@ def forward_copy_deaths(src, areas):
             t = f.read()
         if '"DSDF' in t:
             continue                        # forwarded already (a rerun on the same sources)
-        blocks = death_forward_blocks(names)
+        credit = {}
+        if core.GAME == 'ds2' and 'GlobalsGT("SPRITE_IS_DEADDS' in t and '"TU2976"' in t:
+            before = t.count('\n')
+            t, credit = copy_death_drops(t, names)
+            added += t.count('\n') - before
+        blocks = death_forward_blocks(names, credit)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(blocks) + '\n' + t)
         added += len(blocks)

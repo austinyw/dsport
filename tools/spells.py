@@ -40,6 +40,7 @@ Usage: spells.py <override dir> writes them (the build calls write()); spells.py
 """
 import os
 import struct
+import areaproj
 import sys
 
 ROUND = 6                       # seconds
@@ -342,7 +343,7 @@ PAF_ENEMIES = 0x40  # GemRB PAF_ENEMY: the caster's enemies only, neutrals not (
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
-PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
+PX_PER_SIXTEENTH = areaproj.SHARED.length(1)   # one original pixel, shared SPL and PRO
 
 # DS1's own hit effect per spell (task spell-hit-effects-ds1), from its DSUN.EXE power record (file 0x41F70 +
 # 0x20 * (id - 1)): the hit object (+0x14, an OJFF id in SEGOBJEX.GFF) or, when that is -1, the area FX of its
@@ -1093,7 +1094,7 @@ PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(28
 #   PSI_DEF  (SCRIPTINGSTATE7) on the target: D. DSPsionics.py sets a party member's base value each pass; anyone
 #            else has 0, and the hub DSPDEF sets it for the cast from Wis and level (max by later effects winning).
 #   PSI_ROLL (SCRIPTINGSTATE8) on the caster: R. DSPsionics.py sets a PC's to its attack powers' pre-rolled d20,
-#            0 (anyone else: a monster, whose roll is a LOCALS variable no effect reads) counts as 19.
+#            DS1 monsters copy LOCALS DSPSR before casting (dscombat.psi_blocks). An unset roll (0) counts as 19.
 #   PSI_LAND (SCRIPTINGSTATE21) on the caster: the land chance - 1, written by the bridge: the target's branch on
 #            D casts DSPDB<D>, whose original-caster (target 9) 326s branch on R and cast DSPDL<chance - 1> there.
 #   PSI_HIT  (SCRIPTINGSTATE22) on the target: 1 for a round, the attack mark DSPsionics.py charges a mode for.

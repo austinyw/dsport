@@ -2796,7 +2796,7 @@ def mirror_formula(a, b, op, n, env, los=False):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other, los)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, (env.get('_geom') or areaproj.SHARED).range_units() * cells, other, los)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -3170,9 +3170,8 @@ def range_formula(ins, op, n, env, chunk):
             return here
         if op in ('==', '>=', '>'):
             return ('not', here)
-    unit = 4 if (not script and a in TALKER_SIDE and b == 'Myself') else 3
-    if a == '[PC]' and n == 1 and op in ('<=', '>'):
-        unit = 4        # an attacker beside it: a melee swing lands from a cell (48 px) north or south, 4 search-map units
+    broad = (not script and a in TALKER_SIDE and b == 'Myself') or (a == '[PC]' and n == 1 and op in ('<=', '>'))
+    unit = (env.get('_geom') or areaproj.SHARED).range_units(broad)
     near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
     if GAME == 'ds2' and chunk == 39 and script and a == '"DS1600"':
         # Dariya sees the pendant carried by the party (also tested by GPL 30@097c).
@@ -3217,7 +3216,8 @@ def get_los_formula(ins, env, chunk):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
     copy = other_copy(ins, env)
     if copy:
-        return ('lit', f'Range({copy},{3 * r})')        # the object itself is only one in sight
+        unit = (env.get('_geom') or areaproj.SHARED).range_units()
+        return ('lit', f'Range({copy},{unit * r})')        # the object itself is only one in sight
     f = range_formula(ins, '<=', r, env, chunk)
     if '_owner' not in env and '_geom' not in env:
         # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
