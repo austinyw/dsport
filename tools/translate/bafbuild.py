@@ -4025,8 +4025,14 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += [x for x in dialog_wait(dlg_guard) if x not in g]
-        out += ['', 'IF'] + ['  ' + x for x in g]
-        out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
+        tests = g + (cond.split('\r\n') if cond else [])
+        # A walk-in teleport can also leave a second attack ahead of the move.
+        # Only repeat entry and variable tests, which clearing orders cannot change.
+        if any(t.startswith('Entered(') for t in g) and any(a.startswith('ActionOverride(Player1,LeaveAreaLUA(') for a in acts) \
+                and all(t.lstrip('!').startswith(('Entered(', 'Global(', 'GlobalLT(', 'GlobalGT(', 'OR(')) for t in tests):
+            from translate import submaps
+            out.append('\n' + submaps.clear_for_travel(tests).rstrip())
+        out += ['', 'IF'] + ['  ' + x for x in tests]
         out += ['THEN', '  RESPONSE #100']
         acts = C.script_shakes(list(acts))
         if side:

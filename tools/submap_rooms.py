@@ -1261,7 +1261,9 @@ class World:
             for h in sorted(self.homes[r][n] - {p}, key=str):
                 if n in self.placed[r, h]:                # where it was placed; elsewhere it only passes through
                     to = self.local(r, h, '[%d.%d]' % self.spot[r, n])
-                    block([f'Global("{q}","GLOBAL",1)', self.state(r, h, n, 'AT', True)], [f'SetGlobal("{q}","GLOBAL",0)'] + [
+                    tests = [f'Global("{q}","GLOBAL",1)', self.state(r, h, n, 'AT', True)]
+                    out.append(submaps.clear_for_travel(tests))
+                    block(tests, [f'SetGlobal("{q}","GLOBAL",0)'] + [
                         f'ActionOverride(Player{k},LeaveAreaLUA("{self.name(r, h)}","",{to},0))' for k in range(1, 7)])
             block([f'Global("{q}","GLOBAL",1)'], [f'SetGlobal("{q}","GLOBAL",0)'])
         # made here to be taken along (comes), but the script's other branch left him on his cell: on to his room
@@ -1350,8 +1352,10 @@ class World:
         would keep them from running at its end: D2RG01's object 3508 without orders): a party that stands in an open room there (come from another region
         at one of `cells`, out of an older save, by a computed teleport) goes on to the room's own area."""
         def block(tests, q, to):
-            return (f'\n\n// the party is in room {self.name(r, q)}: on to it\nIF\n  Global("DS_AREA","GLOBAL",{1000 + r})\n'
-                    f'  Global("P{script}","GLOBAL",0)\n  AreaCheckObject("{self.tag}RG{r:02X}",Player1)\n'
+            tests = [f'Global("DS_AREA","GLOBAL",{1000 + r})', f'Global("P{script}","GLOBAL",0)',
+                     f'AreaCheckObject("{self.tag}RG{r:02X}",Player1)', *tests]
+            return (f'\n\n// the party is in room {self.name(r, q)}: on to it\n'
+                    + submaps.clear_for_travel(tests) + 'IF\n'
                     + ''.join(f'  {t}\n' for t in tests) + 'THEN\n  RESPONSE #100\n'
                     + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{self.name(r, q)}",{to},0))\n' for k in range(1, 7))
                     + '    MoveViewObject(Player1,0)\nEND')
@@ -1693,7 +1697,8 @@ def write_links(world, key, links, region, part):
                 name = f'{here.name}{kind}{n:X}'
                 assert name not in {x.get('script') for x in here.regions}, f'{name}: another region runs a script of that name'
                 out[name] = (f'// {name}: opening {n} from {here.name} to {there.name} (submap_rooms.write_links)\n{more}'
-                             f'IF\n  Entered({who})\nTHEN\n  RESPONSE #100\n{go}END\n')
+                             + submaps.clear_for_travel([f'Entered({who})'])
+                             + f'IF\n  Entered({who})\nTHEN\n  RESPONSE #100\n{go}END\n')
                 here.regions.append(dict(item, script=name))
     return out
 
