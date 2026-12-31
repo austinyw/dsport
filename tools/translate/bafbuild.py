@@ -5601,11 +5601,17 @@ def walk_blocks(ctx, oid):
                           ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
                           (f'TRANSFORM into object {py}',
                            f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
-            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
-                    f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
-                    f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
-                    f'    {act}\nEND\n'
-                    f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
+            out += f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
+            # Eight times a sight-range gap can put the goal behind walls or off the map.
+            # Give pathfinding a nearer goal in the same response, with no retry to steal later orders.
+            variants = [('', act)]
+            if (px, py) == C.FLEE_POINT:
+                variants.insert(0, ('  !Range(Player1,8)\n', '\n    '.join(A.flee_actions('Myself', distant=True))))
+            for condition, actions in variants:
+                out += (f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\n{condition}THEN\n  RESPONSE #100\n'
+                        f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
+                        f'    {actions}\nEND\n')
+            out += (f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
             continue
         if isinstance(py, tuple):               # FETCH: (y, the action that takes the item)
