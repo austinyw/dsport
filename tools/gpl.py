@@ -155,6 +155,9 @@ def _value(n):
 
 
 REWRITES = {('GPL ', 137): _GRATE,
+            # DS1 Fields of Draj: MAS 10 brings serf 259 to White Sands on gflag[260] alone.
+            # Keep that outer IF and drop RANGE < 14 so no second serf stays behind (as at 0x0fde).
+            ('GPL ', 60): [(0x0cd8, 'ACCUM', None, [('num', 1)])],
             ('GPL ', 110): [(0x1, 'ACCUM', None, _guards_keep_out)],
             ('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
                             [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
