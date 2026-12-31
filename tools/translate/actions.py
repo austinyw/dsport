@@ -8,6 +8,7 @@ from translate import arith
 from translate import core as C
 from translate import ds2req, movelatch, submaps, toggles
 import fli2mve
+import dscombat
 import areaproj
 import gplir
 import objid
@@ -1990,7 +1991,7 @@ def away_loop(ch, k, env, chunk, ctx):
     return [f'SetGlobal("{C.var_name(*done.args[0][1:3], chunk)}","GLOBAL",0)',
             f'SetScriptName("{C.obj_script_name(oid)}",{who})',
             f'ActionOverride({who},SetGlobal("{own_var("N")}","LOCALS",{own_key(to, off)}))',
-            f'ActionOverride({who},RunAwayFrom(Player1,{FLEE_TIME}))']
+            *flee_actions(who)]
 
 
 NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
@@ -3019,7 +3020,7 @@ def _map_action(ins, env, chunk, ctx):
         acts = _speaker_order(ins, who, env, ctx)
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
-        return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+        return _order(ins.args[0], 'FLEE', env, chunk, ctx) + flee_actions(who), None
     if (acts := arith.step(ins, env, chunk, ctx)) is not None:       # `lnum[0] *= RAND(3) + 1` of a known number
         return acts, None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
@@ -3077,7 +3078,9 @@ def _follow_nearest(ins, env, chunk, ctx, ask=False):
     return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] + acts
 
 
-FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds
+def flee_actions(who):
+    """A one-shot story flee needs a longer walk than the repeating civilian AI."""
+    return dscombat.retreat_point(who, 'Player1', shift=2) + _who_actions(who, 'ReturnToSavedLocation(Myself)')
 
 # ARENA_BOUT (REQUEST 14, DSUN.EXE): around the active member's cell, Celgor (296) at (-3, +18), the rampager (171)
 # at (+3, +18) and two of 269 (the Slig) at (+3, +16) and (+3, +20); Celgor gets allegiance 1 (the party's side), the party 4
