@@ -401,10 +401,14 @@ FIGHT = 5 * TURN
 MIN_ROUND = ROUND
 
 
-def curse(penalty, seconds, save='spells'):
-    """DS2 condition 22 Cursed: `penalty` to hit and to every save (the spell texts: Heat Exhaustion -2, Bestow
-    Curse -4)."""
-    return [cond(54, seconds, save, p1=penalty)] + [cond(op, seconds, save, p1=penalty) for op in range(33, 38)]
+def curse(seconds, save='spells'):
+    """DS2 Cursed (22): -1 to hit (0x859ff). Neither save modifier (0x83606, 0x8dfc4) checks it."""
+    return [cond(54, seconds, save, p1=-1)]
+
+
+def ds2_slow(seconds, save='spells'):
+    """Only Slowed 91 takes -4 to hit (0x85a06). Improved Slow uses 52. Neither changes saves."""
+    return [cond(40, seconds, save), cond(54, seconds, save, p1=-4)]
 
 
 def bless(L):
@@ -610,7 +614,7 @@ DS2_SPELLS = {
     29: ('Flaming Arrow', WIZARD, 3, 90, False, lambda L: [dmg(5, 6, kind='fire')]),
     33: ('Lightning Bolt', WIZARD, 3, 400, True, same(33)),
     34: ('Minute Meteors', WIZARD, 3, 840, True, lambda L: [dmg(L, 4, kind='fire')]),
-    37: ('Slow', WIZARD, 3, 200, True, lambda L: [cond(40, (3 + L) * ROUND)]),          # slow, area 160
+    37: ('Slow', WIZARD, 3, 200, True, lambda L: ds2_slow((3 + L) * ROUND)),           # area 160
     40: ('Charm Monster', WIZARD, 4, 180, False, lambda L: [cond(5, FIGHT)]),
     43: ('Fire Shield', WIZARD, 4, -1, True,   # DS1 halves fire and cold; DS2's melee return (file 0x5D1DC) not ported
          lambda L: [buff(30, (2 + L) * ROUND, p1=50), buff(28, (2 + L) * ROUND, p1=50)]),
@@ -640,7 +644,7 @@ DS2_SPELLS = {
     122: ('Magic Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),
     # the rest of the default party's cleric Terrannus's level-1 book (DS2_PARTY_BOOK): as DS1's spell of the name
     # (SPELLS 71-80; 71, 75, 77, 78, 80 are added below, so written out here; selftest checks they match)
-    117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),        # enemies in the area, no save
+    117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(6 * ROUND, None)),            # enemies in the area, no save
     118: ('Cure Light Wounds', PRIEST, 1, -2, False, same(72)),
     121: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),   # DS2 cond 54, 6 rounds
     123: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),     # DS2 cond 75, 3 rounds a level
@@ -706,8 +710,8 @@ DS2_SPELLS = {
     141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
     143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
     151: ('Dispel Magic', PRIEST, 3, 180, False, lambda L: [buff(58, 0, timing=1)]),         # area 120
-    152: ('Heat Exhaustion', PRIEST, 3, 150, False, lambda L: curse(-2, MIN_ROUND)),
-    159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(-4, L * TURN)),
+    152: ('Heat Exhaustion', PRIEST, 3, 150, False, lambda L: curse(MIN_ROUND)),
+    159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(L * TURN)),
     171: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),          # 3-17 (spell text)
     172: ('Cause Serious Wounds', PRIEST, 4, -2, False, lambda L: [dmg(2, 9)]),
     # DS2_TRAP_SPELLS. Air Lens: the record has no dice (handler-defined); the spell text is "twice for 2d6". As a
@@ -810,7 +814,7 @@ DS2_SCRIPT_COND = {
     71: ([cond(25, DS2_NO_TIMER_CHARGES * ROUND, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),   # Poisoned; STATE_POISONED
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
-    91: ([cond(40, 24 * HOUR, None)], [], 0x10000),
+    91: (ds2_slow(24 * HOUR, None), [], 0x10000),
     19: ([dmg(2, 4, kind='fire')], [], None),                               # Burning (GPL 89, 162, 184): see Acid
     # Strength (GPL 184's tome, "suddenly feels much stronger"): + 1d6 for an hour, as DS1's Strength gain
     # (Adrenalin Control 149, opcode 44 rolled); no IE state. DS2.EXE adds the magnitude (0 from a script) to STR,
@@ -991,7 +995,7 @@ SPELLS.update({
     8: ('Grease', WIZARD, 1, 120, False, DS2_SPELLS[8][5]),                          # cannot move a round
     10: ('Shield', WIZARD, 1, -1, True, lambda L: [buff(0, 5 * L * ROUND, p1=4, p2=16)]),   # AC 4, 5 rounds a level
     70: ('Bless', PRIEST, 1, 180, False, bless),                                      # allies in the area
-    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849); 80F5:119C gives it no save penalty, unlike DS2's
+    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849). 80F5:119C gives it no save penalty.
     71: ('Curse', PRIEST, 1, 180, False, lambda L: [cond(54, 6 * ROUND, None, p1=-1)]),   # no save
     74: ('Entangle', PRIEST, 1, 200, False, DS2_SPELLS[120][5]),                      # cannot move a round
     75: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),        # 6 rounds (catalogue)
@@ -2003,9 +2007,9 @@ def selftest_ds2():
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
     # the party book's DS1 namesakes (ds2-default-party-priest-books, ds2-level1-priest-spell-effects): the same
-    # effects at every level. Curse 117 stays DS2 Cursed 22 (to hit + saves) unlike DS1's to-hit-only Cursed 12;
+    # effects at every level, including Curse 117 (DS2 Cursed 22 and DS1 Cursed 12 both affect only to-hit).
     # Shillelagh 127 uses DS2's DI06975 instead of DS1's DI30024 (checked below).
-    for d2, d1 in ((118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
+    for d2, d1 in ((117, 71), (118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
     sh2 = parse(spl(127, 1, 2, 'ds2'))[2]
