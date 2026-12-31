@@ -196,9 +196,15 @@ MAY_NOT_REST = {'ds1': 'You cannot rest here. Safe places to rest are marked by 
                 'ds2': 'You cannot rest here.'}
 # GemRB's own message lines (strings.2da rows, read by position: HCStrings, includes/strrefs.h). Here: the rows the
 # port reaches that print a broken line without a text (': 600', 'Grub -  (2)', a blank line, or for a refused rest a
-# strref past our TLK). Rows left out print nothing when empty (deaths, level ups, criticals, ...) or are never
+# strref past our TLK), plus selected named events. Keep DEATH silent (scripts can kill hidden actors). Other rows
+# print nothing when empty or are never
 # reached (reputation, LOSTXP, BACKSTAB_DAMAGE); gemrb-facts "Message window" (feedback-lines-empty-text).
 FEEDBACK = {
+    # '<name> - <text>'. XP enables the level-up button before the player takes the level.
+    'LEVELUP': 'Can level up.',
+    'CRITICAL_HIT': 'Critical hit!',
+    'LOCKPICK_DONE': 'Lock picked.',
+    'LOCKPICK_FAILED': 'Failed to pick the lock.',
     # '<text>: <number>'. Athas counts in ceramic (store-ceramic-not-gold)
     'GOTGOLD': 'Ceramic gained',
     'LOSTGOLD': 'Ceramic lost',
