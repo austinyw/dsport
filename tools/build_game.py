@@ -643,16 +643,14 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 print(f'  special-defense codes that scripts give: '
                       f'{defcode.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
-            pals = None
-            if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
-                pals = spawnpal.Palettes(g, every)
-                homes = pals.homes()
-                ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
-                for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
-                    ctx.spawn_regions.setdefault(int(o), set()).update(rids)
+            pals = spawnpal.Palettes(g, every)
+            homes = pals.homes()
+            ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+            for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
+                ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
                 try:
-                    ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
+                    ab.build(oid, *pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
