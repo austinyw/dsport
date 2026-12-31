@@ -89,7 +89,7 @@ def write_table(out_dir, names):
     """dsrange.2da. names: {ITM resref: base name} of the weapons a PC shoots or throws."""
     lines = ['2DA V1.0', '*', ' ' * 10 + 'SHORT']
     lines += [f'{res:<10}{yards(n)[0]}' for res, n in sorted(names.items()) if penalized(n)]
-    open(os.path.join(out_dir, FAR_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, FAR_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 def blocks():
