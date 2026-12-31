@@ -1,5 +1,5 @@
-"""Writers for the Infinity Engine formats GemRB 0.9.5 reads (layouts cross-checked against
-D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/*Importer; IESDP for field meaning).
+"""Writers for the Infinity Engine formats GemRB 0.9.6 reads (check layouts against
+D:/Downloads/gemrb/gemrb-wt/ship-096/gemrb/plugins/*Importer; IESDP for field meaning).
 
 All images handled here are paletted numpy arrays (uint8 HxW) plus a 256-entry RGB palette.
 """
