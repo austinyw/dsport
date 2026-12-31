@@ -314,6 +314,7 @@ def extract(regions=None, reason=None):
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
+    submap_rooms.guard_areas(list(areas.values()) + subs, src)
     for a in list(areas.values()) + subs:
         a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
