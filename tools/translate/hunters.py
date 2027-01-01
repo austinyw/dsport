@@ -96,6 +96,31 @@ def mark_area(text, scripted, loops=None, *, owner=None, dialog=False):
     return (pattern.sub(block, text), sent) if 'Attack(Player1)' in text else (text, sent)
 
 
+def ward_orders(text, monsters):
+    """The sender can see Player1 even when the ordered undead cannot.
+
+    Keep the response (including HU for a later visible target) on both paths.
+    Use complementary tests since shared action atoms end with Continue().
+    """
+    from actors import UNDEAD_RACE
+    ward = dscombat.warded('Player1')
+
+    def block(match):
+        original = match[0]
+        cond, then, acts = original.partition('THEN\n')
+        if ward in cond:
+            return original
+        kept = ''.join(line for line in acts.splitlines(True)
+                       if not ((order := SENT.match(line))
+                               and monsters.get(int(order[2]), {}).get('race') == UNDEAD_RACE))
+        if kept == acts:
+            return original
+        return (f'{cond}  {ward}\n{then}{kept}\n\n'
+                f'{cond}  !{ward}\n{then}{acts}')
+
+    return BLOCK.sub(block, text) if '",Attack(Player1))' in text else text
+
+
 def mark_call(text):
     """(the text of a Python call with DS_SENT set on each creature it sends while neutral, their ids)."""
     head, *acts = text.split('|')
@@ -205,7 +230,9 @@ def repeat_hunts(areas, src, monsters):
             if monsters.get(owner, {}).get('race') == UNDEAD_RACE:
                 undead.add(owner)
         new, oids = mark_area(old, lambda oid: os.path.exists(script(oid)), loops, owner=owner, dialog=dialog)
-        if oids:
+        if not dialog:
+            new = ward_orders(new, monsters)
+        if new != old:
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(new)
             sent.update(oids)
