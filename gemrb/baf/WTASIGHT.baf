@@ -1,0 +1,8 @@
+// HasDPLAYER makes Game::LeaveParty assign this general script in both games.
+// A dismissed PC stays neutral and idle. Leave combat to the party and scripted NPCs.
+IF
+  False()
+THEN
+  RESPONSE #100
+    NoAction()
+END
