@@ -84,7 +84,7 @@ def unused_combat_frames(slots, ncombat):
 
 
 def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False, hot_y=False,
-                 party=False):
+                 party=False, cycles=()):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
     G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 (unused), 45 sleep/twitch, 54 die, 63 get-up
@@ -196,7 +196,35 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     g1 = nine(walk8) + stand + jog + nine(damage8) + nine(die8) + nine(sleep8) + nine(die8) + nine(die8)
     melee = nine(melee8)
     g2 = melee + melee + melee + nine(shoot8) + melee + melee + stand
+    if cycles:
+        g1, g2 = _cycle_creature(frames, g1, g2, cycles)
     return F.write_bam(frames, g1, pal), F.write_bam(frames, g2, pal)
+
+
+def _cycle_creature(frames, g1, g2, ranges):
+    """Expand G1 ready/stand only. Walk length sets NPC speed and one-shot lengths time actions.
+    Sample those at their existing frame times, restarting the palette phase on each sequence."""
+    phases = [palette_cycle(img, ranges) for img, _, _ in frames]
+    variants = {}
+
+    def sample(i, k):
+        phase = k % len(phases[i])
+        if not phase:
+            return i
+        if (i, phase) not in variants:
+            _, x, y = frames[i]
+            variants[i, phase] = len(frames)
+            frames.append((phases[i][phase], x, y))
+        return variants[i, phase]
+
+    for slot in range(9, 27):
+        i, = g1[slot]
+        g1[slot] = [i] * len(phases[i])
+
+    def timed(sequences):
+        return [[sample(i, k) for k, i in enumerate(seq)] for seq in sequences]
+
+    return timed(g1), timed(g2)
 
 
 PC_FIGURE_OJFF = 300            # OJFF 300-313: the party figures (see the module docstring)
@@ -330,6 +358,21 @@ def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     frames = [_frame(dsimg.decode_object(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
     frames += frames[-1:] * (min_frames - len(frames))
     return F.write_bam(frames, [list(range(len(frames)))], pal)
+
+
+def spell_flight_bam(objex, oid, pal):
+    """DS1 Magic Missile and Fireball have nine groups of frames from north through east to south.
+    PRO Aim 9 wants south through west to north, then GemRB mirrors those cycles for east."""
+    chunk = objex.get('BMP ', struct.unpack_from('<H', objex.get('OJFF', oid), 12)[0])
+    count, remainder = divmod(dsimg.frame_count(chunk), 9)
+    assert count and not remainder
+    frames, cycles = [], []
+    for direction in reversed(range(9)):
+        cycles.append(list(range(len(frames), len(frames) + count)))
+        for i in range(count):
+            f = dsimg.decode_object(chunk, direction * count + i)
+            frames.append(_frame(f, anchor=(f.w // 2, f.h // 2), mirror=True))
+    return F.write_bam(frames, cycles, pal)
 
 
 def missile_bam(objex, oid: int, pal) -> bytes:

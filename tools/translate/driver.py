@@ -604,6 +604,13 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
     if C.GAME == 'ds1' and b.name == 'S0170660':
         _bottle_wind(out)
+    if C.GAME == 'ds1' and b.name == 'S06238BE':
+        # GPL 62@0x1691 follows DSCIN100. All four farewells must run their
+        # cleanup after the party receives XP and Dragonsbane, before quitting.
+        for state in out:
+            for transition in state['trans']:
+                if transition['next'] is None:
+                    transition['actions'].append('TextScreen("DSEND")')
     return out
 
 
@@ -653,6 +660,38 @@ def _thin_other1(states):
                 t['actions'] = C.drop_dead_other1(t['actions'])
 
 
+def share_pages(states):
+    """Share identical high-fanout pages. Keep entry points and their order.
+
+    A helper's pass marker depends on its incoming actions (compile_d).
+    Compare that too, before redirecting any edges. Equal pages have the
+    same outgoing edges, so removing a copy cannot change another marker.
+    """
+    # Focus on unrolled branches, limiting trace renumbering in small dialogs.
+    candidates = [s for s in states if not s.get('trigger') and len(s['trans']) >= 16]
+    if len(candidates) < 2:
+        return states
+    helpers = {s['label'] for s in candidates if s['text'] == dsrc.HELPER}
+    late = {t['next'] for s in states for t in s['trans']
+            if t['next'] in helpers and not dsrc.quick(dsrc._lines(t.get('actions')))}
+    first, redirect = {}, {}
+    for s in candidates:
+        key = (s['text'], s['label'] in late,
+               tuple((tuple(dsrc._lines(t.get('trigger'))), dsrc._merge_key(t)) for t in s['trans']))
+        label = s['label']
+        target = first.setdefault(key, label)
+        if target != label:
+            redirect[label] = target
+    if not redirect:
+        return states
+    kept = [s for s in states if s['label'] not in redirect]
+    labels = {s['label']: f's{i}' for i, s in enumerate(kept)}
+    labels.update({old: labels[new] for old, new in redirect.items()})
+    return [dict(s, label=labels[s['label']],
+                 trans=[dict(t, next=labels[t['next']]) if t['next'] is not None else t
+                        for t in s['trans']]) for s in kept]
+
+
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
     states = states or dialog_source(b)
@@ -660,7 +699,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(b.name, states, ctx.tra, head)
+    text = dsrc.write_d(b.name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
@@ -1713,7 +1752,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(name, states, ctx.tra, head)
+    text = dsrc.write_d(name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:

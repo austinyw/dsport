@@ -616,6 +616,19 @@ class InitBuilder:
 
     def cond(self, e, env, key, ins, actions):
         done = self.computed_result(env, key, ins)
+        if C.GAME == 'ds1' and key == ('GPL ', 17) and ins is not None and ins.addr == 0x0253:
+            # Lever 2243 (also pulled by 108). A converted wyvern can be
+            # the only living 160. Test the count saved before the cut.
+            if done is not None:
+                return ('or', [done, C.here_formula('"DS160"')])
+            if self.side_ret is not None:
+                raise _SideAbort
+            self.flush(env, actions)
+            actions.extend(renameloop.wyvern_alarm(self.ctx))
+            target = R.test_name(17, ins.addr)
+            actions.extend([f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'])
+            env['_rt'] = (key, ins.addr)
+            return None
         if done is not None:
             return done
         try:
@@ -778,7 +791,8 @@ class InitBuilder:
         if '_mode' in env or not self.handler or self.side_ret is not None or not C.reads_mode(ins):
             return False
         return (self.click_owner is not None and (C.GAME, key[1]) in C.MODE_CHUNKS) \
-            or (not self.sight and (C.GAME, key[1], ins.addr) in C.MODE_SITES)
+            or (not self.sight and ((C.GAME, key[1], ins.addr) in C.MODE_SITES
+                                   or (key[0] == 'GPL ' and (key[1], ins.addr) in C.MODE_REFUSALS[C.GAME])))
 
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
@@ -871,6 +885,9 @@ class InitBuilder:
                     self.tells_copy = True
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
+        # The nest's reward page calls GPL 3 and then GPL 24 with the clicked object still in gname[7].
+        if C.GAME == 'ds2' and env.get('_click_owner') == 3308 and key[1] == 1:
+            regs['_click_owner'] = 3308
         if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
             regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
@@ -3444,6 +3461,11 @@ class InitBuilder:
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
+            if (C.GAME, cid, ins.addr) == ('ds1', 17, 0x0350):
+                # The alias fans the 03fb orders out to all copies. Stamp the
+                # numbered ones too and end the walk or RANGE finds DS260 forever.
+                actions.extend(A._stamp(160, f'"{name}"') for name in renameloop.WYVERNS[1:])
+                actions.append('SetGlobal("L017F00","GLOBAL",0)')
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
@@ -5159,7 +5181,8 @@ def scenery_ids(ctx, rid):
 
 
 def bottle_wind(ctx):
-    """S0170660 requests the wind at the nearest 1106 (GPL 17@04b0)."""
+    """Play the wind and remove that copy of 1106 (GPL 17@04b0, 04be)."""
+    import doors
     area = ctx.areas[0x1d]
     geom = areaproj.of(area, ctx.scale)
     cells = placed_cells(area, 1106)
@@ -5178,7 +5201,9 @@ def bottle_wind(ctx):
     for cell, bounds in boxes.items():
         near = C.in_boxes('Player1', bounds.values(), geom)
         _, x, y = ctx.point(0x1d, *cell)
-        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])']))
+        picture = doors.picture_name(1106, cells.index(cell))
+        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])',
+                             f'AmbientActivate("{picture}",0)']))
     return blocks_baf(paths, ['Global("DS1WIND","GLOBAL",1)'], tail=['SetGlobal("DS1WIND","GLOBAL",0)'])
 
 
@@ -6734,6 +6759,18 @@ def translate_inits(ctx, regions, src_dir):
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
                                      arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
+                    if (rid, ch, off, corpse) == (0x43, 5, 0x01b7, '"DS401"'):
+                        # TN3258's patrol shares one script name. GETXY(gname[6]) must use the
+                        # dying Feyr itself, even when a later spawn is alive across the map.
+                        # Keep the area handler's bookkeeping once per death (including forwarded
+                        # numbered deaths). lostpass also replays this block at a missed corpse.
+                        drop = 'CreateCreatureObjectOffset("D1I03017","DS401",[0.0])'
+                        if drop in text:
+                            text = text.replace(f'    {drop}\n', '')
+                            own = drop.replace('"DS401"', 'Myself')
+                            add(blocks, ('actor', owner), (-8,
+                                f'IF\n  Die()\n  Global("DS_AREA","GLOBAL",{1000 + rid})\n  {var}\n'
+                                f'THEN\n  RESPONSE #100\n    {own}\n    Continue()\nEND\n'))
                     add(blocks, ('area', rid), (0.5, text))
                     for t in h.todo:
                         add(todo, rid, (where, t))

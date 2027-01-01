@@ -1,13 +1,14 @@
 """DS1's CINE.GFF cinematics (ACF scripts + BMA/BMP pictures) -> Interplay MVE movies (task ds1-intro-playback).
 
 An ACF is a list of records (length byte including itself, opcode byte, operands); each drives the BMA of its own
-id. Two movies, one per stretch of music (opcode 100 starts a track, 102 fades it out):
+id. Four movies, one per stretch of music (opcode 100 starts a track, 102 fades it out):
   DSINTRO   ACF 1-8 (track 26): SSI, AD&D and title cards, stars, sword, the world drying out, the story scroll.
             The GOG recording shows exactly this before the first menu (Start.py).
   DSDECREE  ACF 9-10 (track 27): King Tectuktitlay's decree, which burns away, and the gate to the arena. The
             recording shows the decree after START GAME; its player pressed a key there, so that ACF 10 follows
             is read from the music (102 fades track 27 at the end of ACF 10), not seen.
-ACF 11-13 (tracks 28, 29: the ending and the credits) are not written here.
+  DSENDING  ACF 11-12 (track 28): landscape pan and victory cards.
+  DSCREDIT  ACF 13 (track 29): credits.
 
 Opcodes, as matched frame by frame against the recording (/reference/ds1-captures.md, "CINE.GFF playback"):
    1 bank directory (the BMA holds the same sizes)    3 clear the back buffer
@@ -39,7 +40,8 @@ FADE_LEVELS = 64       # opcode 63: always 64 steps of operand / 120 s (operand 
 CYCLE_MS = 58.2        # opcode 25 with operand 4: 32 entries pass in 55.9 recording frames
 FADE_WAIT_TICKS = 31   # opcode 102 in ACF 8: the scroll stands another 3.2 s before it fades to black
 INTRO, DECREE = 'DSINTRO', 'DSDECREE'
-MOVIES = ((INTRO, range(1, 9), 'DSINTROS'), (DECREE, (9, 10), 'DSDECRES'))   # movie, ACFs, its sound
+MOVIES = ((INTRO, range(1, 9), 'DSINTROS'), (DECREE, (9, 10), 'DSDECRES'),
+          ('DSENDING', (11, 12), 'DSENDS'), ('DSCREDIT', (13,), 'DSCREDS'))
 
 
 def records(acf: bytes):
@@ -157,6 +159,23 @@ class Player:
                 draw(self.back, self.cine.get('BMP ', slots[a[0]]), 0)
             elif op == 43:
                 self.screen = self._back()
+            elif op == 127:
+                # DSUN.EXE 0x94777, ACF 11. Fixed sky, foreground enters from the left.
+                # The loop flips once per step. Approximate DOSBox draw time by one MVE frame.
+                assert a[:2] == (7, 7) and a[4:] == (0, 0, W - 1, H - 1, 160, 0, 2, 1), a
+                sky = self._back()
+                layers = []
+                for bmp in (a[3], a[2]):
+                    # Keep explicit colour zero distinct from skipped pixels.
+                    canvas = bytearray([255]) * (W * H)
+                    draw(canvas, self.cine.get('BMP ', bmp), 0)
+                    layers.append(np.frombuffer(canvas, np.uint8).reshape(H, W))
+                strip = np.hstack(layers)
+                for step in range(1, a[8] + 1):
+                    x = W - step * a[10]
+                    fg = strip[:, x:x + W]
+                    self.screen = np.where(fg == 255, sky, fg)
+                    yield from self._hold(1)
             elif op in (60, 91):
                 old, new = self.screen, self._back()
                 n = STEPS * (DISSOLVE_TICKS if op == 60 else WIPE_TICKS)
@@ -171,6 +190,10 @@ class Player:
             elif op == 63:
                 first, last, target, speed = a[0], a[1], np.array(a[2:5]) // 4, a[5]
                 span = self.pal[first:last + 1]
+                # Zero still executes the per-entry delay loop (file 0x916b3).
+                # Approximate its cost for the ending fade. Credits already start black.
+                if not speed and np.any(span != target):
+                    speed = 3
                 start, n = span.copy(), int(round(FADE_LEVELS * speed / 120 * 1000 / FRAME_MS))
                 for k in range(n):
                     step = (k + 1) * FADE_LEVELS // n
@@ -217,8 +240,10 @@ def soundtrack(cine: GFF, game_dir: str, cues, total_ms: int) -> bytes:
         parts.append(parts[-1])
     pcm = np.concatenate([np.zeros((at,) + parts[0].shape[1:], np.int16)] + parts)[:n].astype(np.float64)
     for op, ms, t in cues:
-        if op == 102:
-            gain = np.clip(1 - (np.arange(n) / rate * 1000 - t) / ms, 0, 1)
+        if op in (101, 102):
+            gain = np.clip((np.arange(n) / rate * 1000 - t) / ms, 0, 1)
+            if op == 102:
+                gain = 1 - gain
             pcm *= gain[:, None] if pcm.ndim == 2 else gain
     return music._pcm_to_wav(pcm.astype(np.int16), rate)
 
