@@ -655,6 +655,8 @@ class ActorBuilder:
         ids = trigger_ids(self.g.gpldata, region.id)
         if self.g.ds2:
             ids |= doors.SLEEPERS.get(region.id, set())
+            if region.id == 1:
+                ids.add(3510)  # Ptar's second rock must disappear on TRANSFORM (GPL 46@0x052e)
             # DS1's only such creatures (0B's 110, 113, 220) are actors already
             ids |= called_talk_ids(self.g.gpldata, region.id, region.etab)
         o = self.g.objex
