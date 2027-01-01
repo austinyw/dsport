@@ -119,16 +119,18 @@ def region_picture(area, rid, bmps, resource, ramp=None, rect=None):
     return bmp
 
 
-def split_submaps(areas, resource=None):
+def split_submaps(areas, game=None):
     """A sub-area for each DS2 sub-map the party travels to as its own area (submaps.OPEN_ROOMS; the table is
     submaps.table, .okf/reference/ds2-sub-maps.md).
 
     room_scripts then takes its objects, picture and ground out of the region area (ds2-main-rooms-own-crop). Every
     other room, and what stands in no sub-map, stays in the region area, where the party walks it: no area is built
-    for a room no script leads to (ds2-submap-region-remainder). With resource (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its
+    for a room no script leads to (ds2-submap-region-remainder). With game supplied a sub-map's automap picture becomes its
     minimap (submap_picture), and the region area shows its main room's on that room. Returns the sub-areas."""
     from translate import submaps
     table = submaps.table('ds2')
+    resource = game.resource if game is not None else None
+    ramps = {}
     out = []
     for r, area in areas.items():
         x0, y0, x1, y1 = area.crop
@@ -137,7 +139,11 @@ def split_submaps(areas, resource=None):
         rects = [submaps.own(table[r][i]) for i in idx]
         covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
         # the region area's own picture: submaps.REGION_BMPS, else a border that is the whole region (D2RG32)
-        ramp = areas[RAMP_FROM[r]].art['pal'] if RAMP_FROM.get(r) in areas else None
+        donor = RAMP_FROM.get(r)
+        if donor is not None and donor not in ramps and game is not None:
+            # Partial builds can omit the donor area. Read its PAL without converting it.
+            ramps[donor] = areas[donor].art['pal'] if donor in areas else Region(game, donor).pal
+        ramp = ramps.get(donor)
         bmps = submaps.REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
         if all(covers(*table[r][i].rect) for i in idx):
             region_picture(area, r, bmps, resource, ramp)
@@ -313,7 +319,7 @@ def extract(regions=None, reason=None):
     if START_REGION in areas:
         new_game_line(src, areas[START_REGION], line=49 in intr)
     buildslots.phase('area-sources')
-    subs = split_submaps(areas, resource=g.resource)
+    subs = split_submaps(areas, game=g)
     n_scripts = room_scripts(subs, areas, src, partial=partial is not None)
     print(f'  {len(subs)} sub-map areas, {n_scripts} scripts of the open ones')
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src, ab.monsters)}')
