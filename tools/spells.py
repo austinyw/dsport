@@ -1914,7 +1914,7 @@ def write(ovr, strref, game='ds1'):
     open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
-    for name in HIT_SOUNDS + (DS1_WEAPON_SOUNDS if game == 'ds1' else []):
+    for name in HIT_SOUNDS + WEAPON_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':
         with open(os.path.join(ovr, 'DSSHRAP.SPL'), 'wb') as f:
@@ -1964,9 +1964,9 @@ DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'S
 # hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
 # HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
 HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
-# DSUN.EXE 0x58A44 skips sound 7 on a hit. No separate impact cue in the damage path.
+# DSUN.EXE skips the miss cue on a hit (DS1 0x58A44 sound 7, DS2 0x5D157 sound 99).
 # GemRB requests piercing, slashing, crushing and missile hits by armor level (0..3).
-DS1_WEAPON_SOUNDS = [f'HIT_0{kind}{armor}' for kind in range(1, 5) for armor in 'ABCD']
+WEAPON_SOUNDS = [f'HIT_0{kind}{armor}' for kind in range(1, 5) for armor in 'ABCD']
 
 
 def damage_2da():
