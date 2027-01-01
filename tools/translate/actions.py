@@ -3465,7 +3465,12 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
-    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
+    acts = [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)]
+    if (C.GAME, chunk, abs(n), who) == ('ds2', 123, 406, '"DS407"'):
+        # The new leader must be idle for 126@01ce even if it was following
+        # the dead one. The other two follow the replacement (bafbuild).
+        acts.append('SetGlobal("OR407","GLOBAL",0)')
+    return acts, None
 
 
 def mind_actions(ref, value, env, chunk):
