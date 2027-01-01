@@ -54,6 +54,7 @@ PLACES = range(1, 6)
 VAR_HOUR, VAR_ENTER, VAR_HELD = 'DSNHR', 'DSNIN', 'DSNWT'
 ROLLS = ((0.0, 0.66), (0.33, 0.0), (0.66, 0.99), (0.99, 0.33))    # samples of a random cell (two RANDs in a row)
 STORE = 255
+TOWNSFOLK = (128, 129, 130)
 
 
 def place_var(oid):
@@ -390,6 +391,31 @@ def area_blocks(ctx, rid, env0):
                       [[f'SetGlobal("{minute}","GLOBAL",{MINUTES - STAY})', f'IncrementGlobal("{VAR_HELD}","GLOBAL",1)']],
                       f'{C.obj_script_name(oid)} is on its way: the hour with new places waits', cont=False)
     half = C.var_name(OLD_HALF[1], OLD_HALF[2], None)
+    # GPL 197 already sets field 25 and arms the clone's NOORDERS. Run 196@0001 here:
+    # an idle off-screen creature can miss the minute entirely. Match the shorter port hour.
+    for oid in TOWNSFOLK:
+        name, due = C.obj_script_name(oid), f'F25_{oid}'
+        armed = [*mine, f'Global("TN{oid}","GLOBAL",1)', f'InMyArea("{name}")']
+        out += _block(armed + [f'!GlobalLT("{due}","GLOBAL",{MINUTES})'],
+                      [[f'IncrementGlobal("{due}","GLOBAL",{-MINUTES})']], cont=False)
+        ready = armed + [f'GlobalsEqual("{due}","{minute}")', f'ObjectActionListEmpty("{name}")',
+                         f'!AnimState("{name}",10)']
+        gates = {}
+        for side in ((0, 1) if rid == 61 else (0,)):
+            cond = [('!' if side else '') + f'Global("{half}","GLOBAL",0)'] if rid == 61 else []
+            walks = []
+            for roll in ((0., 0.), (.99, 0.)) if rid == 62 else ((0., 0.),):
+                events = Run(c196, {}, {4: rid, 6: oid}, {442: side}, roll=roll).run(0x1b).events
+                walks.append([f'SetGlobal("TN{oid}","GLOBAL",0)'] + orders(events, True))
+                # The exit box stores the passer-by. GPL 197 always CLONEs the next one,
+                # so a hidden copy would take its orders. Remove only at an actual gate.
+                _, x, y = ctx.point(rid, *events[0][2:])
+                gates[f'Exists("{name}"[{max(0, x-96)}.{max(0, y-96)}.{x+96}.{y+96}])'] = None
+            out += _block(ready + cond, walks, f'GPL 196: {name} walks out at its chosen minute', cont=False)
+        for gate in gates:
+            out += _block([*mine, f'Global("{leave_var(oid)}","GLOBAL",1)', gate],
+                          [[f'SetGlobal("{leave_var(oid)}","GLOBAL",0)',
+                            f'ActionOverride("{name}",DestroySelf())']], cont=False)
     done = f'SetGlobal("{VAR_ENTER}","GLOBAL",0)'
     for oid in NPCS:
         valid = sorted({n for r in REGIONS for h in HOURS for n in [hour_step(c196, r, h)[1][oid] - 900]

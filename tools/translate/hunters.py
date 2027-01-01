@@ -24,6 +24,7 @@ import glob, os, re, sys
 if __name__ == '__main__':
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from plain import dsrc
+import dscombat
 from translate import core as C
 
 BLOCK = re.compile(r'^IF\b.*?^END\b', re.M | re.S)
@@ -95,6 +96,31 @@ def mark_area(text, scripted, loops=None, *, owner=None, dialog=False):
     return (pattern.sub(block, text), sent) if 'Attack(Player1)' in text else (text, sent)
 
 
+def ward_orders(text, monsters):
+    """The sender can see Player1 even when the ordered undead cannot.
+
+    Keep the response (including HU for a later visible target) on both paths.
+    Use complementary tests since shared action atoms end with Continue().
+    """
+    from actors import UNDEAD_RACE
+    ward = dscombat.warded('Player1')
+
+    def block(match):
+        original = match[0]
+        cond, then, acts = original.partition('THEN\n')
+        if ward in cond:
+            return original
+        kept = ''.join(line for line in acts.splitlines(True)
+                       if not ((order := SENT.match(line))
+                               and monsters.get(int(order[2]), {}).get('race') == UNDEAD_RACE))
+        if kept == acts:
+            return original
+        return (f'{cond}  {ward}\n{then}{kept}\n\n'
+                f'{cond}  !{ward}\n{then}{acts}')
+
+    return BLOCK.sub(block, text) if '",Attack(Player1))' in text else text
+
+
 def mark_call(text):
     """(the text of a Python call with DS_SENT set on each creature it sends while neutral, their ids)."""
     head, *acts = text.split('|')
@@ -151,16 +177,24 @@ def over(oid):
     return f'    SetGlobal("{mark(oid)}","MYAREA",0)\n    SetGlobal({SENT_MARK},0)\n'
 
 
-def own_script(oid, text, loop=False, *, sent=True):
+def own_script(oid, text, loop=False, *, sent=True, undead=False):
     """The creature's own script with repeat_blocks; a block that opens a dialog ends the hunt; its idle handler goes for
     the nearest member in sight."""
     def block(m):
         cond, then, acts = m[0].partition('THEN\n')
-        if (f'  Global("TN{oid}","GLOBAL",' in cond and IDLE.search(cond) and OWN_HUNT in acts
+        # Both the no-orders fallback and bafbuild.own_hunt_block name Player1.
+        # Guard only that attack. The neutral See([PC]) copy can still find
+        # another, unwarded PC. Leave one-shot story responses intact.
+        named = m[0]
+        idle = f'  Global("TN{oid}","GLOBAL",' in cond and IDLE.search(cond)
+        standing = f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n' in cond
+        if undead and OWN_HUNT in acts and (idle or standing) and not TALKS.search(acts):
+            named = cond + '  !' + dscombat.warded('Player1') + '\n' + then + acts
+        if (idle and OWN_HUNT in acts
                 and f'ChangeEnemyAlly(Myself,{ENEMY})' not in acts and not TALKS.search(acts)):
-            return f'{cond}{SEEN}{then}{acts.replace(OWN_HUNT, "    Attack([PC])" + chr(10))}\n\n{m[0]}'
+            return f'{cond}{SEEN}{then}{acts.replace(OWN_HUNT, "    Attack([PC])" + chr(10))}\n\n{named}'
         if not sent or not TALKS.search(acts):
-            return m[0]
+            return named
         return cond + then + acts.replace(RESPONSE, RESPONSE + over(oid))
     if not sent:
         return BLOCK.sub(block, text)
@@ -168,15 +202,16 @@ def own_script(oid, text, loop=False, *, sent=True):
     return first + BLOCK.sub(block, text).rstrip('\n') + '\n' + last
 
 
-def repeat_hunts(areas, src):
+def repeat_hunts(areas, src, monsters):
     """Stage A, once every script of `areas` (rooms and parts too) is written -> the ids of the creatures marked."""
+    from actors import UNDEAD_RACE
     names = {a.name.upper() for a in areas}
     baf = os.path.join(src, 'baf')
     sent, used, loops = set(), set(), set()
 
     def script(oid):
         return os.path.join(baf, f'{C.obj_script_name(oid)}.baf')
-    idle = set()
+    idle, undead = set(), set()
     for p in sorted(glob.glob(os.path.join(baf, '*.baf')) + glob.glob(os.path.join(src, 'dlg', '*.d'))):
         name = os.path.basename(p)
         dialog = p.endswith('.d')
@@ -189,16 +224,21 @@ def repeat_hunts(areas, src):
         if '"HU' in old:
             continue                                      # done already (a rerun on the same sources)
         owner = int(actor[1]) if actor else None
-        if actor and OWN_HUNT in old and f'Global("TN{owner}",' in old and SEEN not in old:
-            idle.add(owner)
+        if actor and OWN_HUNT in old and SEEN not in old:
+            if f'Global("TN{owner}",' in old:
+                idle.add(owner)
+            if monsters.get(owner, {}).get('race') == UNDEAD_RACE:
+                undead.add(owner)
         new, oids = mark_area(old, lambda oid: os.path.exists(script(oid)), loops, owner=owner, dialog=dialog)
-        if oids:
+        if not dialog:
+            new = ward_orders(new, monsters)
+        if new != old:
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(new)
             sent.update(oids)
     sent |= mark_calls(src, used)
     done = []
-    for oid in sorted(sent | idle):
+    for oid in sorted(sent | idle | undead):
         p = script(oid)
         if not os.path.exists(p):
             print(f'  object {oid} has a HUNT but no script of its own (scenery): no hunt to repeat')
@@ -206,7 +246,7 @@ def repeat_hunts(areas, src):
         with open(p, encoding='utf-8') as f:
             old = f.read()
         if '"DS_HUNT"' not in old:
-            new = own_script(oid, old, oid in loops, sent=oid in sent)
+            new = own_script(oid, old, oid in loops, sent=oid in sent, undead=oid in undead)
             if new == old:
                 continue
             with open(p, 'w', encoding='utf-8', newline='\n') as f:

@@ -17,6 +17,7 @@ from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS, wall_x
 from ie import formats as F
 from plain.areasrc import write_art
 import doors as D
+import dsimg
 import sprites
 import areaproj
 
@@ -232,9 +233,21 @@ def add_slabs(area, game, rid, sr):
         _add_picture(area, name, oid, x, y, False, oid in placed)
 
 
-def _add_picture(area, name, oid, x, y, mirror, active, foreground=()):
+def _add_picture(area, name, oid, x, y, mirror, active, foreground=(), layer=0, animate=False):
     """An area animation `name` with the picture of object `oid` standing at region pixel (x, y)."""
     f, (hx, hy) = area.region.object_frame(oid)
+    frames = [f]
+    if animate:
+        objects = area.region.game.objex
+        bmp = int.from_bytes(objects.get('OJFF', oid)[12:14], 'little')
+        frames = dsimg.decode_all_objects(objects.get('BMP ', bmp))
+    art = [_picture_art(area, frame, x, y, hx, hy, mirror, foreground) for frame in frames]
+    ax, ay = area.proj.to_px(x - hx, y - hy)
+    area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': art if animate else art[0],
+                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT + layer})
+
+
+def _picture_art(area, f, x, y, hx, hy, mirror, foreground):
     px = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
     if mirror:
         px = px[:, ::-1]
@@ -247,14 +260,18 @@ def _add_picture(area, name, oid, x, y, mirror, active, foreground=()):
     px = np.kron(px, np.ones((SCALE, SCALE), np.uint8))
     key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
     area.slab_art[key] = px
-    ax, ay = area.proj.to_px(x - hx, y - hy)
-    area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
-                            'flags': SLAB_ANIM | active, 'height': SLAB_HEIGHT})
+    return area.name + key
 
 
 def picture_ids(game, rid):
-    """The scenery of region rid that a script replaces by a creature (doors.PICTURES)."""
-    return D.PICTURES.get(rid, set()) if game.ds2 else set()
+    """Scenery a script can hide, drawn separately from the map."""
+    if not game.ds2 and rid == 0x1D:
+        return {1106}  # GPL 17@04be, wind bottle
+    ids = D.PICTURES.get(rid, set()) if game.ds2 else set()
+    if game.ds2 and rid == 0x38:
+        from translate import fans
+        return ids.union(range(fans.FIRST, fans.LAST + 1))
+    return ids
 
 
 def add_pictures(area, game, rid, skip):
@@ -266,6 +283,10 @@ def add_pictures(area, game, rid, skip):
     area.picture_points = {}
     seen = {}
     entries = area.region.etab
+    # A pile behind another must be complete when the front one goes. Draw the
+    # animations in map paint order, retaining ETAB order for copy numbers.
+    piles = sorted((e[1], i) for i, e in enumerate(entries) if abs(e[4]) in D.TREASURE_PILES)
+    layers = {i: n for n, (_, i) in enumerate(piles)}
     for i, (x, y, z, fl, oid) in enumerate(entries):
         oid = abs(oid)
         if oid in ids:
@@ -273,9 +294,15 @@ def add_pictures(area, game, rid, skip):
             seen[oid] = k + 1
             # Region.render_indexed paints in increasing y, breaking ties by ETAB order.
             front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
+            if game.ds2 and oid not in D.PICTURES[rid]:
+                from translate import fans
+                for name, face, moving in fans.pictures(oid):
+                    area.picture_points[name] = f'Obj{oid}_{k}'
+                    _add_picture(area, name, fans.FACES[face], x, y - z, False, False, front, animate=moving)
+                continue
             name = D.picture_name(oid, k)
             area.picture_points[name] = f'Obj{oid}_{k}'
-            _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front)
+            _add_picture(area, name, oid, x, y - z, bool(fl & 0x80), True, front, layers.get(i, 0))
 
 
 SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
@@ -546,6 +573,35 @@ def convert_all(data, jobs, workers):
     return sidejob.spread(_convert, jobs, _open_game, (data,), workers=workers)
 
 
+# Missing object slot -> donor region. BMPs 652 and 2794 also occur in
+# 01 and 3A respectively. For the others use ramps near the surrounding
+# sprite colours, including the 3F reds used for the 3D automap.
+DS2_OBJECT_DONORS = {
+    0x32: {70: 0x3B},
+    0x36: {57: 0x01, 51: 0x3A},
+    0x38: {93: 0x41, 49: 0x43},
+    0x39: {93: 0x41},
+    0x3A: dict.fromkeys(range(68, 72), 0x3D),
+    0x3D: {55: 0x3F},
+    0x3E: {52: 0x3B},
+}
+
+
+def repaint_objects(region, base):
+    """Only objects use these missing slots. Remap before copying the door states."""
+    magenta = (252, 0, 252)
+    cycling = {i for start, n, _ in sprites.ds2_cycles(region.id) for i in range(start, start + n)}
+    choices = [i for i, rgb in enumerate(region.pal) if i and rgb != magenta and i not in cycling]
+    table = bytearray(range(256))
+    donors = DS2_OBJECT_DONORS[region.id]
+    palettes = {rid: Region(region.game, rid).pal for rid in set(donors.values())}
+    for slot, rid in donors.items():
+        if region.pal[slot] == magenta:
+            target = palettes[rid][slot]
+            table[slot] = min(choices, key=lambda i: sum((x-y)**2 for x, y in zip(region.pal[i], target)))
+    return base.translate(table)
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}
@@ -556,6 +612,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     door_list = D.region_doors(game, r)
     skip = set(actor_ids) | {d.oid for d in door_list} | set(piles) | set(slab_ids(game, rid)) | picture_ids(game, rid)
     base = r.render_indexed(walls=True, objects=True, skip=skip)
+    if game.ds2 and rid in DS2_OBJECT_DONORS:
+        base = repaint_objects(r, base)
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -678,7 +736,13 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # the art stays in memory: add_cell_doors still edits the SR map and WED doors (cell doors are found
     # while translating), then areasrc.dump writes it as png + the yaml's wed spec and Stage B compiles it
     a.sr = sr
-    a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
+    pal = r.pal
+    if not game.ds2 and rid in (0x2C, 0x2D):
+        # These temples leave the baked braziers' ember slots magenta.
+        # Borrow PAL 06's fire ramp without changing the actors' palette.
+        pal = pal.copy()
+        pal[233:240] = dsimg.palette(game.gpldata.get('PAL ', 0x06))[233:240]
+    a.art = {'pal': pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
     add_slabs(a, game, rid, sr)
     add_pictures(a, game, rid, skip)

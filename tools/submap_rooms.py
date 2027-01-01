@@ -21,8 +21,8 @@ has rooms in submaps.OPEN_ROOMS:
  - meetings: who is told to walk to someone does so where both stand: DS2's camera border keeps the party in its room
    (submaps.OPEN_ROOMS), and what follows it there comes by a TELEPORT of its own. The view goes to a creature the block's tests find beside the party.
  - pull: a region script that jumps the party to a creature (DS1's Wyrmias at Gedron's exits) sets DSJ<rr>_<name>; the
-   area script takes the party to the place where the creature is. (In a dialog the jump stays: the one there is, the
-   genie's S0824A53, is followed by the party's travel at once.)
+   area script takes the party to the place where the creature is. It also handles the genie's onward trip after
+   the stop at Wyrmias.
  - walk-out: a creature of a DS1 house whose own script walks it to a point on the street (Linara of Gedron) walks to
    its doorway, and the house's area script sends it on outside (DSW<rr>_<name>).
  - walk across: a creature that goes somewhere after a talk (GOXY: Chahl of Teaquetzl to his own house) walks to the
@@ -32,9 +32,10 @@ has rooms in submaps.OPEN_ROOMS:
 
 What it cannot write stays in `problems` and keeps the room closed: `python tools/submap_rooms.py [src]` lists every
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
-import collections, functools, glob, os, re, sys, types
+import collections, functools, glob, itertools, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import doors, paths, readahead
+import crossregion, doors, paths, readahead
+from plain import dsrc
 from translate import submaps
 from walkers import IE_NPCBUMP
 
@@ -82,7 +83,6 @@ WORN = re.compile(r'SetScriptName\("(DS\d+)","\1_P\d+"\)$')
 # DS1's cull: the names it gives the copies it has dealt with (instances.reach_culled_copies), and its count per copy
 CULLED = re.compile(r'SetScriptName\("(DS\d+)","(\1_CULL\d+)"\)$')
 COUNT_OFF = re.compile(r'ActionOverride\("\w+",IncrementGlobal\("\w+","GLOBAL",-1\)\)$')
-PARTY = 4                                                 # MaxPartySize (build_game.py)
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -142,6 +142,7 @@ class World:
         self.pending_walks = collections.defaultdict(set)  # walker -> (handler, destination area, mail flag)
         self.recall = collections.defaultdict(set)        # region -> names
         self.pull = collections.defaultdict(set)          # region -> names the party is jumped to from another place
+        self.genie_trips = {}                             # Gedron: party travel orders after Wyrmias's warning
         self.crossed, self.crossers = {}, collections.defaultdict(set)   # the line that takes someone out -> his name; (r, part) -> names
         self.leaves = collections.defaultdict(set)        # (r, house) -> names that walk out to the street
         self.goes = collections.defaultdict(dict)         # (r, name) -> {(from place, x, y): number} of walks to another place
@@ -151,7 +152,8 @@ class World:
         self.close = set()                                # and who of them within a range of it, not only in its area
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
-        self.done, self.noted, self.boxed = {}, 0, 0       # dialog: rewrites to use again; problems noted; boxes watched
+        self.box_numbers = collections.defaultdict(dict)  # (region, name) -> rectangle -> first-use number
+        self.done, self.noted = {}, 0                     # dialog: rewrites to use again; problems noted
         self._rooms = {}                                  # (r, cell x, cell y) -> submaps.room_at (place)
         self._homes()
         self._contexts()
@@ -289,6 +291,11 @@ class World:
                     add(d, p)
                 if x.get('dialog'):
                     add(x['dialog'], p)
+        # G0400001 creates Magnolia by offset from DS146, without an absolute
+        # point for moves(). Her walk to the exit runs on the street before
+        # GPL 45@0614 sends her to the room in 3B.
+        if self.game == 'ds2' and 1 in self.areas and 'DS4' in self.bafs:
+            add('DS4', {(1, MAIN)})
         # creatures made by scripts: their homes need the maker's region, so settle both together
         made = [(n, t) for n, t in list(self.bafs.items()) + list(self.dlgs.items()) if 'CreateCreature' in t or 'MoveGlobal' in t]
         walkers = {n for n, t in self.bafs.items() if self.game == 'ds1' and any(m[0] == n for m in WALK.findall(t))}
@@ -368,6 +375,9 @@ class World:
                             if self.homes[r1].get(n) and any(self.way(r1, p) for p in self.homes[r1][n] | {q}):
                                 self.homes[r1][n].add(q)
             for r in self.areas if self.game == 'ds2' else ():     # a Kartang sent into a room falls asleep there (D2RG36's
+                # GPL 89's serving slave takes a temporary name. Its walks still use the kitchen's origin.
+                if r == 0x3a and self.homes[r].get('DS254'):
+                    self.homes[r]['DS285'] |= self.homes[r]['DS254']
                 for x, y in turns:                                 # 550 -> 6550) and must be found there to wake
                     if y not in self.mobile and self.homes[r].get(x):
                         self.homes[r][y] |= self.homes[r][x]
@@ -569,6 +579,10 @@ class World:
             pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
             over, verb = OVER.match(ln), VERB.match(ln)
             obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
+            # The soup call can open outside the kitchen. Mail the script and id with SetScriptName.
+            if self.game == 'ds2' and r == 0x3a and ln in ('ForceAIScript("DS285","DS254",2)',
+                                                          'ApplySpellRES("DSI00285","DS254")'):
+                obj = 'DS254'
             if MAIL_FROM.match(ln) and pts:
                 p = pts[0]
                 m = CREATED.match(ln)
@@ -930,13 +944,16 @@ class World:
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
-        box = '' if what[0] != '[' else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and x[1][0] == "[").index(what)}'
+        box = ''
+        if what[0] == '[':
+            # Readers are emitted before the complete set of boxes is known.
+            numbers = self.box_numbers[r, name]
+            box = f'_{numbers.setdefault(what, len(numbers))}'
         return f'DS{what if not box else "IN"}{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{name}{box}'
 
     def state(self, r, p, name, what, yes):
         """Is `name` there (AT: alive in the area, AC: active, S<n>: in state n, else in that box)? Before the first
         visit: as placed, in no state."""
-        self.boxed += what[0] == '[' and (name, what) not in self.watch[r]
         self.watch[r].add((name, what))
         self.refs[r] += 1
         now = what[0] != 'S' and base(name) in self.placed[r, p]
@@ -1136,19 +1153,21 @@ class World:
         tilde = lambda old, lines: f'~{old}~' if split(old) == lines else '~' + ''.join(f'\n      {x}' for x in lines) + '\n    ~'
 
         places = frozenset(ctx)
+        climb_areas = {self.name(r, p) for r, _ in places
+                       if self.game == 'ds1' and r in (0x1E, 0x28) for p in (MAIN, 0)}
 
         def once(key, work):
             """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
             thousands in one, and siblings share theirs), and what one leaves behind it leaves once, but for the count of
-            references. Another dialog's counts too unless it noted a problem, which names its dialog. A rewrite reads
-            nothing of the others but the boxes watched so far (flag)."""
+            references. Another dialog's counts too unless it noted a problem, which names its dialog.
+            Later box registrations leave the cached flag names valid."""
             for k in (key, (name, key)):
-                if k in self.done and self.done[k][2] == self.boxed:
+                if k in self.done:
                     self.refs.update(self.done[k][1])
                     return self.done[k][0]
             before, noted = self.refs.copy(), self.noted
             got = work()
-            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before, self.boxed
+            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before
             return got
 
         def state(m):                                      # which state the talk starts in
@@ -1165,31 +1184,67 @@ class World:
                 return tilde(m[1], unclause(out))
             return f'IF {once((places, m[1]), work)} THEN BEGIN'
 
-        def rewrite(m):
+        def rewrite(m, cleared):
             """each() of an option's tests and actions -> [(its tests, its DO part)]."""
             old = split(m[1]), split(m[3] or '')
             self.beside, self.close = self.near(old[0]), self.near(old[0], False)
             out = []
             for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
+                # Stop EndDialog's return pan before ChangeMap centres the new level.
+                # Match the trip, not the dialog name: once() shares options between
+                # the two cliff dialogs. Leave trips from other regions alone.
+                if climb_areas:
+                    for i, act in enumerate(acts):
+                        trip = LEAVE.search(act) if act.startswith('ActionOverride(Player1,') else None
+                        if trip and trip[1] in climb_areas:
+                            acts = acts[:i] + ['MoveViewObject(Player1,0)'] + acts[i:]
+                            break
                 if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
+                    # A clear or the switch back from narration adds a portrait break
+                    # before queued actions. Mailing them can leave only instant writes
+                    # (S3131025 s2). Keep their timing from before the portrait change.
+                    if acts and dsrc.BREAK in acts and dsrc.portrait_of(acts[0]) is not None:
+                        i = acts.index(dsrc.BREAK)
+                        if (cleared or dsrc.portrait_of(acts[0]) == 0) and all(
+                                dsrc.is_name_action(a) for a in acts[1:i]) and dsrc.immediate(acts[i+1:]):
+                            acts = acts[:i] + acts[i+1:]
                     out.append((tilde(m[1], trig + self.guard(ps, 'Player1')), f'DO {tilde(m[3], acts)} ' if acts and m[3] else ''))
             return out
 
-        def option(m):
-            return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
-        return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+        # A page reached by CLEAR_PIC can switch back even to the same speaker.
+        cleared_pages = set(re.findall(r'DO ~[^~]*DSPIC000[^~]*~ GOTO (\w+)', text)) if 'DSPIC000' in text else set()
 
-    def deserted(self, r, p):
-        """The block place p's area script starts with: nothing runs where only dead companions lie. A body stays in the
-        area where he fell and keeps its script running beside that of the area the party is in; an area nobody is in
-        runs none. Both answered the requests the two scripts share as GLOBALs, each by the cells, near counts and
-        doors of its own place, and whichever came first took them (task ds2-schedule-request-other-area). A list the
-        script is still running is not cut off. With Player1 here it runs, dead or not: the scripts ask for him."""
-        here = lambda k: f'!AreaCheckObject("{self.name(r, p)}",Player{k})'
-        return (f'// only the dead are left here\nIF\n  {here(1)}\n'
-                + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
-                + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
+        def option(m):
+            cleared = False
+            if cleared_pages and m[3] and 'DSPIC' in m[3] and dsrc.BREAK in m[3]:
+                start = text.rfind(' THEN BEGIN ', 0, m.start()) + len(' THEN BEGIN ')
+                cleared = text[start:text.index('\n', start)].strip() in cleared_pages
+            ways = once((places, m[1], m[3], cleared), lambda: rewrite(m, cleared))
+            return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in ways)
+        text = re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+        if self.game == 'ds1' and 'JumpToObject("DS32")' in text:
+            text = self.genie_departure(text)
+        return text
+
+    def genie_departure(self, text):
+        """GPL 73@09b0, then GPL 82. Both pages run their orders on dialog close.
+        Keep the jump (it works at the well), and let the same pull as at the
+        village exits reach the house before dispatching the chosen trip."""
+        pages = set(re.findall(r'JumpToObject\("DS32"\)\)\s*~ GOTO (\w+)', text))
+
+        def defer(m):
+            self.pull[3].add('DS32')
+            key = self.genie_trips.setdefault(m[0], len(self.genie_trips) + 1)
+            return ('      SetGlobal("DSJ03_DS32","GLOBAL",1)\n'
+                    f'      SetGlobal("DSGENIETRIP","GLOBAL",{key})\n')
+
+        def page(m):
+            if m[1] not in pages:
+                return m[0]
+            return re.sub(r'(?m)^(?:      ActionOverride\(Player\d,LeaveAreaLUA\(.*\)\)\n){6}', defer, m[0])
+
+        return re.sub(r'(?ms)^IF ~~ THEN BEGIN (\w+)\n.*?^END$', page, text)
 
     def post_office(self, r, p):
         """The blocks place p's area script starts with: recalls, mail, presence."""
@@ -1207,6 +1262,15 @@ class World:
                   ['AddGlobals("DSDARIYALOS","DSDARIYA")', 'SetGlobal("DSDARIYA","GLOBAL",0)',
                    'ActionOverride("DS81",StartDialogNoSet(Player1))'])
         mine = lambda n: p in self.homes[r].get(base(n), ())
+        if r == 3 and self.genie_trips:
+            # Start the pause on arrival. An unloaded area's queue cannot finish a trip.
+            ready = ['Global("DSJ03_DS32","GLOBAL",0)', 'InMyArea(Player1)']
+            block(ready + ['GlobalGT("DSGENIETRIP","GLOBAL",0)', 'Global("DSGENIETIME","GLOBAL",0)'],
+                  ['SetGlobalTimer("DSGENIETIME","GLOBAL",2)'])
+            for orders, key in self.genie_trips.items():
+                block(ready + [f'Global("DSGENIETRIP","GLOBAL",{key})', 'GlobalTimerExpired("DSGENIETIME","GLOBAL")'],
+                      ['SetGlobal("DSGENIETRIP","GLOBAL",0)', 'SetGlobal("DSGENIETIME","GLOBAL",0)']
+                      + [line.strip() for line in orders.splitlines()])
         gone = {n for n in self.recall[r] if mine(n)}
         mail = self.mail.get((r, p), {}).items()
         early = lambda acts: (len(acts) == 1 and TRANSFORM.match(acts[0])
@@ -1226,7 +1290,15 @@ class World:
         for n in sorted(gone):
             k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
             out += [self.uncount(n, v, 0, f'  GlobalsGT("{k}","{seen}")\n') for v in self.counts(n)]    # no Die() pass
-            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+            pending = f'GlobalsGT("{k}","{seen}")'
+            if self.game == 'ds2' and (r, p, n) == (0x3a, 7, 'DS254'):
+                # GPL 96@0390 removes the group cloned at 0f99..0fd1.
+                # One name lookup reaches one worker. Keep new arrivals
+                # waiting on the recall until the last old copy is gone.
+                block([pending, 'Exists("DS254")'], ['ActionOverride("DS254",DestroySelf())'])
+                block([pending, '!Exists("DS254")'], [f'IncrementGlobal("{seen}","GLOBAL",1)'])
+            else:
+                block([pending], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
         for acts, k in mail:
             if early(acts):
                 continue
@@ -1237,8 +1309,24 @@ class World:
                 block([f'GlobalGT("{q}","GLOBAL",0)'], [f'IncrementGlobal("{q}","GLOBAL",-1)', *acts])
                 continue
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
-            block([f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
-                  [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+            ready = [f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait]
+            if q in self.snapshots:
+                # One letter can make several kinds of creature. Keep the order, but skip the
+                # creations and orders for just the kinds recalled since it was sent.
+                def guard(a):
+                    made, verb = CREATED.match(a), VERB.match(a)
+                    n = f'DS{int(made[1])}' if made else base(verb[2]) if verb else None
+                    return self.snapshots[q].get(n)
+
+                for pair, group in itertools.groupby(acts, guard):
+                    check = [f'!GlobalsGT("{pair[0]}","{pair[1]}")'] if pair else []
+                    block(ready + check, list(group))
+                block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
+            else:
+                if self.game == 'ds2' and r == 0x3a and 'ForceAIScript("DS285","DS254",2)' in acts:
+                    # Remember which GPL 96 removals predate this serving shift.
+                    acts = ['SetGlobal("DSSoupStart","GLOBAL",0)', 'AddGlobals("DSSoupStart","DSK3A_DS285")', *acts]
+                block(ready, [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n in sorted(self.crossers[r, p]):              # come from the other side: near nobody yet (script)
             for v in self.counts(n):
                 if v.startswith('DSRG'):
@@ -1319,17 +1407,23 @@ class World:
 
     def ageing(self):
         """What removes a creature that mail makes -> the flags of that mail: a recall by (region, number), and the flag
-        of a mail that destroys (a cull elsewhere). Only DS1: some lists of DS2's arenas would mark over 100 mails."""
+        of a mail that destroys (a cull elsewhere). DS2 instead saves the recall numbers when posting:
+        a single arena removal list would otherwise have to mark over 100 different letters."""
         out, posts = collections.defaultdict(set), {}
         self.aged = collections.defaultdict(set)          # those flags -> the names that are removed
-        if self.game != 'ds1':
-            return out
+        self.snapshots = {}
         for (r, p), mail in self.mail.items():
             for acts, k in mail.items():
                 posts[r, p, k] = ({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)},
                                   {base(m[1]) for m in map(OVER.match, acts) if m and m[2] == 'DestroySelf()'})
         flag = lambda r, p, k: f'DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{k}'
         for (r, p, k), (made, _) in posts.items():
+            if self.game == 'ds2':
+                q = flag(r, p, k)
+                names = made & self.recall[r]
+                if names:
+                    self.snapshots[q] = {n: (f'DSK{r:02X}_{n}', f'DSV{q[3:]}_{n}') for n in sorted(names)}
+                continue
             for x in self.recall[r]:
                 if base(x) in made:
                     out[r, base(x)].add(flag(r, p, k))
@@ -1342,6 +1436,11 @@ class World:
 
     def age(self, text, ageing):
         """TEXT with the older mail marked before each removal: an unread flag (1) is doubled, one that is read (0) stays 0."""
+        if self.snapshots:
+            def stamp(m):
+                return ''.join(f'{m[1]}SetGlobal("{saved}","GLOBAL",0)\n{m[1]}AddGlobals("{saved}","{recall}")\n'
+                               for recall, saved in self.snapshots.get(m[2], {}).values()) + m[0]
+            return re.sub(r'(?m)^([ \t]*)SetGlobal\("(DSQ\w+)","GLOBAL",1\)', stamp, text)
         if not ageing:
             return text
         out, done = [], set()                             # done: marked, posted or read by this list already
@@ -1413,6 +1512,12 @@ class World:
         for n, ctx in sorted(self.ctx.items()):            # the mail is numbered as it is met: never in a set's order
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
+                if self.game == 'ds2' and n == 'DS285' and 0x3a in regions:
+                    # 0.9.6 stores the original CRE name (DS254) but keeps the
+                    # SPECIFICS script. A reloaded runner can miss the room's
+                    # named DestroySelf. Check the same recall before resuming.
+                    t = ('IF\n  GlobalsGT("DSK3A_DS285","DSSoupStart")\nTHEN\n  RESPONSE #100\n'
+                         '    DestroySelf()\nEND\n\n' + t)
                 if t != self.dlgs.get(n, self.bafs.get(n)):
                     files[n] = t
         for r in regions:
@@ -1445,7 +1550,7 @@ class World:
             s = self.areas[r]['script']
             on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
             got = {k: self.age(t, ageing) for k, t in got.items()}
-            scripts[r, p] = {**got, s: self.deserted(r, p) + self.post_office(r, p) + on + got[s]}
+            scripts[r, p] = {**got, s: self.post_office(r, p) + on + got[s]}
         for o in self.pending_walks:
             if o in self.bafs:
                 files[o] = self.wait_for_walk(o, files.get(o, self.bafs[o]))
@@ -1533,7 +1638,32 @@ def edge_objects(world):
     return out
 
 
-def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
+PARTY = 4  # MaxPartySize (build_game.py)
+
+
+def deserted(area):
+    """Stop an idle area script where only dead companions remain. A body keeps the area running,
+    so it can consume a GLOBAL request (e.g. DSTGCLK) before the party's area sees it. Let a list
+    finish and keep running with Player1 here, even dead, since the scripts ask for him."""
+    here = lambda k: f'!AreaCheckObject("{area}",Player{k})'
+    return (f'// only the dead are left here\nIF\n  {here(1)}\n'
+            + ''.join(f'  OR(2)\n    {here(k)}\n    StateCheck(Player{k},2048)\n' for k in range(2, PARTY + 1))
+            + '  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    NoAction()\nEND\n\n')
+
+
+def guard_areas(areas, src):
+    """Run last so the guard precedes lostpass blocks as well as room mail and region requests."""
+    for area in areas:
+        if not area.script:
+            continue
+        path = os.path.join(src, 'baf', area.script + '.baf')
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(deserted(area.name) + text)
+
+
+def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms', partial=False):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
@@ -1549,7 +1679,14 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                            readahead.texts(sorted(glob.glob(os.path.join(src, d, '*' + ext))), newline=None)}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
+    # translate_game has already written (or carried forward) the facts in src.
+    facts = crossregion.load(src) if game == 'ds2' else None
+    if partial and facts:
+        crossregion.preload_rooms(world, facts)
     files, scripts = world.run()
+    if facts and not partial:
+        facts.update(crossregion.collect_rooms(world))
+        crossregion.write(src, facts)
     woken = woken_names(world, files, scripts)
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
@@ -1570,6 +1707,9 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             head = '' if new == old else f'// {new}: {old} in the coordinates of sub-area {s.name} ({by})\n'
             if head and old != areas[r].script:            # the walk-in guard
                 text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
+            if game == 'ds2' and r == 0x38 and old == areas[r].script:
+                from translate import fans
+                head += fans.picture_blocks(s)
             write(new, head + text)
             n += bool(head)
         if s is not areas[r]:
@@ -1871,6 +2011,22 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # DS9 in room 2 asks about two street rectangles in reverse lexical order.
+    gates = ('[120.2280.312.2472]', '[1032.2184.1224.2376]')
+    tests = [f'Exists("DS8"{box})' for box in gates]
+    # Reuse the first option after the second box has been registered, as cached dialogs do.
+    options = ''.join(f'  IF ~{test}~ THEN EXIT\n' for test in [*tests, tests[0]])
+    dialog = 'BEGIN ~X~\n\nIF ~True()~ THEN BEGIN s0\n  SAY @1\n' + options + 'END\n'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0020001': dialog}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    reader = files['G0020001']
+    assert re.findall(r'DSIN42M_DS8_(\d+)', reader) == ['0', '1', '0'], reader
+    writers = scripts[0x42, MAIN]['D2RG42'].split('END\n')
+    for i, test in enumerate(tests):
+        for condition, value in ((test, 1), ('!' + test, 2)):
+            write = f'SetGlobal("DSIN42M_DS8_{i}","GLOBAL",{value})'
+            assert any(f'  {condition}\n' in b and write in b for b in writers), (condition, writers)
     # an invisible sensor's script is rewritten for where it stands. Whom it calls out of a room comes: the room makes
     # him global, and he is made here when the party has not been in that room (DS2 3533, who sees the shirt)
     sensor = 'IF\n  InMyArea("DS9")\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[960.960])\n    ActionOverride("DS9",MoveToObject(Player1))\nEND\n'

@@ -178,7 +178,7 @@ def _is_creature(game: Game, oid: int) -> bool:
     global _creatures
     import sprites
     if _creatures is None:
-        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json')))}
+        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json'), encoding='utf-8'))}
         _creatures |= set().union(*SLEEPERS.values())
     return oid < 1000 or oid in _creatures or sprites.creature_scmd(game.objex, oid, True) is not None
 
@@ -278,7 +278,7 @@ def records(game: Game):
     """Item records by object id: DS1's (RECORDS) or DS2's (paths.DS2_RECORDS)."""
     if game.ds2 not in _records:
         path = os.path.join(paths.DS2_RECORDS, 'item_records.json') if game.ds2 else RECORDS
-        _records[game.ds2] = {abs(r['id']): r for r in json.load(open(path))}
+        _records[game.ds2] = {abs(r['id']): r for r in json.load(open(path, encoding='utf-8'))}
     return _records[game.ds2]
 
 
@@ -307,7 +307,9 @@ def slab_name(oid: int) -> str:
 # DS2 scenery with an info point that a script replaces by a creature on the same spot (actions._made_at_point), and
 # whose old picture would show beside the new one's: left out of the map picture and drawn by an area animation
 # picture_name(oid, k), which the script switches off (rgn2area.add_pictures). Region -> objects.
-PICTURES = {0x01: {1601}, 0x38: {1927, 1929}, 0x3B: {4420}, 0x3C: {3204}, 0x42: {3312}}
+# The Sultan's treasure also disappears, one pile at a time (GPL 63@0x06ba).
+TREASURE_PILES = range(3231, 3236)
+PICTURES = {0x01: {1601}, 0x38: {1927, 1929}, 0x3B: {4420, *TREASURE_PILES}, 0x3C: {3204}, 0x42: {3312}}
 
 
 def picture_name(oid: int, k: int = 0) -> str:
