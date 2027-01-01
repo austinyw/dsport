@@ -662,6 +662,26 @@ def _made_at_point(point, oid, ctx):
     return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)'] + gone + [done]
 
 
+def _idle_scenery(src, oid, env, ctx):
+    """The pixel point of placed scenery `src`, whose own idle handler, run by the area script, makes creature `oid` of it
+    (DS2 GPL 101@0x052e: the pedestal 3202 becomes 3220), or None. Such an object is an info point: no ActionOverride
+    reaches it. One with a sight or attack trigger has a sensor actor "DS<id>" that does take it (Ptar, 445 -> 139)."""
+    if C.GAME != 'ds2' or '_placed' not in env or src is None or env.get('_owner') != (src, False) or \
+            env.get('_click_owner') is not None or env.get('_usewith_point') is not None or \
+            ctx.placed_actor(src) or src in ctx.sensed or ctx.is_made(src) or not ctx.has_region(ctx.region):
+        return None
+    at = {(x, y) for x, y, _z, _fl, o in ctx.areas[ctx.region].region.etab if abs(o) == src}
+    return areaproj.of(ctx.areas[ctx.region], ctx.scale).to_px(*at.pop()) if len(at) == 1 else None
+
+
+def _made_of_idle(src, oid, spot, ctx):
+    """Creature `oid` made at `spot` of scenery `src` by the idle handler of `src`, which goes with it. A click on the info
+    point of `src` is then one on the creature (bafbuild.click_next_blocks)."""
+    ctx.idle_next[src] = oid
+    return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)', f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[{spot[0]}.{spot[1]}],0)',
+            f'SetGlobal("{click_next_var(src)}","GLOBAL",1)']
+
+
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
 # container) -> those items. bafbuild.contents_block lays them on a placed object at the first click on it. 5511: the
 # skeleton 5510 becomes these bones (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514. 5152: the
@@ -2734,6 +2754,9 @@ def _map_action(ins, env, chunk, ctx):
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
                     # placement, takes no more clicks; the new creature has its own handlers
                     return _made_at_point(point, oid, ctx), None
+                spot = _idle_scenery(C.obj_id(ins.args[1], env, chunk), oid, env, ctx)
+                if spot is not None:
+                    return _made_of_idle(env['_owner'][0], oid, spot, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2762,7 +2785,7 @@ def _map_action(ins, env, chunk, ctx):
             src = env.get('_click_owner')
             if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
                     not ctx.placed_actor(env['_owner'][0]):
-                # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e), and the handler goes with it
+                # units of the disguised Ptar's handlers (445, region 01) whose object is not known
                 src = env['_owner'][0]
                 return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),

@@ -1897,6 +1897,8 @@ def _Tick():
 			if now > S["page_wait"]:
 				del S["page_wait"]
 				Emit("fail", step=S["step"], msg="the helper page was not passed", dlg=S["dlg"], state=S["state"])
+				# ShowState never ran for this page. Further choices would use missing or stale transitions.
+				Finish("helper page timeout")
 			return
 		S["page_wait"] = now + 3.0
 		if not S["dlg"]:
