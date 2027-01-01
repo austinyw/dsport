@@ -2769,8 +2769,13 @@ def _map_action(ins, env, chunk, ctx):
                 # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>.
                 # A target with no OJFF is never made, and DSUN.EXE leaves OTHER as it was (GPL 237: the CLONE
                 # of 444 after TRANSFORM 456 -> 2205 lands at the previous OTHER; ds2-clone-after-missing-getxy)
+                grate = (C.GAME, chunk, ins.addr, oid) == ('ds2', 313, 0x077e, 5870)
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     new = f'"{C.obj_script_name(oid)}"'
+                    if grate:
+                        # OTHER at 078c and 07a0 is the new grate, in every
+                        # dialog that calls the shared search routine.
+                        new = '"DS5870_7"'
                     env['_gone'] = (env.get('_gone') or frozenset()) - {new}
                     if (C.GAME, chunk, ins.addr) in KNOWN_MADE and getattr(ctx, 'in_dialog', False) and who != 'Myself':
                         # ... and is there for the rest of this walk (core.range_formula), on the old one's cell
@@ -2810,7 +2815,10 @@ def _map_action(ins, env, chunk, ctx):
                 # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
                 # override behind the rest of the response: instances.self_create_first makes it plain when that is
                 # safe (transform-queue-order)
-                return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
+                cre = ctx.creature(oid)
+                if grate:
+                    cre = 'D2G05870'
+                return _who_actions(who, f'CreateCreatureObjectOffset("{cre}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
             if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
