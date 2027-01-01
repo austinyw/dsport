@@ -3496,6 +3496,11 @@ class InitBuilder:
         acts = C.field86_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
+        if C.GAME == 'ds2' and cid == 324 and ins.addr in renameloop.SIGHT_CALLERS:
+            # Stamp the actual caller even when another copy shares its name.
+            # objid.write also needs this literal in the BAF to build the recruits' spell.
+            actions.append(A._stamp(renameloop.SIGHT_CALLERS[ins.addr], 'Myself'))
+            return
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
