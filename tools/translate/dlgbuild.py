@@ -926,11 +926,17 @@ class DialogBuilder:
                 before = ([portrait_action(pic)] if pic else []) if root else actions
                 target = self.text_state(chunk, addr, stack, env, non_pic, carry=root)
                 if C.GAME == 'ds1' and (chunk, addr) in WITHOUT_LEGCRUSHER:
-                    # Same replies and effects, whether this is an opening SAY or Kurzak's menu answer.
+                    # Share the replies, whether this is an opening SAY or Kurzak's menu answer.
                     key = ('without_legcrusher', target)
                     if key not in self.memo:
                         other = self.new_state(key, WITHOUT_LEGCRUSHER[chunk, addr])
                         self.states[other]['trans'] = copy.deepcopy(self.states[target]['trans'])
+                        if (chunk, addr) == (136, 0x130):
+                            # Drop GO (0161) and CREATE_NOORDERS_TRIGGER (0167) on death.
+                            # The music and the arena counter belong to both calls.
+                            orders = ('SetGlobal("OR326",', 'ActionOverride("DS326",', 'SetGlobal("TN326",')
+                            for trans in self.states[other]['trans']:
+                                trans['actions'] = [a for a in trans['actions'] if not a.startswith(orders)]
                     dead = ('lit', 'Dead("DS326")')
                     return [Alt(dead, before[:], self.memo[key]), Alt(('not', dead), before, target)]
                 return [Alt(('const', True), before, target)]
@@ -1076,7 +1082,7 @@ class DialogBuilder:
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_LOCAL':
-                if C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
+                if renameloop.chain_first(chunk, addr) or C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
