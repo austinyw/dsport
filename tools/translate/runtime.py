@@ -270,6 +270,10 @@ class _Encoder:
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         source = self.source(a, b, refs)
+        # GPL 15@0248/025e: SET_OTHER(gname[8]) uses the RANGE winner's
+        # field 7 in GPL 9, even if the last LOOK was on another grate.
+        if C.GAME == 'ds2' and self.chunk == 15 and ins.name == 'RANGE' and refs[1] in ('"DS3090"', '"DS3091"'):
+            return f'grate({source},{refs[1][3:-1]},{self.geometry()})'
         # The dying rock's check for the summoned 208 matches _damage_actions.
         if C.GAME == 'ds2' and refs[1] == '"DS208"' and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
             target = f'of(o({self.point(refs[1])},{refs[1][1:-1]}))'

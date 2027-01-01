@@ -148,6 +148,18 @@ def alarm(ch, k, env, chunk, ctx):
     return R._call(enc, '|'.join([f'alarm({reach},of({me}),of({",".join(copies)}),{geo})', *acts]), ctx)
 
 
+# Castle 1D places four wyverns and GPL 17@0a70/0a81 can add two on the terrace.
+# Their script names stay distinct even when lever 2268 converts every 260 to 160.
+WYVERNS = ['DS260'] + [f'DS260_{n}' for n in range(2, 7)]
+
+
+def wyvern_alarm(ctx):
+    """GPL 17@0246. Count living converts and send them the 03fb orders.
+    The ordinary branch still handles the original 160 and the shared globals."""
+    copies = ','.join(f'o(0,{name})' for name in WYVERNS)
+    return R._call([], f'called(160,of({copies}))|ChangeEnemyAlly([@],255)|ForceAIScript("DSCOMBAT",[@],7)|{ATTACK}', ctx)
+
+
 def orders(ins, chunk, ctx):
     """The actions of a statement of BEHIND or LATER, or None for any other."""
     at = (chunk, ins.addr)

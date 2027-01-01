@@ -105,11 +105,11 @@ def touch_checks(enemy, iso_areas):
 # only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
 # NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
 # NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
-# The caster itself is spared (every area PRO has PSF_IGNORE_CENTER; a cone never hits its caster), so with the
-# caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
+# Aim ignores the caster even for DS1 bursts and lines that can hit it (ds1-area-aim-caster). With the caster
+# within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
-# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy, 'O' never cast (any_side_buff). Range(o,n) is true within n + 1
+# 540 px at level 9). Neither 'A' nor 'O' buffs aim at enemies (see haste_block). Range(o,n) is true within n + 1
 # search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
 # the creatures' own size. Fallback target (creature-spell-area-fallback-target; DS AreaTarget 6466:0179 looks for
 # another cell): when the nearest enemy fails the check, the same check runs on the second nearest enemy (its own
@@ -125,10 +125,8 @@ SEARCH_UNIT = 16
 VISUAL_RANGE = 28
 
 
-# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its circle, foes too. The AI
-# never casts one: DSUN.EXE weighs Haste 0 (DS2 SpellWeights, 2026-12-12), and no "no enemy in reach" rule can
-# work in BAF: the circle (DSPO160, 480 px, Range 30) is wider than a creature's sight (VISUAL_RANGE 28), so
-# every enemy the caster can Detect would be hasted too. castable() drops it even if a port weight is added.
+# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its area, foes too. The AI
+# keeps it out of the offensive pick. See haste_block for DS2's separate friendly aim.
 def any_side_buff(sid, game='ds1'):
     area = spells.GAMES[game][1]
     return sid in area and area[sid][0] == 'O'
@@ -357,9 +355,9 @@ CAST_STANCE = 2                             # IE_ANI_CAST (CharAnimations.h): th
 SHOUT_ID = 77                               # Heard() id of tactic 8 (no other script shouts)
 POTION_PCT = 35
 # items.heal_item's fruit and potions, strongest first (--selftest compares them with the item records):
-# DS1 Pears (Cure Serious, Cure Light); DS2 Heal potion, Cure Critical potion and fruit, Cure Serious potion and fruit, Cure Light potion and fruit
-HEAL_ITEMS = {'ds1': ('DI31021', 'DI31030'),
-              'ds2': ('DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
+# Full heal fruit first, then DS1 Pears (Serious, Light) or DS2 Heal and Critical, Serious, Light cures.
+HEAL_ITEMS = {'ds1': ('DI31028', 'DI31021', 'DI31030'),
+              'ds2': ('DI31990', 'DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
 # Hideous fruit (task difficulty-hideous-enemy-fruit): on Hideous every enemy person (CRE GENERAL HUMANOID, which
 # actors.cre_general gives people: humans, elves, dwarves, muls, half-giants, ...; animals, monsters and undead carry
 # no food) that carries no heal item of its own is given one Cure Light fruit, once (LOCALS DSFRUIT), so tactic 9 has
@@ -898,6 +896,21 @@ def psi_blocks(sids, iso_areas=(), ds2=False):
     return out
 
 
+def haste_block():
+    """DS2 Haste has EXE weight zero and no set uses it. Give a supplied copy priority after heals."""
+    ally = '[EVILCUTOFF]'  # nearest hostile other than the caster
+    # Keep a Range 30 buffer around the square (240 px half-side) for movement during casting.
+    # This extends beyond sight (28), so check party slots directly too.
+    clear = [test for foe in [NEAREST, *(f'Player{i}' for i in range(1, 7))]
+             for test in (f'NextTriggerObject({ally})', f'!Range({foe},30)')]
+    return block(['HaveSpellRES("DSSP030")', CAN_CAST, 'Allegiance(Myself,EVILCUTOFF)',
+                  f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', SEE_ENEMY,
+                  f'Detect({ally})', f'HPGT({ally},0)', f'!StateCheck({ally},32768)', *clear],
+                 ['StopMoving()', f'SpellRES("DSSP030",{ally})',
+                  f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
+                  'IncrementGlobal("DSC030","GLOBAL",1)'])
+
+
 def baf(game='ds1', iso_areas=()):
     sids, w = castable(game), weights(game)
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
@@ -907,6 +920,7 @@ def baf(game='ds1', iso_areas=()):
     out += [fought_block(game), ward_block()]
     if game == 'ds2':
         out += heal_blocks()
+        out.append(haste_block())
     out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
@@ -1072,7 +1086,7 @@ def selftest():
         # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 5 picks (casting, 2 helpless, wounded,
         # caster) x 5 targets per single-target one (+1 per area spell: the fallback cast at the second nearest enemy)
         assert len(picked_targets()) == 25
-        assert text.count(' SpellRES(') == len(castable(game)) + heals + 21 * len(areas) + 25 * len(single)
+        assert text.count(' SpellRES(') == len(castable(game)) + heals + (game == 'ds2') + 21 * len(areas) + 25 * len(single)
         # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too;\n        # each roll block has a tactic-6 copy
         # roll blocks: one per range band (range_conds) and aim (area_conds), each with a tactic-6 copy
         aims = {s: [r + a for r in range_conds(s, game) for a in area_conds(s, game)] for s in castable(game)}
@@ -1102,14 +1116,14 @@ def selftest():
             assert all(g < VISUAL_RANGE for g in gates) and \
                 (touch(s, game) or bool(gates) == (spells.ie_range(s, 1, game) < VISUAL_RANGE)), s
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
-        if game == 'ds2':       # an any-side buff (Haste 30) is never cast, even given a port weight
+        if game == 'ds2':       # even with a weight, Haste must only use its dedicated friendly aim
             assert any_side_buff(30, game) and area_reach(30, game) is None and not any_side_buff(116, game)
             exe = ds2_exe_weights()
             assert weights(game).get(30, 0) == 0 and (exe is None or exe[30] == 0), 'Haste weight'
             DS2_ORDER.append(30)
             DS2_PORT_WEIGHTS[30] = 10
             try:
-                assert 30 not in castable(game) and 'DSSP030' not in baf(game)
+                assert 30 not in castable(game) and 'DSSP030' not in baf(game).replace(haste_block(), '')
             finally:
                 DS2_ORDER.pop()
                 del DS2_PORT_WEIGHTS[30]
@@ -1147,7 +1161,9 @@ def selftest():
             heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
                      for r in json.load(open(recs, encoding='utf-8')) if items.heal_item(r, game == 'ds2') is not None}
             assert set(heals) == set(HEAL_ITEMS[game]), heals
-            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
+            first, *leveled = HEAL_ITEMS[game]
+            assert heals[first] == items.FULL_HEAL_FRUIT[game == 'ds2'], heals
+            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in leveled]
             assert lv == sorted(lv, reverse=True), lv
             # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
             assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)

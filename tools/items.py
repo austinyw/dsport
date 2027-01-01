@@ -130,6 +130,7 @@ PSI_IDS = range(139, 173)
 FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
 FRUIT_RDFF = {False: range(31017, 31041), True: range(31900, 32000)}   # the exe's own test
 HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
+FULL_HEAL_FRUIT = {False: 249, True: 326}  # ITEM_SPELLS, no spell level or regular heal_text
 # what the description says of the other spells (their effects at spells.ITEM_LEVEL), by spell name
 USE_TEXT = {
     'Strength': '+1 to +6 Strength for 6 hours',
@@ -185,8 +186,8 @@ FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit
 # every hand weapon, gloves included, but never the ammo: a bow's shot casts the bow's id, an arrow's id is never
 # read. Not ported: DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
 # weapon with a negative enchantment (+0x16), never from the +3 Jasmine and +3 Promere hammer; DS2 323 and 327 lie
-# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS2 315-317 are innate powers with no damage and
-# no port in spells.MONS; DS1 ids >= 0xC4 are a no-op in the router (+1 Draketooth 250, +3 Dag's Dagger 255).
+# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS1 ids >= 0xC4 are a no-op in the router
+# (+1 Draketooth 250, +3 Dag's Dagger 255).
 EFFECT_LEVEL = 6
 
 
@@ -196,8 +197,16 @@ def _cast(table, sid):
     return name, lambda: effects(EFFECT_LEVEL), level
 
 
-def _vampiric():   # 1d6 a 2 levels, no save (record 000100a0); the caster's gain is not ported
-    return 'Vampiric Touch', lambda: [spells.dmg(EFFECT_LEVEL // 2, 6)], 3
+def _vampiric():
+    # IWDOpcodes VampiricTouch, mode 0. DamageFlags on opcode 12 require EE and add caster-level dice.
+    return 'Vampiric Touch', lambda: [dict(op=0x1B3, p1=0, p2=0, n=EFFECT_LEVEL // 2, sides=6,
+                                           timing=1, dur=0)], 3
+
+
+def _weapon_sound(name, sound):
+    # DS2 0x7E49B plays record +0x0F. No dice, condition or special handler for records 314-316
+    # (0x656D6 and 0x66A41). Heartseeker (315) is ammo, so its power never fires.
+    return name, lambda: [dict(op=174, p1=0, p2=0, timing=1, dur=0, res=sound, resist=0)], 0
 
 
 def _burning_hands():   # 1d3 + 2 a level, fire, save vs spells for half (record 020903a1)
@@ -215,6 +224,7 @@ WEAPON_EFFECTS = {
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
     'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1
+            316: _weapon_sound('Rainbow sound', 'D2S013'), 317: _weapon_sound('Magma sound', 'D2S006'),
             33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
             175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2),   # 2-12 + 1 a level
             2: _burning_hands(), 11: _shocking_grasp(), 37: _cast(spells.DS2_SPELLS, 37), 39: _vampiric(),
@@ -476,7 +486,8 @@ def power_header(pid, icon):
 
 def heal_item(rec, ds2):
     """The healing spell id a fruit or potion gives its user, or None."""
-    if rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1 and rec['quantity'] in HEAL_SPELLS[ds2]:
+    if (rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1
+            and rec['quantity'] in (*HEAL_SPELLS[ds2], FULL_HEAL_FRUIT[ds2])):
         return rec['quantity']
     return None
 
@@ -1062,6 +1073,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    if not ds2:
+        write_detonate(out_dir, records, done)
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
     if ds2:
@@ -1078,6 +1091,36 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
                        'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
+
+
+def write_detonate(out_dir, records, done):
+    """DS1 80F5:1F4B. PCs use the same priorities in DSWeaponBreak even with party AI off.
+    Opcode 82 installs this one-shot script in SCR_RESERVED on the victim only."""
+    from plain import baf
+    candidates = sorted((r['special'], done[r['rdff']], 15 - r['bonus']) for r in records
+                        if r['rdff'] in done and r['special'] < 6)
+    rows = ['2DA V1.0', '0', '           SPECIAL LIMIT']
+    clear = 'ChangeAIScript("",3)'
+    blocks = []
+    for rank, res, limit in candidates:
+        rows.append(f'{res:<11}{rank:<8}{limit}')
+        # First match wins even on a failed roll. DestroyItem consumes one unit.
+        blocks.append(f'''IF
+  !InParty(Myself)
+  HasItemEquipedReal("{res}",Myself)
+THEN
+  RESPONSE #{limit - 1}
+    DestroyItem("{res}")
+    {clear}
+  RESPONSE #{21 - limit}
+    {clear}
+END''')
+    blocks.append(f'IF !InParty(Myself) THEN RESPONSE #100 {clear} END')
+    with open(os.path.join(out_dir, 'dsdeton.2da'), 'w', encoding='ascii') as f:
+        f.write('\n'.join(rows) + '\n')
+    script = baf.Compiler().compile('\n'.join(blocks), 'DSDETON')
+    with open(os.path.join(out_dir, 'DSDETON.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write(baf.write_bcs(script))
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
