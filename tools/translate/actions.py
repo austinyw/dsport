@@ -3157,12 +3157,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
@@ -3435,7 +3442,12 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
-    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
+    acts = [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)]
+    if (C.GAME, chunk, abs(n), who) == ('ds2', 123, 406, '"DS407"'):
+        # The new leader must be idle for 126@01ce even if it was following
+        # the dead one. The other two follow the replacement (bafbuild).
+        acts.append('SetGlobal("OR407","GLOBAL",0)')
+    return acts, None
 
 
 def mind_actions(ref, value, env, chunk):
