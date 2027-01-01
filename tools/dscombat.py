@@ -932,12 +932,37 @@ def haste_block():
                   'IncrementGlobal("DSC030","GLOBAL",1)'])
 
 
+def shell_blocks(who):
+    """DS2 ovr4 0x5C742/0x5CF2B. Cancel the equipped enchantment once even
+    when both actors carry Shell."""
+    weapon = spells.SCRIPTING_STATE1 + spells.SHELL_WEAPON
+    shell = spells.SCRIPTING_STATE1 + spells.SHELL
+    applied = spells.SCRIPTING_STATE1 + spells.SHELL_PENALTY
+    own = f'CheckStat({who},1,{shell})'
+    target = f'CheckStat(LastTargetedBy({who}),1,{shell})'
+    clear = f'ApplySpellInstant("D2AMS0",{who})'
+    out = []
+    for bonus in spells.SHELL_BONUSES:
+        for code, tests in ((bonus + 4, [own]), (bonus, ['!' + own, target])):
+            out.append(block([f'CheckStat({who},{bonus},{weapon})', *tests,
+                              f'!CheckStat({who},{code},{applied})'],
+                             [clear, f'ApplySpellInstant("D2AMS{code}",{who})', 'Continue()']))
+    cleanup = [block([f'CheckStatGT({who},0,{applied})', *tests], [clear, 'Continue()'])
+               for tests in ([f'CheckStat({who},0,{weapon})'], ['!' + own, '!' + target])]
+    # DSCOMBAT stops the creature's current Attack when a new block matches.
+    # LastTarget is then empty until the next Attack. Never let Continue()
+    # reach cleanup immediately after applying a target-dependent penalty.
+    return ''.join(cleanup + out if who == 'Myself' else out + cleanup)
+
+
 def baf(game='ds1', iso_areas=()):
     sids, w = castable(game), weights(game)
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     gate = PARTY_GATE if game == 'ds2' else []
+    if game == 'ds2':
+        out.append(shell_blocks('Myself'))
     out += [fought_block(game), ward_block()]
     if game == 'ds2':
         out += heal_blocks()
