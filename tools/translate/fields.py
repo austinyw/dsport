@@ -481,7 +481,14 @@ def damage_actions(ins, env, chunk, ctx):
 
     def damage(enc):
         # Only explicit PARTY hits everyone. gname[5] acts for the shared pack alone.
-        who = 'party' if C.static(target, env, chunk) == A.PARTY else _actor(enc, target)
+        if C.static(target, env, chunk) == A.PARTY:
+            who = 'party'
+        elif C.GAME == 'ds2' and chunk == 9 and ref_of(enc, target) == 'LastTrigger':
+            # The grate's move boxes start on Entered(Player1). LastTrigger can
+            # change on resume, and a PC has no scenery/creature id in stat 179.
+            who = 'Player1'
+        else:
+            who = _actor(enc, target)
         return f'dmg({who},{R._coord(enc, amount)})'
 
     return _run(ctx, env, chunk, damage)
