@@ -116,13 +116,17 @@ def discard(path):
         pass
 
 
-def gone(path):
-    """Nobody works for run PATH any more (see the module text)."""
+def gone(path, *, setup=False):
+    """During checkout the supervisor may have died before launching a session."""
     rec = _read(path)
     if rec.get('ended'):
         return True
     try:
-        if not (dead(rec['supervisor']) and dead(rec['session'])):
+        if not dead(rec['supervisor']):
+            return False
+        if setup and 'session' not in rec:
+            return True
+        if not dead(rec['session']):
             return False
         pid, table = rec['session'][0], processes()
         return bool(table) and all(parent != pid for parent, _ in table.values())
