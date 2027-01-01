@@ -6,6 +6,7 @@ the loop is one Python call (DSExpr._each) that gives those copies the orders. `
 loop orders B to do; the creature itself is renamed before the loop and gets them from that code.
 """
 import gplir
+import objid
 from translate import core as C
 from translate import runtime as R
 
@@ -52,7 +53,9 @@ WHOLE = {(10, 0x00f0): (55, 261, 10, 0x010f)}
 # DS2 GPL 5@0x0019, a Draxan of region 43 sees the party: `lnum[0]` = 200 .. 212, and while RANGE(gname[12], one of that id)
 # < 25 it becomes gname[12], hostile, a 188 (so the next pass finds the next one) and hunts. The alarm goes from one to the
 # next, each measured from the last (task gap-assign-request-gname-range). (chunk, WHILE) -> (ids, cells, what each is ordered)
-ALARMS = {(5, 0x0019): (range(200, 213), 25, ['ChangeEnemyAlly([@],255)', 'ChangeSpecifics([@],7)', ATTACK])}
+DRAXANS = range(200, 213)
+ALARMS = {(5, 0x0019): (DRAXANS, 25, ['ChangeEnemyAlly([@],255)', 'ChangeSpecifics([@],7)',
+                                    f'ApplySpellRES("{objid.stamp(188)}",[@])', ATTACK])}
 SHARED = 3         # copies of one id made by scripts (all named DS<id>) that an alarm looks at
 CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
@@ -163,6 +166,21 @@ def wyvern_alarm(ctx):
 def orders(ins, chunk, ctx):
     """The actions of a statement of BEHIND or LATER, or None for any other."""
     at = (chunk, ins.addr)
+    if C.GAME == 'ds2' and at == (21, 0x08b1) and ins.name == 'TELEPORT':
+        # GPL 5 stamps the sender and listeners but leaves their script names intact.
+        # As in alarm(), peel the shared names until DSExpr has issued all orders.
+        pre, names = [], []
+        for oid in DRAXANS:
+            name = f'DS{oid}'
+            if ctx.is_made(oid):
+                for k in range(1, SHARED + 1):
+                    names.append(f'{name}_P{k}')
+                    pre.append(f'SetScriptName("{name}","{names[-1]}")')
+            else:
+                names.append(name)
+            names.extend(f'{name}_{k}' for k in range(2, ctx.times_placed(ctx.region, oid) + 1))
+        copies = ','.join(f'o(0,{n})' for n in names)
+        return R._call(pre, f'called(188,of({copies}))|ActionOverride([@],DestroySelf())', ctx)
     if C.GAME != 'ds1' or at in BEHIND:
         return list(BEHIND[at]) if C.GAME == 'ds1' else None
     if at not in LATER:

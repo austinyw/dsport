@@ -1442,6 +1442,11 @@ def page_break(ins, chunk):
 
 def script_part(ins, chunk, stack):
     """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    # GPL 16's dialogs repeat this removal on tens of thousands of exits.
+    # Share the name peeling and id check in the area script or the dialogs
+    # exceed MAX_ACTIONS and lose their room tests on the collapsed retry.
+    if (C.GAME, chunk, ins.addr, ins.name) == ('ds2', 21, 0x08b1, 'TELEPORT'):
+        return ins.addr + ins.size
     stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
     return stop if back is None or stack and stack[-1] == back else None
 
@@ -3490,6 +3495,9 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
+    # GPL 5@007d stamps the caller while the alarm still has its DS<n> name peeled.
+    if (C.GAME, chunk, abs(n), ref[1]) == ('ds2', 5, 188, ('special', 0x26)) and own and own[1]:
+        who = 'Myself'
     acts = [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)]
     if (C.GAME, chunk, abs(n), who) == ('ds2', 123, 406, '"DS407"'):
         # The new leader must be idle for 126@01ce even if it was following
