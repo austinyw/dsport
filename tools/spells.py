@@ -311,8 +311,8 @@ def missile_spls():
     return made
 
 
-def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
-    """One header for opcode 326 on an actor or a scripted projectile at a point."""
+def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST, hit_range=None):
+    """One header for opcode 326, a scripted projectile or a close-range hit response."""
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
@@ -321,11 +321,13 @@ def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
     struct.pack_into('<H', hdr, 0x38, 1)
     ext = bytearray(0x28)
     ext[0], ext[0x0c], ext[0x0d] = 1, 3, 1                          # standard, a dead actor, 1 target
+    if hit_range is not None:
+        ext[0x0c] = 1  # living actor, checked against LastHitter by opcode 232
     if projectile != 1:
         hdr[0x27] = MISSILE_SECTYPE
         ext[0x0c], ext[0x0d] = 4, 0
     struct.pack_into('<H', ext, 0x02, 2)
-    struct.pack_into('<HHH', ext, 0x0e, 100 if projectile != 1 else 1, 1, 0)
+    struct.pack_into('<HHH', ext, 0x0e, hit_range or (100 if projectile != 1 else 1), 1, 0)
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
     struct.pack_into('<H', ext, 0x26, projectile)
     struct.pack_into('<IHIHH', hdr, 0x64, 0x72, 1, 0x72 + 0x28, 0, 0)
@@ -1785,7 +1787,8 @@ def write(ovr, strref, game='ds1'):
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
     elif game == 'ds2':
         for name, fx in {**cond_spls(), **ds2_subs(), **request_subs()}.items():
-            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
+            reach = 100 if name == 'D2FRIGHT' else None
+            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1, hit_range=reach))
         for name, b in missile_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(b)
     raise_id = 136 if game == 'ds1' else 204
