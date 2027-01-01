@@ -949,10 +949,12 @@ def cond_spls():
         out[cond_res(code, True)] = fx
         out[cond_res(code, False)] = [buff(op, 0, timing=1) for op in cures] + \
             [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
+    burn_cure = dict(buff(REMOVE_BY_RES, 0, timing=1), res='DSMN297B')
+    out[cond_res(19, False)].append(burn_cure)
     gone = [resref(s) for s, c in DS2_EFF.items() if c in DS2_AILMENTS]
     gone += [mons_resref(p) for p in DS2_PARALYSIS_MONS] + [cond_res(c, True) for c in DS2_AILMENTS if c in DS2_SCRIPT_COND]
     out[cond_res(DS2_AILMENTS_CODE, False)] = [buff(op, 0, timing=1) for op in DS2_AILMENT_CURES] + \
-        [dict(buff(REMOVE_BY_RES, 0, timing=1), res=r) for r in gone]
+        [dict(buff(REMOVE_BY_RES, 0, timing=1), res=r) for r in gone] + [burn_cure]
     return out
 
 
@@ -1313,10 +1315,10 @@ MONS = {
     286: ('Buffet', INNATE, 1, 40, False, lambda L: no_attacks(4 * ROUND, 'petr')),       # No Attacks 1d6 rounds
     287: ('Pin', INNATE, 1, 1, False, lambda L: stuck(3 * ROUND, None)),                  # Cannot Move 1d4 rounds
     # Engulfed (condition 30, "indefinite", no save): held for the fight, as the port's other indefinite
-    # conditions (FIGHT); what ends it in DS2 is not traced
+    # conditions (FIGHT). No source-linked release or turn escape roll here (monster-defenses.md).
     288: ('Engulf', INNATE, 1, -2, False, lambda L: [cond(175, FIGHT, None)]),      # range 1: touch
     289: ('Wind Breath', INNATE, 1, 600, False, lambda L: [dmg(2, 6, kind='crushing', save='breath')]),
-    # condition 100 Suffocating: its DS2 effect is not traced (follow-up); the 1d2 only, save negates
+    # Suffocating: keep the initial damage only. A permanent CON drain would miss DS2's escape check.
     290: ('Suffocating Breath', INNATE, 1, 200, False,
           lambda L: [dmg(1, 2, kind='crushing', save='petr', half=False)]),
     291: ('Fire Breath', INNATE, 1, 200, False, lambda L: [dmg(4, 10, kind='fire', save='breath')]),
@@ -1324,8 +1326,11 @@ MONS = {
     294: ('Terror', INNATE, 1, -2, False, lambda L: [cond(24, 7 * ROUND, sb=2)]),          # Afraid 2d6 rounds
     295: ('Shard Burst', INNATE, 1, -2, False,                                           # Blind 0d1 rounds
           lambda L: [dmg(2, 6, kind='crushing', save='poison'), cond(74, MIN_ROUND, 'poison')]),
-    # condition 19 Burning, 2d4 rounds: the 1d10 once (a burn each round is not traced)
-    297: ('Burning Touch', INNATE, 1, -2, False, lambda L: [dmg(1, 10, kind='fire', save='poison', half=False)]),
+    # Keep the burn on a separate source so cures work even for a natural weapon hit.
+    297: ('Burning Touch', INNATE, 1, -2, False,
+          lambda L: [dmg(1, 10, kind='fire', save='poison', half=False),
+                     dict(cond(REMOVE_BY_RES, 0, 'poison', timing=1), res='DSMN297B'),
+                     dict(apply_if(SPLPROT_ANY, 0, 'DSMN297B'), save='poison')]),
     298: ('Magma Blast', INNATE, 1, 90, False, lambda L: [dmg(10, 6, kind='fire', save='poison')]),
     300: ('Psionic Blast', INNATE, 1, 240, False, lambda L: [cond(175, 8 * ROUND)]),       # Paralyzed 3d4 rounds
     304: ('Paralyzing Poison', INNATE, 1, 120, False, lambda L: [cond(175, 5 * ROUND, 'poison')]),  # 2d4 rounds
@@ -1344,8 +1349,8 @@ MONS_PSI = {300}     # the psionic element: psionic-immune creatures block it (P
 MONS_OWN = {1: 289, 2: 290, 3: 291, 6: 293, 7: 288, 9: 295, 10: 298, 12: 300, 15: 304, 17: 27, 19: 319,
             20: 288}
 # Modes 1-3 by code: (mode 1 = the first attack, mode 2 = the last, mode 3 = the others). Kept: mode 2 for codes
-# 1-4 and 18 is 287 while DS:0x420E <= 0x13 (else 288) and 13's 288 needs DS:0x420E >= 0x12; DS:0x420E is not
-# traced, so 1-4 take 287 and the tarrasque none. Code 12's 301 has no damage or condition: dropped. Code 14's
+# 1-4 and 18 is 287 except on a natural 20, and 13's 288 needs a natural 18+ (ovr4+0x2753). Weapon effects
+# lack the attack roll, so omit these Engulfs. Code 12's 301 has no damage or condition: dropped. Code 14's
 # 303 is mode 2 only, which its one-attack creatures never reach (index 0 is mode 1); code 16 (318) has no
 # creature with it.
 MONS_ON_HIT = {c: {1: 286, 2: 287} for c in (1, 2, 3, 4, 18)}
@@ -1778,6 +1783,9 @@ def write_mons(ovr, strref):
         text = f"{row[0]}\n\nA power DS2 monsters use."
         open(os.path.join(ovr, mons_resref(pid) + '.SPL'), 'wb').write(
             spl(pid, strref(row[0]), strref(text), 'mons', 'ds2'))
+    # ovr26+0x61D: 2d4 fire each combat turn. Average the 2d4 rounds and block overlapping burns.
+    burn = [dmg(2, 4, kind='fire', timing=4, delay=i * ROUND) for i in range(1, 6)]
+    open(os.path.join(ovr, 'DSMN297B.SPL'), 'wb').write(sub_spl(-1, burn, 1))
     for pid in MONS_PSI:     # the effects the psionic defence lets through (psi_defence_fx's hit)
         name = MONS[pid][0]
         open(os.path.join(ovr, mons_resref(pid) + 'Z.SPL'), 'wb').write(
