@@ -44,6 +44,7 @@ import sys
 
 ROUND = 6                       # seconds
 MAX_LEVEL = 9
+DS2_MAX_LEVEL = 15
 # SPL secondary type (header 0x27) of every psionic power SPL (game 'psi'): psionic-immune monsters carry 0xCD
 # Protection:SecondaryType with it (actors.py PSI_IMMUNE_*). BG2 uses 1-13 and GemRB reads 4 as "pierce", so 14.
 PSI_SECTYPE = 14
@@ -279,7 +280,11 @@ DS2_FIRE_WALLS = {(55, 42021, 56021): 'DSFW312', (55, 35041, 35047): 'DSFW317L',
                   (55, 63040, 63047): 'DSFW317R', (208, 69037, 74042): 'DSFW164'}
 DEATH_FOG = 'DSFOG008'
 FOG_FIELDS = {k: f'DSFOG8{k}' for k in range(1, 5)}
-MISSILE_MAX_LEVEL = 10
+# DSUN ovr24+1fc5 clamps the level before rolling the power record's damage.
+# Separate handlers (Crumble, Vampiric Touch), timers and templates use the actual level.
+DS2_DAMAGE_LEVEL = 10
+DS2_LEVEL_DAMAGE = {2, 9, 11, 28, 33, 34, 55, 59, 70, 84, 175, 223}
+MISSILE_MAX_LEVEL = DS2_DAMAGE_LEVEL
 MISSILE_CASTER, MISSILE_CASTER_CRE = 'DSMISSC', 'D1MISSC'     # who casts it: an invisible helper (build_game.py)
 # The helper goes by itself: core.order_actions moves the DestroySelf lines of a list to its end, where the name finds only
 # the newest of several helpers
@@ -598,7 +603,7 @@ def ds2_music(L):
 
 
 def ds2_prayer_sub(ally, L):
-    return f'DSPRAY{"A" if ally else "E"}{L}'
+    return f'DSPRAY{"A" if ally else "E"}{L:X}'
 
 
 def ds2_prayer(L):
@@ -697,9 +702,9 @@ def ds2_subs():
     # Spend the cloak on its wearer at cast time, even if the hitter saves.
     out['D2FRIGHT'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP169')), cond(24, 3 * ROUND)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
-    for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
+    for k in range(1, 6 * (DS2_MAX_LEVEL // 2) + 1):
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
-    for L in range(1, MAX_LEVEL + 1):
+    for L in range(1, DS2_MAX_LEVEL + 1):
         out[f'D2CRMB{L}'] = [dmg(L, 6)]
         for k, oid in enumerate(DS2_ELEMENTALS, 1):
             out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
@@ -902,7 +907,7 @@ DS2_SPELLS = {
           lambda L: [hp(0, 0, 1), buff(54, ROUND, p1=-1)]),
     194: ('Crumble', PRIEST, 5, 0, True,
           lambda L: [apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, f'D2CRMB{L}')]),
-    202: ('Rainbow', PRIEST, 5, -1, False,
+    202: ('Rainbow', PRIEST, 5, -1, True,
           lambda L: conjured('DI06981', L)),
     206: ('Sandstorm', PRIEST, 5, 180, True,
           lambda L: [dict(dmg(2, 6, kind='crushing', save='spells'), sb=5)]),
@@ -1657,7 +1662,7 @@ def explosion_radius(shape, size):
 
 def pro_name(shape, size, sid=None, level=1):
     """DSP<shape><size:03>, or DSP<shape><SPIN id:03><level> for a wall or a lasting area (one spell's own)."""
-    return f'DSP{shape}{sid:03d}{level}' if sid is not None else f'DSP{shape}{size:03d}'
+    return f'DSP{shape}{sid:03d}{level:X}' if sid is not None else f'DSP{shape}{size:03d}'
 
 
 def pro_key(sid, level, game='ds1'):
@@ -1690,7 +1695,8 @@ def projectiles(game='ds1'):
     for g in [game] + (['mons'] if game == 'ds2' else []):
         table, area, _ = GAMES[g]
         for sid in area:
-            for lv in (range(1, MAX_LEVEL + 1) if table[sid][4] else [1]):
+            last = DS2_MAX_LEVEL if g == 'ds2' else MAX_LEVEL
+            for lv in (range(1, last + 1) if table[sid][4] else [1]):
                 p = pro_key(sid, lv, g)
                 if p not in out:
                     out.append(p)
@@ -1888,9 +1894,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
     table, area, _ = GAMES[game]
     detonate = game == 'psi' and sid == 139 and build == 'ds1' and not shrapnel
     name, kind, level, rng, levelled, effects = table[sid]
-    # Shell first becomes learnable at 12 and lasts one turn per level up to the DS2 cap.
-    last = 15 if game == 'ds2' and sid == 69 else MAX_LEVEL
-    levels = [at] if at else range(1, last + 1) if levelled else [1]
+    last = DS2_MAX_LEVEL if game == 'ds2' else MAX_LEVEL
+    scales = levelled or (game == 'ds2' and sid in DS2_RANGE_PER_LEVEL)
+    levels = [at] if at else range(1, last + 1) if scales else [1]
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
@@ -1913,7 +1919,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
             # Even stat chance 0 lets roll 0 through. A resisted Blast only marks the defence payment.
             own = [_psi_attack_mark()] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
-            own = effects(lv)
+            own = effects(min(lv, DS2_DAMAGE_LEVEL) if game == 'ds2' and sid in DS2_LEVEL_DAMAGE else lv)
         if detonate:
             # 146 mode 1 launches the original burst (including hit FX) at the victim.
             # 82 installs the item check just on that actor, in the unused SCR_RESERVED.
@@ -1935,7 +1941,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         else:
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
-        caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
+        caster_level = lv if scales else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
         if shrapnel:
@@ -1944,7 +1950,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         elif game == 'ds2' and at and sid in FIREBALL_MISSILES:
             projectile = missile_ids()[8105] + 1
         else:
-            projectile = projectile_value(sid, min(lv, MAX_LEVEL), game, build)
+            pro_level = min(lv, MAX_LEVEL) if at else lv if levelled else 1
+            projectile = projectile_value(sid, pro_level, game, build)
         struct.pack_into('<H', ext, 0x26, projectile)   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
@@ -2291,6 +2298,7 @@ def ds2_template_rounds(t, level):
 PERMANENT = -9999
 # DS2 DSUN.EXE code read by task ds2-spell-durations-exe (file offset: bytes)
 DS2_EXE_SITES = {
+    0x7E2F0 + 0x1FC5: '807e080a7604c646080a',  # clamp damage roll level to ten
     0x843C0: '26f6470108',  # Blinking
     0x8436E: '26f6470580',  # Immune to Missiles
     0x86820: '666801000400',  # Conjure Elemental
@@ -2362,7 +2370,7 @@ def selftest_ds2_exe():
         if ds2_duration(resource, sid, 5) != want:
             bad.append(f'ds2 {sid}: duration at level 5 {ds2_duration(resource, sid, 5)}, not {want}')
     subs = ds2_subs()
-    for L in range(1, MAX_LEVEL + 1):
+    for L in range(1, DS2_MAX_LEVEL + 1):
         for sid in (26, 36, 60, 197):
             for fx in DS2_SPELLS[sid][5](L):
                 effect = subs[fx['res']][0] if sid == 60 else fx
@@ -2379,6 +2387,9 @@ def selftest_ds2():
     import re
     bad = []
     cat = ds2_catalogue()
+    subs = ds2_subs()
+    if {i for i in DS2_SPELLS if 'lvl' in cat[i][1]} != DS2_LEVEL_DAMAGE | {173}:
+        bad.append('DS2 level-dependent damage records changed (173 is scripted)')
     if DS2_HIT_FX.keys() != DS2_SPELLS.keys():
         bad.append('DS2 hit table differs from spell list')
     expected = {9: [(215, 'D2E08002'), (174, 'D2S098')], 28: [(215, 'D2E08405'), (174, 'D2S110')],
@@ -2386,6 +2397,15 @@ def selftest_ds2():
     for sid, (name, kind, level, rng, levelled, effects) in DS2_SPELLS.items():
         b = spl(sid, 1, 2, 'ds2')
         k, lv, heads = parse(b)
+        if levelled or sid in DS2_RANGE_PER_LEVEL:
+            if [(h[0], h[1]) for h in heads] != [(L, ie_range(sid, L, 'ds2')) for L in range(1, DS2_MAX_LEVEL + 1)]:
+                bad.append(f'ds2 {sid}: wrong caster levels or ranges')
+            if sid in DS2_LEVEL_DAMAGE and any(h[2] != heads[9][2] for h in heads[10:]):
+                bad.append(f'ds2 {sid}: damage exceeds level 10')
+            for L, head in enumerate(heads, 1):
+                for fx in head[2]:
+                    if fx['res'].startswith(('D2EL', 'D2CRMB', 'DSPRAY', 'DSVAMP')) and fx['res'] not in subs:
+                        bad.append(f'ds2 {sid} level {L}: missing {fx["res"]}')
         if sid in expected and any([(e['op'], e['res']) for e in h[5]] != expected[sid] for h in heads):
             bad.append(f'ds2 {name}: wrong hit visual or sound')
         if (k, lv) != (kind, level) or cat[sid][0] != str(level):
@@ -2440,18 +2460,18 @@ def selftest_ds2():
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
     sh2 = parse(spl(127, 1, 2, 'ds2'))[2]
-    if len(sh2) != MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
+    if len(sh2) != DS2_MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
                                         [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
     # Imports with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
-    if stubs != {6, 7, 16, 47, 56, 61, 67, 68}:
+    if stubs != {6, 16, 56, 61, 67, 68}:
         bad.append(f'ds2 spells with no effect: {stubs}')
     subs = {**cond_spls(), **ds2_subs(), **psi_subs(), **raise_spls(204)}
     if 60 in DS2_AREA or 60 not in DS2_SELF:
         bad.append('ds2 Conjure Elemental must cast once on self, not on occupants of a point')
     for sid in DS2_PARTY_BOOK | DS2_PRIEST_BOOK.keys():
-        for L in (1, 9):
+        for L in range(1, DS2_MAX_LEVEL + 1):
             lost = {e['res'] for e in DS2_SPELLS[sid][5](L) if e['op'] == 326} - set(subs)
             if lost:
                 bad.append(f'ds2 {sid}: casts unwritten {sorted(lost)}')
@@ -2463,7 +2483,9 @@ def selftest_ds2():
         kind, level, heads = parse(b)
         return kind, level, [h[:5] for h in heads]
 
-    if mechanics(spl(44, 1, 2, 'ds2')) != mechanics(spl(46, 1, 2, build='ds2')):
+    # DS1 has one header at the first caster level (7), DS2 also scales the range.
+    ice = mechanics(spl(44, 1, 2, 'ds2'))
+    if (*ice[:2], [(1, *ice[2][6][1:])]) != mechanics(spl(46, 1, 2, build='ds2')):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
     used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
@@ -2499,7 +2521,7 @@ def selftest_ds2_walls(cat):
         if t is None:
             continue
         heads = parse(spl(sid, 1, 2, 'ds2'))[2]
-        for L in range(1, MAX_LEVEL + 1):
+        for L in range(1, DS2_MAX_LEVEL + 1):
             _, shape, *params = by_id[heads[min(L, len(heads)) - 1][4]]
             b = pro(shape, *params, game='ds2')
             wall = struct.unpack_from('<I', b, 0x2c)[0] & PEF_WALL
@@ -2525,7 +2547,7 @@ def selftest_ds2_walls(cat):
                 continue
             if shape == 'C' and round(2 * math.degrees(math.atan2(t['w'], 2 * t['l']))) != CONE_WIDTH:
                 bad.append(f'ds2 {sid}: DS2.EXE cone {t["w"]}, {t["l"]} is not {CONE_WIDTH} degrees')
-            for L in range(1, MAX_LEVEL + 1):
+            for L in range(1, DS2_MAX_LEVEL + 1):
                 field = ds2_template_rounds(t, L) if t['kind'] & 15 != 1 else 0   # a burst leaves no field
                 if (field if field > 1 else 0) != lasting_rounds(sid, L, 'ds2'):   # 1 round: one pass
                     bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs DS2.EXE {field}')
@@ -2533,7 +2555,7 @@ def selftest_ds2_walls(cat):
         if sid == 12:  # catalogue says instant, field duration checked above
             continue
         d = re.fullmatch(r'(\d+)d(\d+)(?:\+(\d+)/lvl)? (rounds|turns)', cat[sid][5])
-        for L in range(1, MAX_LEVEL + 1):
+        for L in range(1, DS2_MAX_LEVEL + 1):
             rounds = (int(d[1]) * (int(d[2]) + 1) // 2 + int(d[3] or 0) * L) * (10 if d[4] == 'turns' else 1)
             if lasting_rounds(sid, L, 'ds2') != rounds:
                 bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs {cat[sid][5]}')
@@ -2541,7 +2563,7 @@ def selftest_ds2_walls(cat):
     # the level 2-4 priest spells: size and thickness only (their sides are the spell text's); Dust Cloud's rounds
     for sid in (131, 146, 156, 162, 174) if exe is not None else ():
         t = ds2_template(exe, resource, sid)
-        for L in range(1, MAX_LEVEL + 1):
+        for L in range(1, DS2_MAX_LEVEL + 1):
             got = (area_size(sid, L, 'ds2'), DS2_WALL_THICKNESS.get(sid, 0))
             if t['rec'] != sid - 1 or ds2_template_shape(t, L)[1:] != got:
                 bad.append(f'ds2 {sid} level {L}: area {got} vs DS2.EXE {ds2_template_shape(t, L)}')
