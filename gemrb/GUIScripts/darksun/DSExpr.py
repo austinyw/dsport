@@ -1073,12 +1073,16 @@ def _psp(who, v):
 CLASSES = {3: (1, 0x00F), 11: (5, 0x010), 2: (9, 0x060), 1: (11, 0x080), 22: (12, 0x100), 12: (13, 0x200), 4: (17, 0x400)}
 
 
+def _ds2_player(name):
+	from ie_restype import RES_2DA
+	return name.startswith("Player") and name[6:].isdigit() and GemRB.HasResource("dselem", RES_2DA)
+
+
 def _is_class(name, cid, level):
 	"""Has the creature more than `level` levels in the class?"""
-	from ie_restype import RES_2DA
 	# GameSwapPCs changes InParty. PlayerNFill follows that slot like GetPlayerStat
 	# and DSSlots, whereas PlayerN still checks the original actor.
-	if name.startswith("Player") and name[6:].isdigit() and GemRB.HasResource("dselem", RES_2DA):
+	if _ds2_player(name):
 		name += "Fill"
 	return _is("LevelInClassGT(%s,%d,%d)" % (name, level, cid))
 
@@ -1095,7 +1099,7 @@ def _class_code(who, k, *levels):
 	name, levels = _names(who)[0], [Eval(v) for v in levels]
 	left = [cid for cid in CLASSES if _is_class(name, cid, 0)]
 	element = 0
-	if name.startswith("Player") and (3 in left or 11 in left):
+	if (3 in left or 11 in left) and _ds2_player(name):
 		import DSSpellbook, DSSlots
 		pc = int(name[6:])
 		DSSlots.Check()
