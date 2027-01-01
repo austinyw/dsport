@@ -1291,6 +1291,7 @@ def _expand_chunk(args):
             sweeps |= more
         if kind == 'd':
             n, ids = mark_speakers(n, marks)
+            marked |= ids
             if stem == 'G2160001' and 'D1RG0E' in areas:
                 # Keep the positive placement test for dlgportraits. A guide
                 # still occupies a 129 slot but answers as 141 until he returns.
@@ -1299,7 +1300,6 @@ def _expand_chunk(args):
                 current = f'CheckStat(Myself,129,{objid.STAT})'
                 n = n.replace('!' + mark, '!' + current).replace(mark, mark + '\n    ' + current)
                 n = n.replace('Name("DS141",Myself)', f'CheckStat(Myself,141,{objid.STAT})')
-            marked |= ids
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
         if n != t:
