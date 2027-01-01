@@ -460,6 +460,11 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
         struct.pack_into('<II', b, 0x2C4, len(b), len(effects))
         b += b''.join(effects)
     if spells:
+        # Ship's interrupted cast requests Verbal::SpellDisrupted even without a
+        # soundset. A missing line (-1) seeks before dialog.tlk. Zero stays silent.
+        disrupted = 0xA4 + 71 * 4
+        if struct.unpack_from('<i', b, disrupted)[0] == -1:
+            struct.pack_into('<i', b, disrupted, 0)
         assert not any(struct.unpack_from('<I', b, off)[0] for off in (0x2A4, 0x2AC, 0x2B4)), 'template has spells'
         known, info, mem = b'', b'', b''
         books = sorted({(kind, level) for _r, kind, level, _n in spells})

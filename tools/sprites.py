@@ -376,15 +376,22 @@ def spell_flight_bam(objex, oid, pal):
 
 
 def missile_bam(objex, oid: int, pal) -> bytes:
-    """One-shot BAM of a DS2 missile object (REQUEST 46, OJFF 8100 + n, no SCMD): every frame of its BMP in
-    order at the object's anchor. The frames are the missile in its flight facings (which frame is which
-    facing is not traced), so the BAM shows the missile turning in place at the target, centred on it."""
+    """REQUEST 46. BMP groups run N, NE, E, SE, S (the broad head leads). GemRB Aim 16 starts
+    south and turns west. Mirror the eastern frames and reuse cycles for intermediate angles."""
     chunk = objex.get('BMP ', struct.unpack_from('<H', objex.get('OJFF', oid), 12)[0])
+    images = [dsimg.decode_object(chunk, k) for k in range(dsimg.frame_count(chunk))]
+    if oid == 8111:  # expanding boulder, no direction
+        return F.write_bam([_frame(f, (f.w // 2, f.h // 2)) for f in images], [list(range(len(images)))], pal)
+    # Lightning has four axes (no distinct south). Disintegrate has a spare vertical frame at 15.
+    count = {8105: 2, 8106: 4, 8108: 4, 8109: 4, 8115: 3}[oid]
     frames = []
-    for k in range(dsimg.frame_count(chunk)):
-        f = dsimg.decode_object(chunk, k)
-        frames.append(_frame(f, anchor=(f.w // 2, f.h // 2)))
-    return F.write_bam(frames, [list(range(len(frames)))], pal)
+    cycles = []
+    for face in (4, 3, 2, 1, 0, 1, 2, 3):
+        start = (0 if oid == 8108 and face == 4 else face) * count
+        cycles.append(list(range(len(frames), len(frames) + count)))
+        for f in images[start:start + count]:
+            frames.append(_frame(f, (f.w // 2, f.h // 2), mirror=len(cycles) in (2, 3, 4)))
+    return F.write_bam(frames, [cycles[i] for i in (0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 6, 6, 6, 7, 0)], pal)
 
 
 def brain_bam(objex, bmp_chunk, pal, ticks) -> bytes:

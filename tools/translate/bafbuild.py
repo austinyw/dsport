@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes, sidejob
+import areaproj, buildslots, gpl, gplir, exits, notes, objid, sidejob
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -4606,6 +4606,26 @@ def count_before_walk(text):
     return '\n'.join(out)
 
 
+def slave_hunt(text, count):
+    """GPL 216@147f hunts with the current 129s. A guide still has its placement name.
+    Test each target in the attack pass, before queuing either hostility or Attack."""
+    from actors import instance_name
+    start, actions = text.split('  RESPONSE #100\n')
+    header, triggers = start.split('\nIF\n')
+    blocks = [header]
+    for k in range(1, count + 1):
+        target = instance_name(129, k)
+        check = f'  CheckStat("{target}",129,{objid.STAT})\n'
+        blocks.append('\nIF\n' + triggers.replace('THEN\n', check + 'THEN\n') +
+                      '  RESPONSE #100\n'
+                      f'    ChangeEnemyAlly("{target}",255) // current copy\n'
+                      f'    ActionOverride("{target}",Attack(Player1)) // current copy\n'
+                      '    Continue()\nEND\n')
+    # Consume the event even when the running actor is the last 129.
+    order, = (line for line in actions.splitlines() if 'SetGlobal("OR129"' in line)
+    return ''.join(blocks) + '\nIF\n' + triggers + '  RESPONSE #100\n' + order + '\nEND\n\n'
+
+
 def own_hunt_block(oid):
     """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
     script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
@@ -5692,10 +5712,32 @@ def follow_ghost(on):
 
 
 def follow_solid(oid, fw):
-    """Before every walk block of `oid`: its walk through the others is over, it is solid again."""
+    """After the walk blocks so a follower can renew a leg without stopping to turn solid."""
     return (f'\n// FOLLOW: the walk of object {oid} through the others is over\n'
             f'IF\n  Global("{fw}","LOCALS",1)\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n'
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
+
+
+def replacement_escort(registration):
+    """Region 44 followers share the patrol registration but never advance its counter."""
+    return f'''
+IF
+  AreaCheck("D2RG44")
+  {registration}
+  !Name("DS407",Myself)
+  !Global("OR407","GLOBAL",18)
+  InMyArea("DS407")
+  !StateCheck("DS407",2048)
+  !Range("DS407",{FOLLOW_RANGE})
+  OR(2)
+  ActionListEmpty()
+  Global("FW407","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FW407","LOCALS",1)
+{follow_ghost(1)}    MoveToObjectFollow("DS407") // range target
+END
+'''
 
 
 def follow_blocks(ctx, oid):
@@ -5709,7 +5751,7 @@ def follow_blocks(ctx, oid):
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
     (reached only when the walk block no longer matches) clears the flag. A target in another area is left alone:
-    the walk (C.follow_walk) would go to an exit after it.
+    its coordinates would describe a different place here.
     A follower walks through whoever stands in its way (follow_ghost; the road's escorts have patrol.passage_blocks).
     Solid, it stopped for good where its circle touched another's (Movable::DoStep holds every step, whatever the
     direction), and each time it was let go GemRB searched the whole area for the leader's own cell, which the others
@@ -5723,17 +5765,24 @@ def follow_blocks(ctx, oid):
     mates = ctx.game == 'ds2' and patrol.group_of(oid)      # escorts of the road: a lane for each
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
         alone, tgt = tgt.startswith(C.ONE_FOLLOWS), tgt.removeprefix(C.ONE_FOLLOWS)
-        if not out:
-            out = patrol.lane_blocks(oid) if mates else follow_solid(oid, fw)
+        if not out and mates:
+            out = patrol.lane_blocks(oid)
         out += f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
         test = (f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
                 + (f'  Global("{C.FOLLOWS_ALONE}","LOCALS",1)\n' if alone else ''))
         ghost = '' if mates else follow_ghost(1)
         for lane, walk in patrol.escort_walks(tgt) if mates else [('', C.follow_walk(tgt))]:
+            if not mates:
+                # Already walking through others. Jumping to our own spot again
+                # interrupts the old path before the next search can replace it.
+                out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\nTHEN\n'
+                        f'  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
-    if out and mates:
+    if out and not mates:
+        out += follow_solid(oid, fw)
+    elif out:
         out += f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
         out += (f'IF\n  Global("{fw}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",0)\n'
                 f'    Continue()\nEND\n')
@@ -5966,7 +6015,7 @@ def mirror_blocks(ctx, oid):
             f'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
             for was, test in ((0, near), (1, far)) for n in range(MIRROR_STEPS))
         out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
-                f'({r // 3} DS cells); read by scripts that are neither side\n'
+                'search squares; read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'{quiet}'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
@@ -6998,8 +7047,16 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if C.GAME == 'ds1' and letter == 'A' and ch == 216 and oid in (129, 141):
+                    guard = guard + [f'CheckStat(Myself,{oid},{objid.STAT})']
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
+                    if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
+                        # 123@02e9 stamps DS407 as the replacement for DS406.
+                        # Only that copy patrols. The others retain 126@0262's
+                        # FOLLOW, now targeting the living leader by its old name.
+                        guard = guard + ['Name("DS407",Myself)']
+                        add(blocks, hkey, (-0.45, replacement_escort(var)))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
@@ -7028,13 +7085,18 @@ def translate_inits(ctx, regions, src_dir):
                 add(blocks, hkey, (order + 0.1, click_next_blocks(oid, made_of, [var] + guard)))
                 guard = guard + [f'Global("{A.click_next_var(oid)}","GLOBAL",0)']
             at_body = False
+            note_hitter = False
             if gone := [u for u in hu if u[0] in h.dying_units]:
                 # the rest of a dying copy's handler: the area script lives on (dying_cut)
                 hu = [u for u in hu if u[0] not in h.dying_units]
                 gone, at_body = at_corpse(beside_party(gone, oid), oid, h.dying_pc, ctx)
+                rest = units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())
+                # Myself is now the area. instances.hitter_copies binds the hitter to the right corpse.
+                note_hitter = C.ATTACKER in rest
+                rest = rest.replace(C.ATTACKER, f'DyingHitter({oid},{h.dying_pc})')
                 add(blocks, ('area', rid), (order, f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x}: '
                                             f'the rest of it for a creature that died in it\n'
-                                            + units_baf(gone, h.dying_pc, [], dlg_guard='attack', counting=h.counting())))
+                                            + rest))
             if sensor and letter == 'L' and (C.GAME, oid) in SEEN_BY_COPY:
                 guard, before, behind = seen_by_copy(kind, var, guard)
                 add(blocks, hkey, (order - 0.05, before))
@@ -7059,6 +7121,9 @@ def translate_inits(ctx, regions, src_dir):
                              arm_out=arm_blocks.setdefault(('area', rid) if hkey[0] == 'area-last' else hkey, []))
             if at_body:
                 text = note_corpse(text, h.dying_pc)
+            if note_hitter:
+                text = re.sub(rf'^( *)(?=SetGlobal\("{h.dying_pc}","GLOBAL",[1-9])',
+                              rf'\1NoteHitter({oid},{h.dying_pc})\n\1', text, flags=re.M)
             if (C.GAME, ch, off) == ('ds2', 188, 0x04b9) and 5035 <= oid <= 5041:
                 # GemRB suppresses an actor's console text with subtitles off.
                 # The dying continuation already speaks from the area. Relay the
@@ -7077,6 +7142,11 @@ def translate_inits(ctx, regions, src_dir):
             plant_range = (C.GAME, letter, ch, off) == ('ds2', 'L', 39, 0x03bf)
             if own or plant_range:
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
+            if (C.GAME, letter, oid, ch, off) == ('ds1', 'A', 129, 216, 0x147f):
+                text = slave_hunt(text, len(placed_cells(a, oid)))
+            if (C.GAME, letter, oid, ch, off) == ('ds1', 'A', 141, 216, 0x148e):
+                # The guide keeps DS129's TNOWN walk and shared dialog while stamped 141.
+                add(blocks, ('actor', 129), (order, text))
             add(blocks, hkey, (order, text))
             if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:
                 if host != 'actor':                       # actions.map_action left its HUNT to its script
@@ -7093,6 +7163,9 @@ def translate_inits(ctx, regions, src_dir):
                                                        'hosted on the area, but its object is a creature')))
     ctx.late_creature_hosts = late
     print(f'[bafbuild] handlers of creatures hosted on the area: {len(late)}')
+    for (kind, where), bl in blocks.items():      # before its USE and LOOK, which went with the object
+        if kind == 'click' and where[1] in ctx.idle_next:
+            bl.append((-3.2, click_next_blocks(where[1], ctx.idle_next[where[1]], CLICK_ARRIVE)))
     # `actors` was taken before the handlers ran: creatures their CLONE/TRANSFORM made (e.g. 209, 232, kept
     # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):

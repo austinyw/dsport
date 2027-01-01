@@ -105,7 +105,7 @@ def touch_checks(enemy, iso_areas):
 # only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
 # NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
 # NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
-# Aim ignores the caster even for DS1 bursts and lines that can hit it (ds1-area-aim-caster). With the caster
+# DS1 bursts and lines include the caster. For other shapes and games, when the caster is
 # within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
@@ -172,6 +172,10 @@ def range_conds(sid, game='ds1', enemy='NearestEnemyOf(Myself)'):
     return out
 
 
+def hits_caster(sid, game):
+    return game == 'ds1' and spells.GAMES[game][1].get(sid, (None,))[0] in ('B', 'L')
+
+
 def area_conds(sid, game='ds1', target='NearestEnemyOf(Myself)'):
     """[trigger lists], one roll block each, for area spell sid's aim check at `target` (none: [[]]). After
     NextTriggerObject(target) the target is the Sender, so its Nearest/SecondNearestEnemyOf(Myself) is the
@@ -180,8 +184,10 @@ def area_conds(sid, game='ds1', target='NearestEnemyOf(Myself)'):
     if n is None:
         return [[]]
     enemy, nto = 'NearestEnemyOf(Myself)', f'NextTriggerObject({target})'
-    return [[f'Range({target},{n})', nto, f'!Range(SecondNearestEnemyOf(Myself),{n})'],
-            [f'!Range({target},{n})', nto, f'!Range({enemy},{n})']]
+    outside = [f'!Range({target},{n})', nto, f'!Range({enemy},{n})']
+    if hits_caster(sid, game):
+        return [outside]
+    return [[f'Range({target},{n})', nto, f'!Range(SecondNearestEnemyOf(Myself),{n})'], outside]
 TIMER, ROUND = 'DSCASTRD', 6
 # DS1 psionic powers in the monster sets (creature_spells.PSI_SETS): PSP cost (power record byte +1, DSUN.EXE
 # 3FB9:0000; --selftest checks pregens.psi_costs), self powers (target 7) and touch powers (range -2, a reach).
@@ -720,12 +726,14 @@ def mons_blocks(gate, iso_areas=()):
     """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
     creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
     spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
-    check as area spells, a power centred on the caster with an enemy inside it. When DS2 itself uses a mode-0
-    power (ovr4+0x15D6) is not traced: the port uses it once a fight."""
+    check as area spells, a power centred on the caster with an enemy inside it. DS2.EXE ovr29+0x41D and
+    +0x549 gate and consume codes 1-4, 6 and 17. Other powers still use one copy (monster-defenses.md)."""
     enemy, out = 'NearestEnemyOf(Myself)', []
     for pid in sorted(set(spells.MONS_OWN.values())):
         r = spells.mons_resref(pid)
         base = gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HaveSpellRES("{r}")']
+        if pid in (289, 290, 291, 293, 27):
+            base.append('HPPercentLT(Myself,50)')
         if pid in spells.MONS_SELF:
             who, aims = 'Myself', [[f'Range({enemy},{area_reach(pid, "mons")})']]
         else:
@@ -971,6 +979,17 @@ def baf(game='ds1', iso_areas=()):
     for s in sids:
         if area_reach(s, game):
             out += aimed_cast_blocks(s, game)
+            if hits_caster(s, game):
+                # The step can change both distances and enemy order. Keep a safe fallback
+                # pick, or switch to it if the nearest is now too close. Recheck both sides.
+                pick = [f'Global("DSPICK","LOCALS",{s})']
+                second = [f'Detect({AIM2})', 'OR(2)', f'  Global("{aim_var(s)}","LOCALS",2)',
+                          f'  Range({enemy},{area_reach(s, game)})']
+                out.append(block(pick + second + area_conds(s, game, AIM2)[0],
+                                 cast_actions(s, AIM2, ['IncrementGlobal("DSAIM2","GLOBAL",1)'])))
+                out.append(block(pick + [SEE_ENEMY] + area_conds(s, game)[0], cast_actions(s, enemy)))
+                out.append(block(pick, ['SetGlobal("DSPICK","LOCALS",0)', 'SetGlobal("DSSTEP","LOCALS",0)']))
+                continue
             out.append(block([f'Detect({AIM2})', f'Global("DSPICK","LOCALS",{s})', f'Global("{aim_var(s)}","LOCALS",2)'],
                              cast_actions(s, AIM2, ['IncrementGlobal("DSAIM2","GLOBAL",1)'])))
         elif not touch(s, game):            # tactics 1 and 2: the picked target
@@ -1104,23 +1123,28 @@ def selftest():
         # roll blocks: one per range band (range_conds) and aim (area_conds), each with a tactic-6 copy
         aims = {s: [r + a for r in range_conds(s, game) for a in area_conds(s, game)] for s in castable(game)}
         near = f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})'
-        assert text.count(f'  {near}') == 2 * sum(touch(s, game) for s in castable(game)) + psi_touch + \
+        recheck = [s for s in castable(game) if hits_caster(s, game)]
+        assert text.count(f'  {near}') == sum(area_reach(s, game) == TOUCH_RANGE for s in recheck) + \
+            2 * sum(touch(s, game) for s in castable(game)) + psi_touch + \
             2 * sum(aim.count(near) for s in castable(game) for aim in aims[s])
-        # area_conds: 2 NextTriggerObject and 1 !Range(SecondNearest..) per area spell, twice (the tactic-6 copy of each roll\n        # block); aimed casts: 8 and 4
+        # Each roll has a tactic-6 copy. DS1 bursts and lines also recheck each target once at cast.
         area_sids = [s for s in castable(game) if area_reach(s, game)]
+        fallback = {s: [r + a for r in range_conds(s, game, AIM2) for a in area_conds(s, game, AIM2)]
+                    for s in area_sids}
         assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == \
-            8 * len(areas) + 2 * sum(len(aims[s]) for s in area_sids) + len(SIDES) and \
+            8 * len(areas) + 2 * sum(len(aims[s]) for s in area_sids) + len(SIDES) + len(recheck) and \
             text.count('!Range(SecondNearestEnemyOf(Myself),') == \
-            4 * len(areas) + 6 * sum(len(range_conds(s, game)) for s in area_sids)
+            4 * len(areas) + len(recheck) + 2 * sum(t.startswith(f'!Range({AIM2},') for s in area_sids
+                                                    for a in aims[s] + fallback[s] for t in a)
         # fallback target: its aim check per band and aim (both tactic copies) beside the aimed casts' 8, its
         # roll blocks before the nearest enemy's (which reset DSA<id>), and one cast block reading DSA<id> 2
         assert text.count(f'NextTriggerObject({AIM2})') == \
-            8 * len(areas) + 4 * sum(len(range_conds(s, game, AIM2)) for s in area_sids)
+            8 * len(areas) + 2 * sum(map(len, fallback.values())) + len(recheck)
         for s in area_sids:
             mark, reset = f'SetGlobal("{aim_var(s)}","LOCALS",2)', f'SetGlobal("{aim_var(s)}","LOCALS",0)'
-            assert text.count(mark) == 4 * len(range_conds(s, game, AIM2)) and \
+            assert text.count(mark) == 2 * len(fallback[s]) and \
                 text.rindex(mark) < text.index(reset), s
-            assert text.count(f'Global("{aim_var(s)}","LOCALS",2)\nTHEN') == 1, s
+            assert text.count(f' Global("{aim_var(s)}","LOCALS",2)\n') == 1, s
         # range gate: each band's roll blocks carry its level and Range triggers, ranges past sight none
         for s in castable(game):
             bands = range_conds(s, game)
