@@ -435,7 +435,7 @@ def picked_targets():
 #
 # It names the PC, so it must ask itself what NearestEnemyOf asks: can the creature perceive that PC (task
 # undead-pursue-warded-party)? A PC it cannot perceive is passed over for the next one. Wards: spells.py marks
-# Invisibility to Undead's opcode 100 with a scripting state, as no trigger reads that opcode. Invisibility and
+# Invisibility to Undead's opcode 100 with a spell state, as no trigger reads that opcode. Invisibility and
 # Sanctuary: the core drops an Attack at such a PC at once (AttackCore, IsInvisibleTo), so the creature stood still
 # although another PC was visible. A creature that sees invisible sees through both of these, not through the ward.
 # The core never drops an Attack that already runs at a PC who is warded only then: ward_block does.
@@ -444,7 +444,7 @@ IE_SEEINVISIBLE, STATE_INVISIBLE, SS_SANCTUARY = 81, 16, 20       # ie_stats.h, 
 
 
 def warded(who):
-    return f'CheckStat({who},1,{spells.SCRIPTING_STATE1 + spells.WARD_STATE})'
+    return f'CheckSpellState({who},{spells.WARD_STATE})'
 
 
 def ward_block():
