@@ -300,6 +300,25 @@ def missile_res(sid, level):
     return f'DSMC{sid:03d}{level:X}'
 
 
+FIREBALL_MISSILES = (28, 84)
+
+
+def missile_ids():
+    """DS2 REQUEST 46 follows both the weapon row and all area rows, including fog fields."""
+    last = max(WEAPON_PRO[1], pro_value(len(projectiles('ds2')) - 1))
+    return {oid: last + i for i, oid in enumerate((8105, 8106, 8108, 8109, 8111, 8115), 1)}
+
+
+def missile_pro(oid, name):
+    """Only the scripted Fireballs use the travelling burst. Other shots retain their separate
+    per-creature effects or (Lightning Bolt) PEF_WALL geometry."""
+    b = bytearray(pro(*DS2_AREA[28]) if oid == 8105 else weapon_pro())
+    struct.pack_into('<H', b, 0x0a, 20)
+    struct.pack_into('<8s', b, 0x104, name.encode('ascii'))
+    b[0x133] = 1 if oid == 8111 else 16
+    return b
+
+
 def missile_spls():
     """{name: SPL} of every spell and level missile_res names."""
     made = {missile_res(sid, lv): spl(sid, -1, -1, 'ds2', at=lv)
@@ -1804,7 +1823,13 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, 1 if detonate else projectile_value(sid, min(lv, MAX_LEVEL), game, build))
+        if detonate:
+            projectile = 1
+        elif game == 'ds2' and at and sid in FIREBALL_MISSILES:
+            projectile = missile_ids()[8105] + 1
+        else:
+            projectile = projectile_value(sid, min(lv, MAX_LEVEL), game, build)
+        struct.pack_into('<H', ext, 0x26, projectile)   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -1907,7 +1932,15 @@ def write(ovr, strref, game='ds1'):
         rows.append(f'{value} {name}')
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
-    if game == 'ds1':
+    if game == 'ds2':
+        from translate.core import missile_name
+        for oid, index in missile_ids().items():
+            name = missile_name(oid)
+            rows.append(f'{index} {name}')
+            open(os.path.join(ovr, name + '.PRO'), 'wb').write(missile_pro(oid, name))
+            if oid != 8105:
+                open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, [], 1, index + 1))
+    elif game == 'ds1':
         for sid, (name, _, _) in DS1_FLIGHT.items():
             rows.append(f'{projectile_value(sid, 1) - 1} {name}')
             open(os.path.join(ovr, name + '.PRO'), 'wb').write(flight_pro(sid))
