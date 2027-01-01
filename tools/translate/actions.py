@@ -3157,12 +3157,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
