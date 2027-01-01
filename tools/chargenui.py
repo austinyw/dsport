@@ -12,7 +12,7 @@ Windows in guicg.chu:
   4  Portrait & Name Picker (All/DS1/DS2 filter, Prev/Next, large portrait preview, CAROT TextEdit for name,
      voice set button + Play sample)
 
-Run: .venv/Scripts/python.exe tools/chargenui.py   (outputs are committed; rerun after layout changes)
+Run: python tools/chargenui.py   (outputs are committed; rerun after layout changes)
 """
 import os
 import struct

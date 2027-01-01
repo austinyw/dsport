@@ -34,10 +34,11 @@ WYRMIAS_GONE = '\n'.join(['OR(3)'] + [f'BitCheck("GN052","GLOBAL",{b})' for b in
 # journal WAR2). Before it the army is massing (Teaquetzl) and Draj prepares a campaign (the fields).
 ARMY_COMING = '!Global("GF631","GLOBAL",1)'
 ARMY_BEATEN = 'Global("GF631","GLOBAL",1)'
-# Dagolar (object 26, script name DS26) sets no DS flag when he dies; the port's death var counts his combat
-# death. The Device of Tectuktitlay (S049B0C1 @7335) dissolves him with DestroySelf, which sets no death var.
-DAGOLAR_ALIVE = '!GlobalGT("SPRITE_IS_DEADDS26","GLOBAL",0)'
-DAGOLAR_DEAD = 'GlobalGT("SPRITE_IS_DEADDS26","GLOBAL",0)'
+# Dagolar has two actors. The organ beam (GPL 49@0x0310) kills DS27 and creates DS26.
+# A teleport can remove either actor without killing him, so check deaths, not presence.
+_DAGOLAR_DEATHS = [f'GlobalGT("SPRITE_IS_DEADDS{oid}","GLOBAL",0)' for oid in (26, 27)]
+DAGOLAR_ALIVE = '\n'.join('!' + trigger for trigger in _DAGOLAR_DEATHS)
+DAGOLAR_DEAD = '\n'.join(['OR(2)'] + _DAGOLAR_DEATHS)
 # Tectuktitlay stays withdrawn through all of DS1 (@2623, @2472), so his rumour needs no state.
 
 # rumour DLG -> [(trigger, text)]; trigger 'True()' = any time

@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, sight, spells, sprites, paths
 from ie import formats as F
-from vendor.ds1_parsers import rdff_entries
+from vendor.ds1_parsers import ds2_base_ac, ds2_character, rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 from translate.actions import allegiance_ea   # DS2: the record's allegiance -> the CRE's EA
 from translate.core import KIND_MARKS, ds2_specific     # CRE SPECIFIC: DS1 copy marks, DS2 factions
@@ -74,14 +74,14 @@ def backpack_words(path=None):
     """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
     row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
     path = path or SLOTTYPE
-    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    rows = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[3:] if ln.strip()]
     return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
 
 
 def slot_words_by_type(path=None):
     """{SLOTTYPE bit: [CRE slot words]} for the equipment rows of slottype.2da (word i = row i + 1, as above)."""
     path = path or SLOTTYPE
-    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    rows = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[3:] if ln.strip()]
     out = {}
     for i, r in enumerate(rows):
         if i > 0 and len(r) > 1 and int(r[1]) > 0:
@@ -135,12 +135,11 @@ def carried_items(builder, oid):
     fires = lambda e: [a for n, a in ammo if n == items.launcher_of(
         items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))]
     missiles = [e for e in entries if e[3] is not None and items.is_missile(e[3])
-                and (not items.uses_ammo(e[3]) or fires(e) and sum(x[0] == e[0] for x in entries) == 1)]
-                # (a second copy of a launcher in the pack: dscombat.LAUNCHERS)
+                and (not items.uses_ammo(e[3]) or fires(e))]
     shot = max(missiles, key=lambda e: items.missile_score(e[3], e[4])) if missiles else None
     ready = []                                               # [(entry, slot word)]
     if shot and items.uses_ammo(shot[3]):
-        # one stack: all it has of its best ammo (dscombat.AMMO counts what is left of it)
+        # one stack: all it has of its best ammo
         first = max(fires(shot), key=lambda e: e[4].get('bonus', 0))
         same = [e for e in entries if e[0] == first[0]]
         entries = [e for e in entries if e is first or e[0] != first[0]]
@@ -285,10 +284,18 @@ PSI_IMMUNE_DS1_TYPES = {2, 10, 12, 15, 23}
 PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
 # The tarrasques are psionic-immune in the 2e book only ("immune to ... all psionics", MM p1907); DS2.EXE's code 5
 # word has no psionic bit and also covers Traxiss and the Giant Snake, so by name (monster-psionic-immunity-books,
-# the user's call, 2026-12-11). The Beasthead Giant is not here: MC p46 gives giants a save vs spells that negates a
-# psionic attack, not immunity, and GemRB has no per-attack save protection (task beasthead-giant-psionic-save).
-PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque"}
+# the user's call, 2026-12-11). MC p46 gives the Beasthead Giant a save vs spells against each psionic attack.
+# GemRB lacks that per-attack protection, so use full immunity (user decision 2026-12-24).
+PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque", 'Beasthead Giant'}
 _PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
+# DS2: a scripted missile's area takes creatures only (DSUN.EXE ovr4+0x39e2: kind 2), so an object's actor (the rubble
+# GPL 89 lays where its Fireball struck) and the port's own helpers are immune to it (ds2-missile-harm)
+MISSILE_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.MISSILE_SECTYPE)
+
+
+def missile_immune(ds2):
+    """the effects of an actor that no scripted missile hits: DS2 has them, DS1 has no such missile."""
+    return [MISSILE_IMMUNE_FX] if ds2 else []
 UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
 
 
@@ -525,6 +532,23 @@ def door_host_spots(area):
     return out
 
 
+def door_hosts(areas, subs, bino):
+    """Write d_hosts.2da: per area the doors whose leaves are actors, their boxes open and closed (area px) and the leaves'
+    ids. GUIScripts/darksun/DSDoorAttack.py turns an attack click on the door's picture into one on a leaf's actor (task
+    door-picture-attack-click). areas: {region: area}; subs: the areas cut out of them -> count of doors."""
+    box = lambda poly: [f(p[i] for p in poly) for f in (min, max) for i in (0, 1)]
+    rows = []
+    for a, region in [(a, a) for a in areas.values()] + [(s, areas[int(s.name[2:4], 16)]) for s in subs]:
+        placed = {oid for oid, _x, _y, _m in region.placements}
+        leaves = {name: [d.oid for d in grp if d.oid in placed] for name, grp, _t in region.door_groups if not grp[0].scenery}
+        rows += [[a.name, d['name'], *box(d['open']), *box(d['closed']), '.'.join(map(str, leaves[d['wed']]))]
+                 for d in a.doors if leaves.get(d['wed'])]
+    with open(os.path.join(bino, 'd_hosts.2da'), 'w', encoding='ascii', newline='\n') as f:
+        f.write('2DA V1.0\n0\n    AREA DOOR OX0 OY0 OX1 OY1 CX0 CY0 CX1 CY1 LEAVES\n'
+                + ''.join(f'{i} {" ".join(map(str, r))}\n' for i, r in enumerate(rows)))
+    return len(rows)
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
         """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
@@ -545,7 +569,12 @@ class ActorBuilder:
         self.items = items.converted_ids(self.types, recs)     # rdff ids that become DI<rdff>.ITM
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
-        self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
+        self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json'), encoding='utf-8'))}
+        if getattr(game, 'ds2', False):
+            # Older DS2 extracts omit base_ac. Read the same field as a fresh dump.
+            for i, m in self.monsters.items():
+                if 'base_ac' not in m:
+                    m['base_ac'] = ds2_base_ac(ds2_character(game.objex.get('RDFF', i)))
         for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
             if i in self.monsters:
                 self.monsters[i] = {**self.monsters[i], 'classes': cls}
@@ -553,6 +582,11 @@ class ActorBuilder:
         for i, (name, art, record) in ({} if getattr(game, 'ds2', False) else STAND_INS).items():
             self.art[i] = art
             self.monsters[i] = {**self.monsters[record], 'rdff_id': i, 'name': name, 'carried': []}
+        # DS1 GPL 15@0bcb and 14@0702 give Castle Guards (55) identity 261.
+        # Direct CLONEs of 261 need the same gear and art, but their own script and id.
+        self.clone_templates = {} if game.ds2 else {261: 55}
+        for i, template in self.clone_templates.items():
+            self.monsters[i] = {**self.monsters[template], 'rdff_id': i}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
@@ -569,7 +603,7 @@ class ActorBuilder:
         self.psi_scripts = {}                        # DS1 psionic pool init scripts: name -> BAF (write_psi_scripts)
 
     def psi_script(self, m):
-        """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
+        """GENERAL-slot script of a monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
         DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
         read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. It waits while the creature walks
         with no enemy about (sight.SPARE_WALK). Named by set and PSP."""
@@ -578,17 +612,17 @@ class ActorBuilder:
         assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
         spare_walk = '\n  '.join(sight.SPARE_WALK)
         self.psi_scripts[name] = (
-            '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
+            f'// {"DS2" if self.g.ds2 else "DS1"} psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
             f'IF\n  Global("DSPSET","LOCALS",0)\n  {spare_walk}\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
             f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
             '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
-            + '\n'.join(dscombat.psi_check_blocks(s)))
+            + '\n'.join(dscombat.psi_check_blocks(s, self.g.ds2)))
         return name
 
     def write_psi_scripts(self, baf_dir):
         """Stage A: the psionic pool init scripts (psi_script) into <src>/baf."""
         for name, text in sorted(self.psi_scripts.items()):
-            open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
+            open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n').write(text)
         return len(self.psi_scripts)
 
     def build_toggled(self, oid):
@@ -670,7 +704,7 @@ class ActorBuilder:
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         figure = self.art.get(oid)
-        art = oid if figure is None else sprites.PC_FIGURE_OJFF + figure
+        art = self.clone_templates.get(oid, oid) if figure is None else sprites.PC_FIGURE_OJFF + figure
         oj = o.get('OJFF', art)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         if self.g.ds2 and oid in ANCHOR_OF:
@@ -687,7 +721,7 @@ class ActorBuilder:
         elif scmd is not None:
             bam = None
             bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd),
-                                        hot_y=self.g.ds2)
+                                        hot_y=self.g.ds2, cycles=() if self.g.ds2 else cycles)
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
@@ -727,11 +761,11 @@ class ActorBuilder:
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
-        # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
-        psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
+        # A special attack is independent of the psionic set and spends no PSP.
+        psi = creature_spells.psionic_powers(m, self.g.ds2) if m and oid not in self.invisible else []
+        psi_init = self.psi_script(m) if psi else ''
         if self.g.ds2 and oid not in self.invisible:
-            psi = mons_powers(m)      # the special-attack code's own power (ds2-monster-attack-powers)
-        psi_init = self.psi_script(m) if psi and not self.g.ds2 else ''
+            psi += mons_powers(m)
         resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         kind = None if self.g.ds2 else KIND_MARKS.get(oid)         # DS1: its copies' mark (translate.core.other_copy)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
@@ -740,15 +774,18 @@ class ActorBuilder:
                          if self.ea_from_records and m.get('allegiance') is not None and oid not in DS2_CALM else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else kind,
-                         # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
-                         # 'ac' already holds DEX on 19 records, ds1-pc-record-ac-dex); DEX: dexmod.2da
-                         ac=ds_ac(m.get('base_ac', m.get('ac', 10))) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
+                         # Both games start with character AC. GemRB applies DEX via dexmod.2da.
+                         ac=ds_ac(m.get('base_ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                         + missile_immune(self.g.ds2)
+                         # Archery target: DS checks each hit against 250 (IT1R 103, 612E:1A96).
+                         # Contest shots cannot break it. Give the scenery proxy minimum HP 1.
+                         + ([F.eff_v1(208, 1, 1, timing=9)] if not self.g.ds2 and oid == 1314 else [])
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
                          + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses
-                         + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
+                         + missile_immune(self.g.ds2 and not m) + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
                          resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
@@ -798,16 +835,17 @@ def speaker_portraits(speakers, pics, root_pics):
     return chosen, seen
 
 
-def write_portrait_report(path, ctx, chosen):
+def write_portrait_report(path, ctx, chosen, starts):
     """What tools/portrait_gaps.py lists: talk speakers {oid: {dialogs, portrait}} and script-started dialogs
-    {dialog: {hosts, pics}} (pics: the PORT ids the dialog shows; none = DS shows no face)."""
+    {dialog: {hosts, pics}} (pics: the PORT ids the dialog shows, `starts` of its first page included; none = DS shows
+    no face)."""
     import json
     talk = {}
     for dlg, oids in ctx.speakers.items():
         for oid in oids:
             t = talk.setdefault(str(oid), {'dialogs': [], 'portrait': chosen.get(oid)})
             t['dialogs'] = sorted(set(t['dialogs']) | {dlg})
-    script = {dlg: {'hosts': sorted([list(h) for h in hs], key=repr), 'pics': sorted(ctx.pics.get(dlg, {}))}
+    script = {dlg: {'hosts': sorted([list(h) for h in hs], key=repr), 'pics': sorted({*ctx.pics.get(dlg, {}), *starts.get(dlg, ())} - {0})}
               for dlg, hs in ctx.dialog_hosts.items()}
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'talk': dict(sorted(talk.items(), key=lambda kv: int(kv[0]))),
@@ -874,14 +912,15 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
     for pid in sorted(ids):
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DSNAR{pid:03d}',
                                  script_override=NARRATOR_SCRIPT,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                                 + missile_immune(ab.g.ds2)))
         struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         b[0x34:0x3C] = b[0x3C:0x44] = (f'{prefix}{pid:03d}L' if pid else '').encode('ascii').ljust(8, bytes(1))
         open(os.path.join(out_dir, f'D1NAR{pid:03d}.CRE'), 'wb').write(b)
     return len(ids)
 
 
-ITEM_DROP_SCRIPT, ITEM_MARK_SCRIPT = 'DSIDROP', 'DSIMARK'
+ITEM_DROP_SCRIPT = 'DSIDROP'
 ITEM_DROP_BAF = '''// A script made a new item (CLONE/TRANSFORM of a carryable object): this helper lays it on the ground.
 IF
   Global("DSIDROP","LOCALS",0)
@@ -893,6 +932,33 @@ THEN
 '''
 
 
+# A drop can join an existing named ARE pile. Probe the actual square with PickUpItem
+# (scrinst.ids), returning the item in the same pass if it was still there.
+ITEM_MARK_BAF = ITEM_DROP_BAF % '' + '''
+IF
+  ActionListEmpty()
+THEN
+  RESPONSE #100
+    PickUpItem("%s")
+    Continue()
+END
+
+IF
+  HasItem("%s",Myself)
+THEN
+  RESPONSE #100
+    DropInventory()
+END
+
+IF
+  ActionListEmpty()
+THEN
+  RESPONSE #100
+    DestroySelf()
+END
+'''
+
+
 def write_item_drops(ab, out_dir, baf_dir, ids):
     """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
     DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
@@ -900,26 +966,47 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     stays as the object's place mark instead. Invisible, except for an object a script tests with See(), which
     skips invisible actors. IE_NOCIRCLE lets clicks through to the pile under the mark: GemRB offers a click to
     hidden actors too before it looks for a container. Returns (count, sorted place marks)."""
+    # Only now do we know which objects actually have a drop helper. A converted ITM
+    # alone is insufficient (e.g. DS1 30029). Keep pickup adjacent to the final removal.
+    drops = set(ids)
+    destroy = re.compile(r'(?m)^([ \t]*)ActionOverride\("DS(\d+)",DestroySelf\(\)\)')
+
+    def take(match):
+        indent, oid = match.groups()
+        if int(oid) not in drops:
+            return match[0]
+        return f'{indent}ActionOverride("DS{oid}",PickUpItem("{items.itm_name(int(oid))}"))\n' + match[0]
+
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
-        for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
+        for path, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
+            if ',DestroySelf())' in t:
+                updated = destroy.sub(take, t)
+                if updated != t:
+                    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                        f.write(updated)
             named.update(map(int, re.findall(r'"DS(\d+)"', t)))
             seen.update(map(int, re.findall(r'See(?<=\bSee)\("DS(\d+)"', t)))
-    for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
-        with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(ITEM_DROP_BAF % end)
+    with open(os.path.join(baf_dir, ITEM_DROP_SCRIPT + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(ITEM_DROP_BAF % '    DestroySelf()\n')
     for oid in ids:
+        script = ITEM_DROP_SCRIPT
+        if oid in named:
+            script = f'D1I{oid:05d}'
+            with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(ITEM_MARK_BAF % (items.itm_name(oid), items.itm_name(oid)))
         rec = ab.item_recs.get(oid, {})
         n = items.made_count(ab.types, rec)
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
-                                 script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
+                                 script_override=script,
                                  items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
                                  effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
-                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]))
+                                          F.eff_v1(F.FX_SET_STAT, 1, (1 << 16) | F.IE_NOCIRCLE)]
+                                 + missile_immune(ab.g.ds2)))
         if oid not in seen:
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
-    return len(ids), sorted(named & set(ids))
+    return len(ids), sorted(named & drops)
 
 
 ITEM_ROLL_BAF = '''// A search finds one of the items %d-%d (core.roll_name): this helper makes it and lays it on the ground.
@@ -961,7 +1048,8 @@ def write_item_rolls(ab, out_dir, baf_dir, texts=()):
         with open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(ITEM_ROLL_BAF % (lo, lo + n - 1, responses))
         b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=name, script_override=name,
-                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                                 + missile_immune(ab.g.ds2)))
         struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, name + '.CRE'), 'wb').write(b)
     return [name for name, _lo, _n in sorted(rolls)]

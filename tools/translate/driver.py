@@ -49,18 +49,18 @@ class Ctx:
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
-        recs = json.load(open(recs)) if os.path.exists(recs) else []
+        recs = json.load(open(recs, encoding='utf-8')) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         C.ITEM_VALUES = {r['rdff']: r['value'] for r in recs if r.get('value')}
         mons = os.path.join(records, 'monsters.json')
-        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
+        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons, encoding='utf-8'))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
-        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
+        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons, encoding='utf-8')) if m.get('allegiance') == 2} \
             if game == 'ds1' and os.path.exists(mons) else set()
-        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
+        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons, encoding='utf-8'))}
                            if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
                                                          if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
@@ -153,7 +153,7 @@ class Ctx:
         call is LOCALS (its speaker's script runs it); a script dialog's is GLOBAL (the script that started it).
         `seed`: static values {var key: value} the code starts from. A GLOBAL call belongs to one dialog (its
         hosts run it; another dialog's hosts must not run it too), a LOCALS call is shared by talk dialogs."""
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -417,10 +417,19 @@ class Ctx:
         area = self.areas.get(region)
         return 0 if area is None else placed_counts(area).get(oid, 0)
 
+    def max_times_placed(self, oid):
+        """A partial build can add regions without changing any previous region's count."""
+        return max((self.times_placed(r, oid) for r in self.areas), default=0)
+
     def on_one_spot(self, region, oid):
         """Does `region` place object `oid` at one spot only, once or as several pictures of one thing (one_spot)?"""
         area = self.areas.get(region)
         return area is not None and oid in one_spot(area)
+
+    def start_cell(self, region, oid):
+        """The DS cell (x, y) `region` places object `oid` on, None unless it places it exactly once (start_cells)."""
+        area = self.areas.get(region)
+        return None if area is None else start_cells(area).get(oid)
 
     def placed_creatures(self, region):
         """The creatures `region` places, sorted; None when there is no such region."""
@@ -534,6 +543,17 @@ def talk_triggers(gpldata, rid):
     return out
 
 
+def _reached(b, roots):
+    """The states a root reaches, all that is written: a dropped alternative (core.unsat in merge_alts) or a root cloned
+    with pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)."""
+    seen, todo = set(roots), list(roots)
+    while todo:
+        for t in b.states[todo.pop()]['trans']:
+            if t['next'] != END and t['next'] not in seen:
+                seen.add(t['next']); todo.append(t['next'])
+    return seen
+
+
 def dialog_source(b: DialogBuilder, todo_lines=()):
     """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
     root_of, late, why = {}, [], {}
@@ -563,13 +583,7 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         b.roots[:] = [r for r in b.roots if r[1] not in late] + [r for r in b.roots if r[1] in late]
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
-    # only states a root reaches: a dropped alternative (core.unsat in merge_alts) or a root cloned with
-    # pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)
-    seen, todo = set(order), list(order)
-    while todo:
-        for t in b.states[todo.pop()]['trans']:
-            if t['next'] != END and t['next'] not in seen:
-                seen.add(t['next']); todo.append(t['next'])
+    seen = _reached(b, order)
     rest = [i for i in range(len(b.states)) if i in seen and i not in root_of]
     remap = {old: new for new, old in enumerate(order + rest)}
     out = []
@@ -584,11 +598,20 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
                     trig = 'False()'
                 else:
                     b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.merge_shakes(C.order_actions(t['actions'])),
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.drop_lost_walk(C.merge_shakes(C.order_actions(t['actions']))),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    if C.GAME == 'ds1' and b.name == 'S0170660':
+        _bottle_wind(out)
+    if C.GAME == 'ds1' and b.name == 'S06238BE':
+        # GPL 62@0x1691 follows DSCIN100. All four farewells must run their
+        # cleanup after the party receives XP and Dragonsbane, before quitting.
+        for state in out:
+            for transition in state['trans']:
+                if transition['next'] is None:
+                    transition['actions'].append('TextScreen("DSEND")')
     return out
 
 
@@ -609,12 +632,65 @@ def root_pics(b: DialogBuilder, states):
     return dlgportraits.root_counts(pages)
 
 
+def _bottle_wind(states):
+    """GPL 17@049d repeats the item-use range check while the party is stationary.
+    No DS1106 actor exists to test or destroy. Ask the area to play the effect
+    because GemRB only respects object rectangles in compiled scripts."""
+    test = 'Range("DS1106",57)'
+    effect = 'CreateVisualEffectObject("D1E08006","DS1106")'
+    for state in states:
+        exits = []
+        for t in state['trans']:
+            conditions = (t['trigger'] or '').splitlines()
+            if '!' + test in conditions:
+                continue
+            if test in conditions:
+                conditions.remove(test)
+                t['trigger'] = '\r\n'.join(conditions)
+                t['actions'] = ['SetGlobal("DS1WIND","GLOBAL",1)' if a == effect else a
+                                for a in t['actions'] if a != 'ActionOverride("DS1106",DestroySelf())']
+            exits.append(t)
+        state['trans'] = exits
+
+
 def _thin_other1(states):
     """C.drop_dead_other1 on every transition's actions, before write_d merges equal transitions."""
     for s in states:
         for t in s['trans']:
             if t.get('actions'):
                 t['actions'] = C.drop_dead_other1(t['actions'])
+
+
+def share_pages(states):
+    """Share identical high-fanout pages. Keep entry points and their order.
+
+    A helper's pass marker depends on its incoming actions (compile_d).
+    Compare that too, before redirecting any edges. Equal pages have the
+    same outgoing edges, so removing a copy cannot change another marker.
+    """
+    # Focus on unrolled branches, limiting trace renumbering in small dialogs.
+    candidates = [s for s in states if not s.get('trigger') and len(s['trans']) >= 16]
+    if len(candidates) < 2:
+        return states
+    helpers = {s['label'] for s in candidates if s['text'] == dsrc.HELPER}
+    late = {t['next'] for s in states for t in s['trans']
+            if t['next'] in helpers and not dsrc.quick(dsrc._lines(t.get('actions')))}
+    first, redirect = {}, {}
+    for s in candidates:
+        key = (s['text'], s['label'] in late,
+               tuple((tuple(dsrc._lines(t.get('trigger'))), dsrc._merge_key(t)) for t in s['trans']))
+        label = s['label']
+        target = first.setdefault(key, label)
+        if target != label:
+            redirect[label] = target
+    if not redirect:
+        return states
+    kept = [s for s in states if s['label'] not in redirect]
+    labels = {s['label']: f's{i}' for i, s in enumerate(kept)}
+    labels.update({old: labels[new] for old, new in redirect.items()})
+    return [dict(s, label=labels[s['label']],
+                 trans=[dict(t, next=labels[t['next']]) if t['next'] is not None else t
+                        for t in s['trans']]) for s in kept]
 
 
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
@@ -624,7 +700,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(b.name, states, ctx.tra, head)
+    text = dsrc.write_d(b.name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
@@ -718,6 +794,14 @@ def one_spot(a):
     return frozenset(o for o, ps in at.items() if all(max(v) - min(v) <= 8 for v in zip(*ps)))
 
 
+def start_cells(a):
+    """{object: the DS cell (x, y) it starts on} of the objects area `a`'s region places once (ETAB)."""
+    if isinstance(a, _AreaLite):
+        return a.start_cells
+    once = placed_counts(a)
+    return {abs(o): (x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if once[abs(o)] == 1}
+
+
 def placed_creatures(a):
     if isinstance(a, _AreaLite):
         return a.creatures
@@ -731,6 +815,7 @@ class _AreaLite:
         self.crop = a.crop
         self.placed_counts = placed_counts(a)
         self.one_spot = one_spot(a)
+        self.start_cells = start_cells(a)
         self.creatures = placed_creatures(a)
 
 
@@ -859,8 +944,14 @@ class _RecordCtx:
     def times_placed(self, region, oid):
         return self._lookup('times_placed', region, oid)
 
+    def max_times_placed(self, oid):
+        return self._lookup('max_times_placed', oid)
+
     def on_one_spot(self, region, oid):
         return self._lookup('on_one_spot', region, oid)
+
+    def start_cell(self, region, oid):
+        return self._lookup('start_cell', region, oid)
 
     def placed_creatures(self, region):
         return self._lookup('placed_creatures', region)
@@ -916,7 +1007,7 @@ class _RecordCtx:
         return ret
 
     def dialog_call(self, dlg, chunk, entry, stop, seed):
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -1127,8 +1218,47 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     except TooBig:
         tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0], holder[-1].runs)
         raise
+    b = holder[-1]
+    if built and b.saw_conds and b.settings.conds and not b.collapse and _big_conditions(b):
+        built = _try_computed(ctx, name, item, ch, off, stack, seed, holder, runs)
     tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0], holder[-1].runs)
     return built
+
+
+def _big_conditions(b):
+    """How many transitions of `b` lose their condition in dialog_source (too big for CNF)."""
+    n = 0
+    for i in _reached(b, {s for _, s in b.roots}):
+        for tr in b.states[i]['trans']:
+            try:
+                C.to_triggers(tr['cond'])
+            except C.Untranslatable:
+                n += C.simplify(tr['cond']) != ('const', False)
+    return n
+
+
+def _try_computed(ctx, name, item, ch, off, stack, seed, holder, runs):
+    """The try that fits (holder's) leaves conditions untranslated: the same try with the IFs that only assign constants
+    computed as the page opens (Try.conds False), kept when it fits, leaves fewer and has no more TODOs (DS2 S1002694).
+    Otherwise the first one is built again: the second has reset what it noted in ctx."""
+    first, big, todo = holder[-1].settings, _big_conditions(holder[-1]), len(set(holder[-1].todo))
+    runs[0] += holder[-1].runs
+    try:
+        b = _start_try(ctx, name, first._replace(conds=False), holder)
+        try:
+            other = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+            left = _big_conditions(b)
+            better = other and not b.marks_read() and left < big and len(set(b.todo)) <= todo
+        except (CellsTooBig, TooBig) as ex:
+            left, better = type(ex).__name__, False
+        print(f'  dialog {name}: {big} conditions too big, {left} with its constant IFs computed: '
+              f'{"kept" if better else "not kept"}', flush=True)
+        if better:
+            return other
+        runs[0] += b.runs
+        return _start_try(ctx, name, first, holder).build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+    finally:
+        C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
 
 
 def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
@@ -1447,7 +1577,7 @@ def _can_commit(ctx, log):
                 return False
         elif kind == 'dialog_call':
             dlg, ch, entry, stop, seed = args
-            scope = 'GLOBAL' if dlg in ctx.dialog_hosts else 'LOCALS'
+            scope = 'GLOBAL' if dlg in ctx.dialog_hosts or C.guard_call_region(dlg, ch, entry) else 'LOCALS'
             key = (scope, dlg if scope == 'GLOBAL' else None, ch, entry, stop, tuple(sorted(seed.items(), key=repr)))
             if calls is None:
                 calls = dict(ctx.dialog_calls)
@@ -1623,7 +1753,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(name, states, ctx.tra, head)
+    text = dsrc.write_d(name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:

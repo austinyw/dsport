@@ -27,7 +27,7 @@ SPELLS = {**WIZARD, **PRIEST}
 
 def _write(path, col, rows):
     lines = ['2DA V1.0', '*', ' ' * 10 + col] + [f'{a:<10}{b}' for a, b in rows]
-    open(path, 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 def item_map(ds2_dir):

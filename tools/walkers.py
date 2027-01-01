@@ -13,10 +13,13 @@ the party moved away.
 
 DS2's scheduled NPCs (translate/schedule.py) get it too: they come in and leave by the same gate, so one on its way out
 met those on their way in and stood there until the next hour's order (task ds2-schedule-clock-rate).
+
+The same applies to GOXY after a talk. With the party close around the speaker GemRB can find no path,
+and walk_blocks has already cleared the order. For DS2's giant leader this also repeated the talk forever.
 """
 import re
 
-from translate import schedule
+from translate import core, schedule
 
 IE_NPCBUMP = 190
 MOD_ABSOLUTE = 1
@@ -49,6 +52,13 @@ def walks_round(lines, oid):
 def walks_schedule(lines, oid):
     """Is this the script of an NPC with a day schedule (schedule.leave_blocks)?"""
     return any(f'"{schedule.leave_var(oid)}"' in line for line in lines)
+
+
+def walks_after_talk(points):
+    """The PARTY_POINT and GOXY cases of bafbuild.walk_blocks, including computed destinations."""
+    return any(x != core.TRANSFORM_X and (x, y) not in (core.FLEE_POINT, core.GO_POINT)
+               and not isinstance(y, tuple)  # FETCH
+               for x, y in points)
 
 
 def let_bump(cre):

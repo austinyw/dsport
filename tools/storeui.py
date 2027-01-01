@@ -11,8 +11,8 @@ DSSCRL (the scroll bar). _write_bam, _pressed and _disabled serve every module t
 Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title;
 cost, value and party gold use DS2's gold (251,211,69), the colour of its prices and money.
 
-Run: .venv/Scripts/python.exe tools/storeui.py              (rewrites guistore.chu; rerun after layout changes)
-     .venv/Scripts/python.exe tools/storeui.py <game> <out>  (the art only, as the build does)
+Run: python tools/storeui.py              (rewrites guistore.chu; rerun after layout changes)
+     python tools/storeui.py <game> <out>  (the art only, as the build does)
 """
 import os
 from gff import game_file

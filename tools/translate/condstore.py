@@ -36,7 +36,12 @@ NUMBERS = ('lflag', 'gflag', 'lnum', 'gnum', 'lbignum', 'gbignum')
 CALLED_IFS = {('ds2', 137): (0x0ee5, 0x0eff, 0x0f19, 0x0f3c, 0x0f6b)}
 # IFs that never do, however big the dialog: the very next test asks for what the body sets, before a script could run it
 # (is the liar's charisma above 17? The wagon master hears a magnificent tale or a farfetched one)
-FORKED_IFS = {('ds1', 24): (0x064c,)}
+# The DS2 carrier also needs its guard in the dialog. A script can claim the
+# order in the wrong cave during travel, leaving the destination empty.
+FORKED_IFS = {('ds1', 24): (0x064c,), ('ds2', 244): (0x0978,)}
+# Ptar's nested RANGE selects gname[8] for the field 25 load and store. Even with an empty
+# inner IF, only walking its ACCUM on the taken branch replaces 139 with 445.
+REGISTER_IFS = {('ds2', 46): (0x1f6a, 0x204f)}
 
 
 class _No(Exception):
