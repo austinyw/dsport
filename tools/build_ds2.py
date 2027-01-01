@@ -142,7 +142,7 @@ def split_submaps(areas, game=None):
         donor = RAMP_FROM.get(r)
         if donor is not None and donor not in ramps and game is not None:
             # Partial builds can omit the donor area. Read its PAL without converting it.
-            ramps[donor] = areas[donor].art['pal'] if donor in areas else Region(game, donor).pal
+            ramps[donor] = areas[donor].art['pal'] if donor in areas else game.inline_palette(donor)
         ramp = ramps.get(donor)
         bmps = submaps.REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
         if all(covers(*table[r][i].rect) for i in idx):
