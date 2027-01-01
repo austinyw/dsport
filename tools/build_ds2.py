@@ -158,9 +158,9 @@ def split_submaps(areas, resource=None):
     return out
 
 
-def room_scripts(subs, areas, src):
+def room_scripts(subs, areas, src, partial=False):
     """The rooms of submaps.OPEN_ROOMS as areas of their own (submap_rooms.write_rooms). Returns the count of scripts."""
-    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts')
+    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts', partial=partial)
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
@@ -310,7 +310,8 @@ def extract(regions=None, reason=None):
         new_game_line(src, areas[START_REGION], line=49 in intr)
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
-    print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
+    n_scripts = room_scripts(subs, areas, src, partial=partial is not None)
+    print(f'  {len(subs)} sub-map areas, {n_scripts} scripts of the open ones')
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src, ab.monsters)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
