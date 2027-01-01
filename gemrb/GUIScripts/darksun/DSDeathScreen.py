@@ -11,7 +11,7 @@
 import GemRB
 from GUIDefines import *
 
-TITLE = "Your party has perished."
+PICTURE_W, PICTURE_H = 546, 450  # dialogui.WHOLE, BMP 10004 at 3x
 _state = {"win": None}
 
 
@@ -44,7 +44,16 @@ def Open():
 	buttons = [("Main menu", QuitToMenu), ("Exit game", ExitGame)]
 	if GemRB.GetSaveGames():
 		buttons.insert(0, ("Load game", LoadGame))
-	DSPauseMenu.SetView(win, TITLE, buttons)
+	# Both games draw the caption in the picture. Centre one row of pause-menu buttons below it.
+	height = PICTURE_H + 30
+	win.SetFrame({"x": (GemRB.GetSystemVariable(SV_WIDTH) - PICTURE_W) // 2,
+	              "y": (GemRB.GetSystemVariable(SV_HEIGHT) - height) // 2,
+	              "w": PICTURE_W, "h": height})
+	win.SetBackground("DSDEFEAT")
+	DSPauseMenu.SetView(win, "", buttons)
+	left = (PICTURE_W - 174 * len(buttons)) // 2
+	for i, cid in enumerate(DSPauseMenu.BUTTONS[:len(buttons)]):
+		win.GetControl(cid).SetPos(left + 174 * i + 9, PICTURE_H + 6)
 	win.ShowModal(MODAL_SHADOW_GRAY)
 	print("[DSDeathScreen] open")
 

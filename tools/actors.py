@@ -721,7 +721,7 @@ class ActorBuilder:
         elif scmd is not None:
             bam = None
             bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd),
-                                        hot_y=self.g.ds2)
+                                        hot_y=self.g.ds2, cycles=() if self.g.ds2 else cycles)
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
