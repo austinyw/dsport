@@ -440,7 +440,10 @@ def same(ds1_sid):
     return SPELLS[ds1_sid][5]
 
 
-NONE = lambda L: []   # effect not ported (a wall object: Wall of Fog 12, no creature casts it): castable, does nothing
+NONE = lambda L: []   # effect not ported: castable, does nothing
+
+# No dynamic sight blocker. The wall renews ordinary invisibility once per round.
+WALL_OF_FOG = ('Wall of Fog', WIZARD, 1, 360, True, lambda L: [buff(20, ROUND)])
 TURN, HOUR = 10 * ROUND, 600 * ROUND
 # DS "indefinite" (unit -9999: DS2's ovr24+0x17B6 sets no timer): Charmed and Stuck last the fight (DS1: yuan-ti
 # LastingEffects.FightOnly; what ends them in DS2 is not traced)
@@ -646,7 +649,7 @@ DS2_SPELLS = {
     # sets for DS2 races 1-7 (charrec +0x12, DS1's PC codes; 8 thri-kreen, 9+ monsters).
     3: ('Charm Person', WIZARD, 1, 1440, False, lambda L: [cond(5, FIGHT, p1=GEN_HUMANOID)]),
     4: ('Chill Touch', WIZARD, 1, -2, False, lambda L: [dmg(1, 4, save='spells')]),       # roster book
-    12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                                     # roster book
+    12: WALL_OF_FOG,
     14: ('Detect Invisibility', WIZARD, 2, -1, True, lambda L: [buff(193, 5 * L * ROUND)]),  # roster book
     17: ('Glitterdust', WIZARD, 2, 0, True, lambda L: [cond(74, (2 + L) * ROUND)]),       # blind 1d4+L rounds
     18: ('Invisibility', WIZARD, 2, -2, False, lambda L: [buff(20, HOUR)]),   # DS2: 1 charge; until it attacks (op 20 type 0)
@@ -927,7 +930,8 @@ DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('
 # 209 (target 2, template 82) is a circle as wide as the points are apart: radius 240 / 2. Incendiary Cloud 94
 # (target 1, template 52: width 1, length 2, a quarter turn) is a box 2 x 80 across the facing, 80 along it.
 # Chain Lightning 70 (template 45) is Cone of Cold's cone (5, 2).
-DS2_WALL_THICKNESS = {101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
+DS2_WALL_THICKNESS = {12: 28, 101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
+AREA[12] = DS2_AREA[12] = ('W', (80, 40))
 DS2_SQUARES = {27, 30, 37, 41, 57, 116, 117, 138, 151, 155}   # template width:length 2:2
 TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
@@ -1013,7 +1017,7 @@ SPELLS.update({
     1: DS2_SPELLS[1],                                          # Armor: AC 6 (DS: 8 hits; an hour)
     5: ('Color Spray', WIZARD, 1, 80, False, lambda L: [cond(175, 5 * ROUND)]),     # Paralyzed 2d4 rounds, cone 160
     6: ('Enlarge', WIZARD, 1, -2, True, NONE),   # DS1 Enlarged scales hide and climb only (ThiefSkills): not ported
-    12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                               # a wall object: not ported
+    12: WALL_OF_FOG,
     20: ('Mirror Image', WIZARD, 2, -1, True,    # 1d4 + 1 per 3 levels images (charges)
          lambda L: [buff(119, HOUR, p1=2 + L // 3)]),
     25: ('Web', WIZARD, 2, 0, False, DS2_SPELLS[25][5]),                            # Stuck the fight, save -2
@@ -1094,6 +1098,8 @@ def psi_subs():
     Disease's disease for its user (DSP148G), and the port's disease (DISEASE_SPL)."""
     out = {f'DSP147G{k}': [on_caster(dict(op=18, p1=k, p2=0, timing=0, dur=HOUR, save=None))] for k in range(1, 7)}
     out['DSP148G'] = [on_caster(e) for e in DISEASE_FX]
+    # Removing a recipient's Borrowed bonus must leave their own Lent penalty in place.
+    out['DSPS158B'] = [buff(44, HOUR, p1=3)]
     out[DISEASE_SPL] = DISEASE_FX
     out.update(psi_defence_subs())
     return out
@@ -1143,7 +1149,7 @@ PSIONICS.update({
     # A fixed a = 3: opcode 326 tests only the actor it lands on, and no effect carries a value from the user
     # to the target, so neither side can see both Strengths
     158: ('Share Strength', INNATE, 1, -2, False,
-          lambda L: [buff(44, HOUR, p1=3), on_caster(buff(44, HOUR, p1=-6))]),
+          lambda L: [apply_if(SPLPROT_ANY, 0, 'DSPS158B'), on_caster(buff(44, HOUR, p1=-6))]),
 })
 
 
@@ -1335,7 +1341,7 @@ ITEM_HIT_FX = {24: (8309, 94), 81: (8301, 96), 82: (8301, 94), 99: (8211, 97), 1
 # DS1 party import: the rest of ds1import.SPELLS, under DS2 SPIN ids. Keep these after the DS1
 # scroll spells and ITEM_SPELLS so shared effects need no forward references. Level, range,
 # targets and conditions are DS2's even when the effect is shared. NONE keeps a spell in the
-# book when its special handler has no IE implementation yet (as for Wall of Fog).
+# book when its special handler has no IE implementation yet.
 DS2_IMPORT = {
     2: ('Burning Hands', WIZARD, 1, 40, True, lambda L: [dmg(1, 3, 2 * L, 'fire', 'spells')]),
     5: ('Color Spray', WIZARD, 1, 80, False, same(5)),
@@ -1474,6 +1480,8 @@ def area_size(sid, level, game='ds1'):
 
 def lasting_rounds(sid, level, game='ds1'):
     """rounds a lasting area stays (0: one explosion or one pass)."""
+    if sid == 12 and game in ('ds1', 'ds2'):
+        return 5 + level  # DS2 template 2: 2d4 + level, despite the instant cast
     return DS2_LASTING[sid](level) if game == 'ds2' and sid in DS2_LASTING else 0
 
 
@@ -1534,8 +1542,9 @@ def projectiles(game='ds1'):
 
 
 def pro_value(i):
-    """the projectl.ids value of projectiles()[i]: from 1 up, past MELEE_PRO."""
-    return i + 1 + (i + 1 >= MELEE_PRO)
+    """Assign area IDs from 1 up, skipping melee and ranged weapon projectiles."""
+    value = i + 1 + (i + 1 >= MELEE_PRO)
+    return value + (value >= WEAPON_PRO[1])
 
 
 def weapon_pro():
@@ -1769,8 +1778,9 @@ def write(ovr, strref, game='ds1'):
     rows = ['IDS V1.0']
     for i, (name, *params) in enumerate(projectiles(game)):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(*params, game=game))
-        rows.append(f'{pro_value(i)} {name}')
-    assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
+        value = pro_value(i)
+        assert value not in (MELEE_PRO, WEAPON_PRO[1]), 'area projectile overlaps a weapon row'
+        rows.append(f'{value} {name}')
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     if game == 'ds1':
@@ -2134,9 +2144,9 @@ def selftest_ds2():
     if len(sh2) != MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
                                         [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
-    # Wall of Fog, imports and priest pages with unported handlers.
+    # Imports and priest pages with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
-    if stubs != {6, 7, 12, 16, 26, 36, 47, 56, 60, 61, 67, 68} | DS2_BOOK_STUBS:
+    if stubs != {6, 7, 16, 26, 36, 47, 56, 60, 61, 67, 68} | DS2_BOOK_STUBS:
         bad.append(f'ds2 spells with no effect: {stubs}')
     subs = {**cond_spls(), **ds2_subs(), **psi_subs()}
     for sid in DS2_PARTY_BOOK:
@@ -2156,8 +2166,9 @@ def selftest_ds2():
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
     used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
-    if pro_value(len(names)) > WEAPON_PRO[1]:
-        bad.append('ds2 area projectiles reach the weapon projectile row')
+    ids = {pro_value(i) for i in range(len(names))}
+    if WEAPON_PRO[1] in ids or len(ids) != len(names) or WEAPON_PRO[1] + 1 in used:
+        bad.append('ds2 area projectiles overlap each other or the ranged weapon row')
     if MELEE_PRO + 1 in used or [pro_value(i) for i in (0, 76, 77)] != [1, 77, 79]:
         bad.append('a spell uses projectl.ids 78, the melee projectile')
     if 'DSPB160' not in names or len(set(names)) != len(names) or any(len(n) > 8 for n in names):
@@ -2204,7 +2215,7 @@ def selftest_ds2_walls(cat):
                 if (struct.unpack_from('<I', b, 0x200)[0], struct.unpack_from('<I', b, 0x0c)[0]) != (sides, skip):
                     bad.append(f'ds2 {sid}: square target filters')
                     break
-    for sid in (70, 94, 101, 209, 223):
+    for sid in (12, 70, 94, 101, 209, 223):
         shape = DS2_AREA[sid][0]
         if exe is not None:
             t = ds2_template(exe, resource, sid)
@@ -2218,6 +2229,8 @@ def selftest_ds2_walls(cat):
                 if (field if field > 1 else 0) != lasting_rounds(sid, L, 'ds2'):   # 1 round: one pass
                     bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs DS2.EXE {field}')
                     break
+        if sid == 12:  # catalogue says instant, field duration checked above
+            continue
         d = re.fullmatch(r'(\d+)d(\d+)(?:\+(\d+)/lvl)? (rounds|turns)', cat[sid][5])
         for L in range(1, MAX_LEVEL + 1):
             rounds = (int(d[1]) * (int(d[2]) + 1) // 2 + int(d[3] or 0) * L) * (10 if d[4] == 'turns' else 1)

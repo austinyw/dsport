@@ -35,10 +35,10 @@
 # time) while its effects are on the caster, its maintenance comes off the pool, and when the pool cannot pay,
 # its effects on the caster end (GemRB.RemoveEffects by the SPL). A kept-up power seen up on first sight (a
 # loaded game) is kept up from then. A jump of game time (a rest) charges one round, not each round slept.
-# Share Strength (158) is the one kept-up power with a target: its Borrowed half (+BORROWED Str, source DSPS158)
+# Share Strength (158) is the one kept-up power with a target: its Borrowed half (+BORROWED Str, source DSPS158B)
 # is on the target, which GUIScript cannot ask the caster or the effect for. The timer watches the party: a party
 # member whose Borrowed halves rose got them from a caster that keeps the power up and has no target recorded
-# (_given). A drop removes the DSPS158 effects there too; a drop with no target recorded (a loaded game) removes
+# (_given). A drop removes the DSPS158B effects there too; a drop with no target recorded (a loaded game) removes
 # them from every party member, unless another party member keeps the power up too (then nobody can tell which).
 #
 # All of this finds a power's effects by their source SPL, which GemRB saves only in the long (V2) effect format: a
@@ -58,8 +58,7 @@
 # row in fistweap.2da; each pass writes the row of the power that is up, or 0 (FIST).
 #
 # Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
-# (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour),
-# removing only the Borrowed half (RemoveEffects ends every DSPS158 effect on the target, its own Lent half too).
+# (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour).
 import GemRB
 import CommonTables
 import GUICommon
@@ -84,6 +83,7 @@ _TABLES = [0, 1, 2, 3, 4, 5, 6, 7,        # Con 15..22
 CON, INT, WIS, WIS_LEVEL = 0, 8, 16, 24
 ENHANCED_STRENGTH, DOMINATION, MASS_DOMINATION, SHARE_STRENGTH = 154, 159, 160, 158
 SHARE_SPL = "DSPS%d" % SHARE_STRENGTH
+BORROWED_SPL = SHARE_SPL + "B"
 BORROWED = 3                      # Share Strength's target half: Str +3 (tools/spells.py; the caster's half is -6)
 DOMINATION_MIN = 3
 ABILITY_STATS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)   # DSPSION.2DA ABILITY 0..5
@@ -454,7 +454,7 @@ def _maintain(pc, cur, now):
 
 def _halves(slot):
 	"""How many Borrowed halves of Share Strength party member `slot` holds."""
-	return GemRB.CountEffects(slot, "", BORROWED, -1, "", SHARE_SPL)
+	return GemRB.CountEffects(slot, "", BORROWED, -1, "", BORROWED_SPL)
 
 
 def _drop_share(pc):
@@ -469,8 +469,8 @@ def _drop_share(pc):
 	else:
 		targets = [s for s in range(1, GemRB.GetPartySize() + 1) if _halves(s)]
 	for t in targets:
-		if t != pc and _halves(t):
-			GemRB.RemoveEffects(t, SHARE_SPL)
+		if _halves(t):
+			GemRB.RemoveEffects(t, BORROWED_SPL)
 			print("[DSPsionics] Player%d's Share Strength ends on Player%d" % (pc, t))
 
 
