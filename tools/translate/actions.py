@@ -2731,6 +2731,10 @@ def _map_action(ins, env, chunk, ctx):
                 ref = fields.ref_of(enc, ('var', 'gname', 5))
                 if ref is not None:
                     return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
+            if (C.GAME, chunk, ins.addr) == ('ds2', 46, 0x052e):
+                # The dialog call starts inside RANGE(..., 3510) < 900 (0x051e).
+                # OTHER is the rock, even when the area script only inherited Ptar as owner.
+                C.set_register(env, C.REG_OTHER, '"DS3510"', 3510)
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if (C.GAME, chunk, ins.addr) == ('ds2', 91, 0x0a65):
                 return [f'SetGlobal("{NICHE}","GLOBAL",0)', f'AddGlobals("{NICHE}","{C.var_name("lnum", 1, chunk)}")'], None
