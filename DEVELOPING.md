@@ -4,6 +4,8 @@ dsport ports SSI's *Dark Sun: Shattered Lands* and *Dark Sun: Wake of the Ravage
 
 ## Build from source
 
+For the player installer and launcher on each OS, see [Install and play](.okf/project/platform-support.md#install-and-play). The commands below build a Windows development tree.
+
 You need your own copy of *Shattered Lands* or *Wake of the Ravager* (the GOG releases are tested), [GemRB](https://gemrb.org/) 0.9.6 or newer (the installer downloads 0.9.6 if it finds none; there is no Intel Mac download) and Python 3.
 
 To build *Shattered Lands* on Windows, open PowerShell in `dsport` and run this once.

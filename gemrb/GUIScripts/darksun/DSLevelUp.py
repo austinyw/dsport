@@ -36,6 +36,7 @@ BTN_W, BTN_H = 130, 40
 TITLE_ID, NEWS_ID = 1, 2
 PROFS_ID, SKILLS_ID, DONE_ID, CANCEL_ID, POWERS_ID = 20, 21, 22, 23, 24
 ELEMENT_ID = 25
+SPELLS_ID = 26
 PSIONICIST = "CLASS13"   # the psionicist's class row (character-rules: the spare slot CLASS13)
 YELLOW = {'r': 255, 'g': 230, 'b': 40}
 LEVEL_STATS = (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)
@@ -187,6 +188,34 @@ def PowerPicks(pc, members, old, new):
 	return min(gained, len([it for it in PowerItems(pc) if it["max"] > it["min"]])) if gained else 0
 
 
+def _wizard_plan(pc, members, new):
+	"""DS2 grants one unknown spell per new preserver high (DSUN.EXE 0x957b8)."""
+	from ie_restype import RES_2DA
+	for m, level in zip(members, new):
+		if m["row"] != "MAGE" or level <= m["level"] or not GemRB.HasResource("dswizard", RES_2DA):
+			continue
+		import DSSpellbook
+		high = max(m["level"], GemRB.GetPlayerStat(pc, m["stat"], 1), GemRB.GetGameVar("DSWIZ%d" % pc))
+		known = {ref.upper() for lv in range(9) for ref in DSSpellbook.Known(pc, IE_SPELL_TYPE_WIZARD, lv)}
+		book = _T("dswizard")
+		choices = {book.GetRowName(i).upper(): book.GetValue(i, 0, GTV_INT)
+		           for i in range(book.GetRowCount()) if book.GetRowName(i).upper() not in known}
+		limits = []
+		for n in range(high + 1, level + 1):
+			# 0x97e9c: odd levels above 9 open a slot before the picker opens the page.
+			page = (n + 1) // 2 if n < 10 else n // 2
+			if sum(lv <= page for lv in choices.values()) > len(limits):
+				limits.append(page)
+		return max(high, level), limits, {ref: lv for ref, lv in choices.items() if limits and lv <= limits[-1]}
+	return 0, [], {}
+
+
+def _fits(pages, limits):
+	# Assign the highest spells to the latest gains, even when selected first.
+	return len(pages) <= len(limits) and all(
+		page <= limit for page, limit in zip(sorted(pages, reverse=True), reversed(limits)))
+
+
 def Plan(pc):
 	"""-> {'members', 'old', 'new', 'hp', 'thac0', 'saves', 'profs', 'skills', 'lore', 'powers'} or None (nothing
 	to gain)."""
@@ -209,6 +238,8 @@ def Plan(pc):
 	import DSSpellbook
 	pages = DSSpellbook.PriestPages(pc, members, new)
 	plan["pages"] = pages
+	plan["high"], plan["limits"], plan["wizard"] = _wizard_plan(pc, members, new)
+	plan["spells"] = len(plan["limits"])
 	plan["element"] = next(iter(pages)) if len(pages) == 1 else None
 	print("[DSLevelUp] plan PC %d %s: levels %s -> %s, HP +%d, THAC0 %d, saves %s, prof slots +%d, thief points +%d, "
 	      "power picks +%d" % (pc, row, old, new, plan["hp"], plan["thac0"], plan["saves"], plan["profs"],
@@ -216,12 +247,16 @@ def Plan(pc):
 	return plan
 
 
-def Commit(pc, plan, profs=None, skills=None, powers=None):
+def Commit(pc, plan, profs=None, skills=None, powers=None, spells=None):
 	"""Apply `plan`: levels, max and current HP, THAC0, lore, saves, the picked proficiency stars ({weapprof row:
 	stars}), thief skill values ({skills row: base value}) and psionic powers ([SPL]; learned as chargen teaches
 	them, DSPsionics readies them on first sight), then the classes' spell slots."""
 	if plan["pages"] and not plan["element"]:
 		raise ValueError("Choose a priest element before Training")
+	spells = spells or []
+	if (len(spells) != plan["spells"] or len(set(spells)) != len(spells)
+	        or not _fits([plan["wizard"].get(ref, 99) for ref in spells], plan["limits"])):
+		raise ValueError("Choose one available spell per preserver level")
 	for m, n in zip(plan["members"], plan["new"]):
 		GemRB.SetPlayerStat(pc, m["stat"], n)
 	GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1) + plan["hp"])
@@ -248,6 +283,10 @@ def Commit(pc, plan, profs=None, skills=None, powers=None):
 		print("[DSLevelUp] PC %d learned power %s" % (pc, spl))
 	import DSSpellbook
 	DSSpellbook.SetupSlots(pc)
+	if plan["high"]:
+		GemRB.SetGlobal("DSWIZ%d" % pc, "GLOBAL", plan["high"])
+		for ref in spells:
+			GemRB.LearnSpell(pc, ref, 0)
 	DSSpellbook.LearnPriestPages(pc, plan["pages"], plan["element"])
 	print("[DSLevelUp] PC %d now %s" % (pc, [GemRB.GetPlayerStat(pc, s) for s in LEVEL_STATS]))
 
@@ -363,14 +402,40 @@ def OpenPowers():
 	Scr.OpenLevelUpAlloc("powers", "Psionic Powers", draft, items, plan["powers"], pool, done)
 
 
+def OpenSpells():
+	import DSSpellbook
+	plan = S["plan"]
+	draft = _draft(S["pc"])
+	items = []
+	for ref, page in plan["wizard"].items():
+		spell = GemRB.GetSpell(ref, 1)
+		items.append({"key": ref, "label": "%d. %s" % (page, DSSpellbook._name(ref)),
+		              "page": page, "val": int(ref in S["spells"]), "min": 0, "max": 1,
+		              "desc": GemRB.GetString(spell["SpellDesc"]), "discipline": "Preserver"})
+
+	def update_limits(rows):
+		pages = [it["page"] for it in rows if it["val"]]
+		for it in rows:
+			it["max"] = int(it["val"] or _fits(pages + [it["page"]], plan["limits"]))
+
+	def done(changed=False):
+		if changed:
+			S["spells"] = draft["spells"]
+		_Refresh()
+
+	draft["update_limits"] = update_limits
+	_screens().OpenLevelUpAlloc("spells", "Preserver Spells", draft, items, plan["spells"],
+	                            plan["spells"] - len(S["spells"]), done)
+
+
 # ------------------------------------------------------------------ window
 
 def _spent(kind):
 	plan = S["plan"]
 	if not plan[kind]:
 		return True
-	if kind == "powers":
-		return len(S["powers"] or []) == plan["powers"]
+	if kind in ("powers", "spells"):
+		return len(S[kind] or []) == plan[kind]
 	items = (ProfItems if kind == "profs" else SkillItems)(S["pc"])
 	got = S[kind] or {}
 	return sum(max(0, got.get(it["key"], it["min"]) - it["min"]) for it in items) == plan[kind]
@@ -412,7 +477,9 @@ def _Refresh():
 	win.GetControl(PROFS_ID).SetVisible(bool(plan["profs"]))
 	win.GetControl(SKILLS_ID).SetVisible(bool(plan["skills"]))
 	win.GetControl(POWERS_ID).SetVisible(bool(plan["powers"]))
-	ok = _spent("profs") and _spent("skills") and _spent("powers")
+	ok = _spent("profs") and _spent("skills") and _spent("powers") and _spent("spells")
+	if plan["spells"]:
+		win.GetControl(SPELLS_ID).SetText("Spells %d/%d" % (len(S["spells"]), plan["spells"]))
 	if len(plan["pages"]) > 1:
 		import DSSpellbook
 		win.GetControl(ELEMENT_ID).SetText(DSSpellbook.ELEMENTS.get(plan["element"], "Pick element"))
@@ -442,6 +509,8 @@ def _create():
 	step = (inner - 2 * PAD - BTN_W) // 3
 	# Powers sits top right, beside the gains' short lines: the bottom row already holds four buttons at this width
 	_button(win, POWERS_ID, inner - PAD - BTN_W, 64, "Powers", OpenPowers)
+	if S["plan"]["spells"]:
+		_button(win, SPELLS_ID, inner - PAD - BTN_W, 160, "Spells", OpenSpells)
 	if len(S["plan"]["pages"]) > 1:
 		_button(win, ELEMENT_ID, inner - PAD - BTN_W, 112, "Pick element", CycleElement)
 	_button(win, PROFS_ID, PAD, by, "Proficiencies", OpenProfs)
@@ -460,7 +529,7 @@ def Open(pc=None):
 	if not plan:
 		print("[DSLevelUp] PC %d cannot level" % pc)
 		return None
-	S.update(pc=pc, plan=plan, profs=None, skills=None, powers=None)
+	S.update(pc=pc, plan=plan, profs=None, skills=None, powers=None, spells=[])
 	win = GemRB.GetView("WIN_LVLUP") or _create()
 	win.GetControl(TITLE_ID).SetText("Level Up: " + GemRB.GetPlayerName(pc, 1))
 	win.GetControl(NEWS_ID).SetText(News(pc, plan))
@@ -480,10 +549,10 @@ def Close():
 def Done():
 	if S["plan"] and S["plan"]["pages"] and not S["plan"]["element"]:
 		return
-	if not S["plan"] or not (_spent("profs") and _spent("skills") and _spent("powers")):
+	if not S["plan"] or not (_spent("profs") and _spent("skills") and _spent("powers") and _spent("spells")):
 		return
 	pc = S["pc"]
-	Commit(pc, S["plan"], S["profs"], S["skills"], S["powers"])
+	Commit(pc, S["plan"], S["profs"], S["skills"], S["powers"], S["spells"])
 	Close()
 	import DSRecord
 	if GemRB.GetView("WIN_REC"):

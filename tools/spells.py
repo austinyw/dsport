@@ -1946,6 +1946,11 @@ def write(ovr, strref, game='ds1'):
         # weapon class, so use a sword-sized roll and restrict it to close hits.
         with open(os.path.join(ovr, 'DSFIRE43.SPL'), 'wb') as f:
             f.write(sub_spl(-1, [dmg(1, 8, kind='fire')], 4, kind=WIZARD, hit_range=4))
+        with open(os.path.join(ovr, 'dswizard.2da'), 'w', encoding='utf-8', newline='\r\n') as f:
+            f.write('2DA V1.0\n0\n         LEVEL\n')
+            for sid in sorted(table):
+                if table[sid][1] == WIZARD:
+                    f.write(f'{resref(sid)} {table[sid][2]}\n')
         with open(os.path.join(ovr, 'dspriest.2da'), 'w', encoding='utf-8', newline='\r\n') as f:
             f.write('2DA V1.0\n0\n         LEVEL MASK\n')
             for sid, mask in DS2_PRIEST_BOOK.items():
