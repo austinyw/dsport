@@ -934,7 +934,7 @@ def haste_block():
 
 def shell_blocks(who):
     """DS2 ovr4 0x5C742/0x5CF2B. Cancel the equipped enchantment once even
-    when both actors carry Shell. Instant ApplySpell leaves Attack queued."""
+    when both actors carry Shell."""
     weapon = spells.SCRIPTING_STATE1 + spells.SHELL_WEAPON
     shell = spells.SCRIPTING_STATE1 + spells.SHELL
     applied = spells.SCRIPTING_STATE1 + spells.SHELL_PENALTY
@@ -947,9 +947,12 @@ def shell_blocks(who):
             out.append(block([f'CheckStat({who},{bonus},{weapon})', *tests,
                               f'!CheckStat({who},{code},{applied})'],
                              [clear, f'ApplySpellInstant("D2AMS{code}",{who})', 'Continue()']))
-    for tests in ([f'CheckStat({who},0,{weapon})'], ['!' + own, '!' + target]):
-        out.append(block([f'CheckStatGT({who},0,{applied})', *tests], [clear, 'Continue()']))
-    return ''.join(out)
+    cleanup = [block([f'CheckStatGT({who},0,{applied})', *tests], [clear, 'Continue()'])
+               for tests in ([f'CheckStat({who},0,{weapon})'], ['!' + own, '!' + target])]
+    # DSCOMBAT stops the creature's current Attack when a new block matches.
+    # LastTarget is then empty until the next Attack. Never let Continue()
+    # reach cleanup immediately after applying a target-dependent penalty.
+    return ''.join(cleanup + out if who == 'Myself' else out + cleanup)
 
 
 def baf(game='ds1', iso_areas=()):

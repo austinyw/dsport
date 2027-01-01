@@ -33,6 +33,23 @@
 // seen a PC goes after the party without that (pursue_blocks). None of it while the area's init runs (DSINIT).
 
 IF
+  CheckStatGT(Myself,0,182)
+  CheckStat(Myself,0,180)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    Continue()
+END
+IF
+  CheckStatGT(Myself,0,182)
+  !CheckStat(Myself,1,181)
+  !CheckStat(LastTargetedBy(Myself),1,181)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    Continue()
+END
+IF
   CheckStat(Myself,1,180)
   CheckStat(Myself,1,181)
   !CheckStat(Myself,5,182)
@@ -114,23 +131,6 @@ THEN
   RESPONSE #100
     ApplySpellInstant("D2AMS0",Myself)
     ApplySpellInstant("D2AMS4",Myself)
-    Continue()
-END
-IF
-  CheckStatGT(Myself,0,182)
-  CheckStat(Myself,0,180)
-THEN
-  RESPONSE #100
-    ApplySpellInstant("D2AMS0",Myself)
-    Continue()
-END
-IF
-  CheckStatGT(Myself,0,182)
-  !CheckStat(Myself,1,181)
-  !CheckStat(LastTargetedBy(Myself),1,181)
-THEN
-  RESPONSE #100
-    ApplySpellInstant("D2AMS0",Myself)
     Continue()
 END
 
