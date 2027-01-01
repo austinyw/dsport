@@ -400,7 +400,7 @@ def area_blocks(ctx, rid, env0):
                       [[f'IncrementGlobal("{due}","GLOBAL",{-MINUTES})']], cont=False)
         ready = armed + [f'GlobalsEqual("{due}","{minute}")', f'ObjectActionListEmpty("{name}")',
                          f'!AnimState("{name}",10)']
-        gates = set()
+        gates = {}
         for side in ((0, 1) if rid == 61 else (0,)):
             cond = [('!' if side else '') + f'Global("{half}","GLOBAL",0)'] if rid == 61 else []
             walks = []
@@ -410,10 +410,9 @@ def area_blocks(ctx, rid, env0):
                 # The exit box stores the passer-by. GPL 197 always CLONEs the next one,
                 # so a hidden copy would take its orders. Remove only at an actual gate.
                 _, x, y = ctx.point(rid, *events[0][2:])
-                gates.add(f'Exists("{name}"[{max(0, x-96)}.{max(0, y-96)}.{x+96}.{y+96}])')
+                gates[f'Exists("{name}"[{max(0, x-96)}.{max(0, y-96)}.{x+96}.{y+96}])'] = None
             out += _block(ready + cond, walks, f'GPL 196: {name} walks out at its chosen minute', cont=False)
-        # submap_rooms.flag numbers watched rectangles in lexical order as it sees them.
-        for gate in sorted(gates):
+        for gate in gates:
             out += _block([*mine, f'Global("{leave_var(oid)}","GLOBAL",1)', gate],
                           [[f'SetGlobal("{leave_var(oid)}","GLOBAL",0)',
                             f'ActionOverride("{name}",DestroySelf())']], cont=False)
