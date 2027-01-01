@@ -994,6 +994,9 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             hit = 0 if ammo else weapon_to_hit(bt, rec)
             bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
             hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
+            if ds2 and not ammo and rec['bonus']:
+                assert rec['bonus'] in spells.SHELL_BONUSES
+                hit_fx.append(effect(282, rec['bonus'], spells.SHELL_WEAPON))
             dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
             sides, dice = bt.sides, bt.dice
             qualifier = 0
