@@ -3219,6 +3219,38 @@ def nextto_formula(ins, env, chunk):
     return range_formula(ins, '<=', 1, env, chunk)
 
 
+def alarm_sight(ch, k, env, condition):
+    """DS1 GPL 137@0f34. Return the distinct OTHER values reaching the alarm.
+
+    The eager pair tests 88 then 37. Partition by the last hit, since a miss
+    leaves OTHER alone. Only two misses fall through to the separate 90 IF.
+    Save the selection across script joins and dialog register pruning because
+    gpl.OBJECTS rewrites 10b0 to read the speaker for the other entry points.
+    """
+    test = ch.ins[k + 1]
+    remaining = ('const', True)
+    ways = []
+    for call in reversed(_calls_in(ch.ins[k].args[0])):
+        # A search excludes its source. There is just one templar in the
+        # pens. Asking the runtime to measure DS37 against itself here would
+        # cut the eager pair in half and lose the source of the 88 test.
+        if env.get('_regid12') == 37 and obj_id(unwrap(call.args[1]), env, 137) == 37:
+            continue
+        hit = condition(('call', call), test)
+        if hit is None:
+            return None
+        found = dict(env)
+        clobber_registers(('call', call), found)
+        found['_alarm_other'] = found['_regid8']
+        ways.append((ch.false_target(test), found, simplify(('and', [remaining, hit]))))
+        remaining = simplify(('and', [remaining, negate(hit)]))
+        if remaining == ('const', False):
+            break
+    previous = env.get('_alarm_other', env.get('_regid8'))
+    ways.append((test.addr + test.size, {**env, '_alarm_other': previous}, remaining))
+    return [way for way in ways if way[2] != ('const', False)]
+
+
 def get_los_formula(ins, env, chunk):
     """GET_LOS(a, b, r): 1 when a match of b is in clear sight of a within r DS cells (yuan-ti
     dsun-exe-reference "Queries", 1A0A:00B3; Bresenham over GMAP 0x80). The distance part is RANGE(a, b) <= r
