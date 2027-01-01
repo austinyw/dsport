@@ -604,6 +604,13 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
     if C.GAME == 'ds1' and b.name == 'S0170660':
         _bottle_wind(out)
+    if C.GAME == 'ds1' and b.name == 'S06238BE':
+        # GPL 62@0x1691 follows DSCIN100. All four farewells must run their
+        # cleanup after the party receives XP and Dragonsbane, before quitting.
+        for state in out:
+            for transition in state['trans']:
+                if transition['next'] is None:
+                    transition['actions'].append('TextScreen("DSEND")')
     return out
 
 
