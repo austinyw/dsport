@@ -1092,10 +1092,12 @@ class InitBuilder:
     def redials(self, oid, ins, env, cid):
         """A handler's CREATE_TALKTO_TRIGGER for a placed object must be written: its ARE dialog need not be this one,
         because the game's scripts give it several (DS2 GPL 288@0x0063: the miners 274 to 276 once their gate opened).
-        DS2 only: DS1's (GPL 19@0x0e04, 0x159c, 0x1604) are task ds1-talk-by-branch."""
+        In DS1 handle GPL 19 (Loweman and Nnamdi). Other handlers need their own talk checks."""
+        if self.ctx.game == 'ds1' and cid != 19:
+            return False
         from translate import driver
         o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
-        if self.ctx.game != 'ds2' or oid not in self.mas_talkers() or not isinstance(o, int) or not isinstance(c, int) \
+        if oid not in self.mas_talkers() or not isinstance(o, int) or not isinstance(c, int) \
                 or len(driver.talk_choices(self.ctx.g, oid)) < 2:
             return False
         self.ctx.later_dialogs.setdefault(oid, set()).add(C.dlg_name(c, o))
