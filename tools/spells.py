@@ -1044,7 +1044,8 @@ TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
 # (dice averaged). GemRB: a burst explodes again every round (Delay, explosion count), a wall re-hits each of
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
-DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
+DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 131: lambda L: 3,
+               209: lambda L: 3 * L, 174: lambda L: 12 + L}
 DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lambda L: 10 * L,
                     222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
@@ -2429,6 +2430,8 @@ def selftest_ds2_walls(cat):
         t = ds2_template(exe, resource, 131)
         angle = round(2 * math.degrees(math.atan2(t['w'], 2 * t['l'])))
         stench = fields(131, 5)
+        if stench[5:7] != (TICKS_PER_ROUND, ds2_template_rounds(t, 5)):
+            bad.append(f'ds2 Channel Stench: delay/count {stench[5:7]} vs DS2.EXE template {t}')
         if t['shape'] != 2 or stench[4] != explosion_radius('C', ds2_template_shape(t, 5)[1]) or stench[-1] != angle:
             bad.append(f'ds2 Channel Stench: projectile {stench} vs DS2.EXE template {t}')
     # name, target type, ext flags, trigger (along the facing), explosion radius (across), Delay, count, cone
