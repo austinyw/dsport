@@ -17,7 +17,7 @@ import region
 import sprites
 
 MAGENTA = (252, 0, 252)                                # an unfilled slot of a DS2 palette
-CREATE = re.compile(r'CreateCreature\w*\("D1C(\d{5})"')
+CREATE = re.compile(r'CreateCreature\w*\("(?:D1C|DBT)(\d{5})"')  # REQUEST 14 copies use the same sprite
 DLG_REGION = re.compile(r'\(region ([0-9A-F]+)\)')     # a .d file's first line (driver)
 SCRIPT = re.compile(r'D[12]RG([0-9A-F]{2})|(?:DS|W)(\d+)$')
 
