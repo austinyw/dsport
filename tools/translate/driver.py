@@ -547,9 +547,8 @@ def talk_triggers(gpldata, rid):
 def branch_talks(gpldata, rid, game):
     """{oid: [(chunk, offset, trigger, at start)]} for the objects a region's MAS gives one talk handler in the IF branch
     of a gflag test and another in its ELSE (DS2 MAS 57@0x0418: the miners 274 and 276). `trigger` is the BAF test of the
-    branch, `at start` whether it holds in a new game (the flag is 0). DS2 only: DS1's one such object (118, region 03)
-    is task ds1-talk-by-branch."""
-    if game != 'ds2' or rid not in gpldata.types.get('MAS ', {}):
+    branch, `at start` whether it holds in a new game (the flag is 0). DS1 MAS 3 tests gflag 138 directly for Linara."""
+    if rid not in gpldata.types.get('MAS ', {}):
         return {}
     ins, found, acc = gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), gpl.field_types(gpldata)), {}, None
     inside = []                                # the open tests: [flag, value, held, IF address]; None: another test
@@ -559,7 +558,10 @@ def branch_talks(gpldata, rid, game):
         elif i.name == 'IF':
             flag = acc[0] == 'bin' and len(acc[1]) == 3 and acc[1][1] == '==' \
                 and acc[1][0][:2] == ('var', 'gflag') and acc[1][2][0] == 'num'
-            inside.append([acc[1][0][2], acc[1][2][1], True, i.addr] if flag else None)
+            if game == 'ds1' and acc[:2] == ('var', 'gflag'):
+                inside.append([acc[2], None, True, i.addr])   # bare flag: nonzero
+            else:
+                inside.append([acc[1][0][2], acc[1][2][1], True, i.addr] if flag else None)
         elif i.name == 'ELSE' and inside and inside[-1]:
             inside[-1][2] = False
         elif i.name == 'ENDIF' and inside:
@@ -567,7 +569,8 @@ def branch_talks(gpldata, rid, game):
         elif i.name == 'CREATE_TALKTO_TRIGGER' and inside and inside[-1]:
             (off, ch, who), (n, v, held, at) = i.args, inside[-1]
             if off[0] == 'num' and ch[0] == 'num' and who[0] == 'name':
-                trig = f'{"" if held else "!"}Global("{C.var_name("gflag", n, 0)}","GLOBAL",{v})'
+                equal = held if v is not None else not held
+                trig = f'{"" if equal else "!"}Global("{C.var_name("gflag", n, 0)}","GLOBAL",{v or 0})'
                 found.setdefault((who[1], at), {})[held] = (ch[1], off[1], trig, (v == 0) == held)
     return {oid: list(b.values()) for (oid, _at), b in found.items()
             if len(b) == 2 and b[True][:2] != b[False][:2]}
