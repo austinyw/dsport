@@ -5,8 +5,8 @@
   refuse()          exits with the free and needed GB and the size of every worktree, code REFUSED (4), which
                     session.py gate names. Never deletes anything.
   stage_a(lay)      decorator of both extract()s: clears a dead Stage A's src.next, checks, and deletes its own
-                    src.next when it fails. stage_b does the first two for compile_game().
-  link_or_copy()    merge_patches' copy: work/<game>/merged hard-links src, so it takes no space of its own.
+                    src.next when it fails. Stage B can reclaim a stale merged tree before refusal.
+  link_or_copy()    merge_patches hard-links src where possible. After a src swap these can be the last links.
   clear_prove()     session.py gate, once passed: the --prove copy of main's game.
 
 usage: diskspace.py             free space and the size of every worktree (session.py worktrees adds their claims)
@@ -259,7 +259,14 @@ def clear_next(lay):
 def before_build(lay, stages):
     clear_next(lay)
     needs = [(lay.name, p, gb) for p, gb in build_needs(lay, stages)]
-    if short := admit(CHECKOUT, needs, lock=buildlock.current_build(), stages=stages):
+    lock = buildlock.current_build()
+    short = admit(CHECKOUT, needs, lock=lock, stages=stages)
+    if short and 'b' in stages and os.path.isdir(lay.merged):
+        # merge_patches would discard this tree anyway. Recheck actual free
+        # space and reservations since links still in src release no data.
+        shutil.rmtree(lay.merged)
+        short = admit(CHECKOUT, needs, lock=lock, stages=stages)
+    if short:
         refuse(f'{lay.name} Stage {" + ".join(stages.upper())}', short)
 
 
@@ -423,7 +430,7 @@ def selftest():
                   'stamp_b': os.path.join(tmp, n, 'build', 'stamp.json')}
             put(os.path.join(at['src'], 'game.yaml'), 'old'); put(os.path.join(at['src'], 'a', 'b.txt'), 'src')
             put(os.path.join(at['patches'], 'a', 'b.txt'), 'patch')
-            old = [os.path.join(at['game'], 'override', 'x.cre'), at['stamp_b'], os.path.join(at['merged'], 'm')]
+            old = [os.path.join(at['game'], 'override', 'x.cre'), at['stamp_b']]
             for p in old:
                 put(p)
             kept = lambda: all(os.path.isfile(p) for p in old) and open(os.path.join(at['src'], 'game.yaml')).read() == 'old'
@@ -431,6 +438,21 @@ def selftest():
             with patch.multiple(lay, **at), patch.object(build_game, 'WORK', work), patch.object(mod, srcdir, at['src']), \
                     patch.object(me, 'worktrees', lambda: [os.path.join(tmp, n)]), \
                     patch.object(build_game.buildslots, 'stage_start', boom):
+                stale = os.path.join(lay.merged, 'm')
+                put(stale)
+                with patch.object(me, 'free', lambda p: 0.3 if os.path.exists(stale) else 3.0):
+                    said = run(before_build, lay, 'b')
+                    ok(f'{n} Stage B fits after clearing a stale copy', not said and kept()
+                       and not os.path.exists(lay.merged), said)
+                os.makedirs(lay.merged)
+                os.link(os.path.join(lay.src, 'game.yaml'), stale)
+                # One byte short. Counting even the three linked bytes would admit this build.
+                almost = build_needs(lay, 'b')[0][1] + MARGIN - 1 / GB
+                with patch.object(me, 'free', lambda p: almost):
+                    said = run(before_build, lay, 'b')
+                    ok(f'{n} shared link earns no space credit', 'refused' in said and kept()
+                       and not os.path.exists(lay.merged), said)
+                put(stale)
                 with patch.object(me, 'free', lambda p: 0.3):
                     said = run(build_game.compile_game, lay)
                     ok(f'{n} Stage B refused with the sizes, previous game kept', kept() and '0.3 GB free, 2.6 GB needed'
@@ -452,7 +474,7 @@ def selftest():
                                                                    for d in ('src', 'merged'))))
                 ok(f'{n} worktree size counts linked files once', round(worktree_size(os.path.join(tmp, n, '')) * GB)
                    == round(size(os.path.join(tmp, n)) * GB) - len('old'))
-        ok('every refusal exits with REFUSED, not 1', codes.count(REFUSED) == 6, codes)
+        ok('every refusal exits with REFUSED, not 1', codes.count(REFUSED) == 8, codes)
         r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import diskspace; '
                             'diskspace.worktrees = list; diskspace.refuse("x", "0.1 GB free")',
                             os.path.dirname(os.path.abspath(__file__))], capture_output=True, text=True)
