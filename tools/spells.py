@@ -359,13 +359,64 @@ POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
 FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
 
 
+# DS2 SPIN -> (hit OJFF, BVOC), including template objects. Cross-checked against
+# RESOURCE.GFF and DSUN.EXE below. Absent fields (-1 and 0xff) stay absent.
+DS2_HIT_FX = {
+    1: (None, 10), 2: (8406, 109), 3: (8300, 9), 4: (8204, 200), 5: (8302, 124),
+    6: (8309, 59), 7: (8301, 59), 8: (8411, 219), 9: (8002, 98), 10: (8301, 59),
+    11: (8218, 20), 12: (8407, 125), 13: (8302, 59), 14: (None, 59), 15: (8406, 8),
+    16: (8407, 125), 17: (8300, 63), 18: (8305, 59), 19: (8200, 62), 20: (8309, 223),
+    21: (8301, 9), 22: (8302, 222), 23: (8307, 219), 24: (8309, 9), 25: (8421, 63),
+    26: (None, 223), 27: (8002, None), 28: (8405, 110), 29: (8208, None), 30: (8308, 10),
+    31: (8302, None), 32: (8302, 223), 33: (8210, 109), 34: (8212, 8), 35: (8300, 10),
+    36: (8301, 9), 37: (8308, 110), 38: (None, 223), 39: (8221, 157), 40: (8302, 220),
+    41: (8302, 223), 42: (8217, 149), 43: (None, 135), 44: (8412, 110), 45: (8305, 12),
+    46: (None, 12), 47: (None, 10), 50: (8300, 223), 51: (8407, 63), 53: (8301, 128),
+    54: (8213, 62), 55: (8419, 135), 56: (8420, 208), 57: (8302, 12), 58: (8300, 219),
+    59: (8420, 110), 60: (8300, 12), 61: (8308, 8), 62: (8302, 12), 63: (8302, 63),
+    64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8),
+    70: (8210, 110), 74: (8410, 10), 76: (8308, 108), 84: (8405, 110), 91: (8422, 124),
+    94: (8427, 8), 101: (8415, 12), 105: (8219, 183), 106: (8209, 8), 116: (8301, 9),
+    117: (8305, 110), 118: (8309, 59), 119: (8300, 110), 120: (8308, 219), 121: (8301, None),
+    122: (8204, 62), 123: (8301, 9), 124: (8308, 9), 125: (8302, 110), 126: (8301, 9),
+    127: (None, None), 128: (8301, 9), 129: (8215, 9), 130: (8301, 9), 131: (8416, 63),
+    132: (8302, 9), 133: (8300, None), 134: (None, 12), 135: (None, 10), 136: (8302, 110),
+    137: (8302, 223), 138: (8000, 59), 139: (8301, 9), 140: (8301, 9), 141: (8410, 110),
+    142: (8220, 10), 143: (8214, 160), 144: (8208, None), 145: (None, None), 146: (8407, 63),
+    147: (8307, 9), 148: (8300, 180), 149: (8307, 9), 150: (8300, 180), 151: (8002, None),
+    152: (None, 160), 153: (None, None), 154: (8301, 9), 155: (8404, 71), 156: (8308, 59),
+    157: (8301, 9), 158: (8307, 9), 159: (8012, 110), 160: (8307, 59), 161: (8300, 124),
+    162: (8424, 71), 163: (8202, 8), 164: (8309, 10), 165: (8300, 227), 166: (8305, 12),
+    167: (8308, 160), 168: (8307, 9), 169: (8307, 12), 170: (8213, 128), 171: (8309, 59),
+    172: (8308, 183), 173: (8308, 110), 174: (8403, 124), 175: (8308, 11), 176: (8307, 59),
+    177: (8302, 56), 178: (None, 135), 179: (8307, 59), 180: (8300, 18), 181: (8419, 135),
+    182: (8304, 208), 183: (8301, 9), 184: (8220, 9), 185: (8301, 9), 186: (8304, 10),
+    187: (8003, 5), 188: (None, 59), 189: (8404, 13), 190: (8300, None), 191: (8300, 135),
+    192: (8300, 131), 193: (8300, 208), 194: (8305, 5), 195: (8307, 59), 196: (8416, 180),
+    197: (None, None), 198: (8305, 12), 199: (8406, None), 200: (8413, None), 201: (8301, 59),
+    202: (8409, 63), 203: (8309, 125), 204: (8309, 9), 205: (8219, 179), 206: (8403, 124),
+    207: (8403, 128), 208: (8419, 135), 209: (8432, 110), 210: (8207, 109), 211: (8309, 59),
+    212: (8012, 183), 213: (None, 5), 214: (None, None), 215: (8425, 128), 216: (8309, 59),
+    217: (8302, 149), 218: (8300, 118), 219: (8300, 135), 220: (8300, 131), 221: (8300, 208),
+    222: (8300, 227), 223: (8419, 109), 224: (8403, 5), 225: (8309, 59), 226: (8219, 18),
+    227: (8403, 118), 228: (8209, 109), 229: (3027, None), 230: (3029, None), 231: (3030, None),
+}
+
+
 def hit_fx_name(oid):
     return f'D1E{oid:05d}'   # translate.core.effect_name: the one-shot BAM sprites.effect_bam writes in Stage A
 
 
 def hit_effects(sid, game='ds1'):
-    """DS1's hit visual (opcode 215, played once at the target) and hit sound (opcode 174), before the
-    damage so a killing hit still shows them; no save. DS2 SPLs get none yet (D1E/D1S are DS1 resources)."""
+    """Play the target visual and sound before damage so a killing hit still shows them. No save."""
+    if game == 'ds2' and sid in DS2_HIT_FX:
+        oid, snd = DS2_HIT_FX[sid]
+        fx = []
+        if oid is not None:
+            fx.append(dict(op=215, p1=0, p2=0, timing=1, dur=0, res=f'D2E{oid:05d}'))
+        if snd is not None:
+            fx.append(dict(op=174, p1=0, p2=0, timing=1, dur=0, res=f'D2S{snd:03d}'))
+        return fx
     if game != 'ds1' or sid not in HIT_FX and sid not in ITEM_HIT_FX:
         return []
     oid, snd = HIT_FX.get(sid) or ITEM_HIT_FX[sid]
@@ -549,10 +600,22 @@ def ds2_return_to_earth(L):
     return [dict(apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, DS2_RETURN_SPL), save='spells')]
 
 
+# DSUN 0x86820 rolls 1d4, jump table 0x86930. Keep the probability bands on
+# CastSpell, not SummonCreature (the unsummon copies and rerolls them, see summon).
+DS2_ELEMENTALS = (422, 424, 425, 423)
+
+
+def ds2_conjure(L):
+    return rolled(4, lambda k: dict(op=146, p1=0, p2=1, timing=1, dur=0,
+                                    res=f'D2EL{L:02d}{k}', resist=NO_RESIST))
+
+
 def ds2_subs():
-    """{resref: [effect]} of the sub-spells the DS2 priest spells cast by opcode 326."""
+    """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
     out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
     for L in range(1, MAX_LEVEL + 1):
+        for k, oid in enumerate(DS2_ELEMENTALS, 1):
+            out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
         for ally, by in ((True, 1), (False, -1)):
             out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
     for v in STR_RANGE:
@@ -591,7 +654,7 @@ DS2_SPHERES = bytes.fromhex("""
 """)
 DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
 # Page entries whose effects still need translation (ds2-priest-higher-effects).
-DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 194, 197, 198, 202, 206, 207, 210,
+DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 194, 198, 202, 206, 207, 210,
                   213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 226, 227, 228}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
@@ -1297,7 +1360,7 @@ ITEM_HIT_FX = {24: (8309, 94), 81: (8301, 96), 82: (8301, 94), 99: (8211, 97), 1
 DS2_IMPORT = {
     2: ('Burning Hands', WIZARD, 1, 40, True, lambda L: [dmg(1, 3, 2 * L, 'fire', 'spells')]),
     5: ('Color Spray', WIZARD, 1, 80, False, same(5)),
-    6: ('Enlarge', WIZARD, 1, -2, True, same(6)),
+    6: ('Enlarge', WIZARD, 1, -2, True, NONE),
     7: ('Gaze Reflection', WIZARD, 1, -2, True, NONE),
     10: ('Shield', WIZARD, 1, -1, True, same(10)),
     11: ('Shocking Grasp', WIZARD, 1, -2, True, lambda L: [dmg(1, 8, L, 'electricity')]),
@@ -1309,12 +1372,12 @@ DS2_IMPORT = {
          lambda L: [buff(101, L * TURN, p2=op) for op in (109, 175, HOLD_UNDEAD_OP)]),
     22: ('Scare', WIZARD, 2, 90, True, lambda L: [buff(24, (2 + L) * ROUND)]),
     24: ('Strength', WIZARD, 2, -2, True, ITEM_SPELLS['ds1'][24][1]),
-    26: ('Blink', WIZARD, 3, -1, True, NONE),
+    26: ('Blink', WIZARD, 3, -1, True, lambda L: [buff(BLINK_OP, L * ROUND, p2=1)]),
     27: ('Dispel Magic', WIZARD, 3, 200, False, same(27)),
     31: ('Hold Person', WIZARD, 3, 200, True, same(87)),
     32: ('Hold Undead', WIZARD, 3, 60, True, same(32)),
     35: ('Minor Malison', WIZARD, 3, 60, True, lambda L: [buff(op, 2 * L * ROUND, -1) for op in range(33, 38)]),
-    36: ('Protection from Missiles', WIZARD, 3, -2, True, NONE),
+    36: ('Protection from Missiles', WIZARD, 3, -2, True, lambda L: [buff(83, L * TURN, p2=WEAPON_PRO[1])]),
     38: ('Spirit Armor', WIZARD, 3, -1, True, same(39)),
     39: ('Vampiric Touch', WIZARD, 3, -2, True, lambda L: [dmg(max(1, L // 2), 6)]),
     41: ('Confusion', WIZARD, 4, 200, True, lambda L: [cond(128, (2 + L) * ROUND, sb=-2)]),
@@ -1329,7 +1392,7 @@ DS2_IMPORT = {
     56: ('Wall of Ice', WIZARD, 4, 0, True, NONE),
     57: ('Chaos', WIZARD, 5, 0, True, lambda L: [cond(128, L * ROUND)]),
     58: ('Cloud Kill', WIZARD, 5, 30, True, lambda L: [dmg(1, 10, kind='poison')]),
-    60: ('Conjure Elemental', WIZARD, 5, 180, True, NONE),
+    60: ('Conjure Elemental', WIZARD, 5, 180, True, ds2_conjure),
     61: ('Dismissal', WIZARD, 5, 30, False, NONE),
     62: ('Dominate', WIZARD, 5, 0, True, lambda L: [cond(5, FIGHT, sb=-2)]),
     65: ('Lower Resistance to Magic', WIZARD, 5, 180, True, lambda L: [buff(166, (1 + L) * ROUND, -10 - L)]),
@@ -1352,7 +1415,7 @@ DS2_IMPORT = {
     192: ('Conjure Earth Elemental', PRIEST, 5, 960, True, lambda L: [summon_fx(DS2_SUMMONS[192], (10 + L) * ROUND)]),
     193: ('Conjure Water Elemental', PRIEST, 5, 240, True, lambda L: [summon_fx(DS2_SUMMONS[193], L * TURN)]),
     196: ('Cause Critical Wounds', PRIEST, 5, -2, False, lambda L: [dmg(3, 9)]),
-    197: ('Deflection', PRIEST, 5, -1, True, NONE),
+    197: ('Deflection', PRIEST, 5, -1, True, lambda L: [buff(83, (10 + L) * ROUND, p2=WEAPON_PRO[1])]),
     198: ('Dispel Evil', PRIEST, 5, -2, True, NONE),
     200: ('Insect Plague', PRIEST, 5, 1440, True, lambda L: [buff(24, ROUND)]),
     201: ('Iron Skin', PRIEST, 5, -2, False, ITEM_SPELLS['ds2'][201][1]),
@@ -1366,12 +1429,12 @@ DS2_EFF.update({5: 69, 6: 32, 7: 84, 10: 89, 19: 1, 20: 46, 21: 48, 22: 35, 26: 
                 32: 69, 35: 88, 36: 47, 38: 94, 41: 21, 42: 35, 45: 53, 46: 55, 47: 85, 50: 69, 51: 66,
                 53: 96, 57: 21, 62: 20, 65: 61, 168: 18, 169: 36, 176: 41, 179: -71, 180: 71, 183: 76,
                 184: 78, 197: 47, 198: 28, 200: 35, 201: 57, 203: 66})
-DS2_SELF.update({10, 20, 26, 38, 46, 47, 197, *DS2_SUMMONS})
+DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 197, *DS2_SUMMONS})
 DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
                  51: ('W', 40), 55: ('W', (0, 80)), 56: ('W', 120), 57: ('B', 160), 58: ('B', 80),
-                 60: ('B', 1), 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
+                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
                  203: ('B', 120), 208: ('W', (0, 80))})
 # DS2.EXE area templates (208 uses 55's template). Repeat the field effect while it lasts.
 DS2_WALL_THICKNESS.update({51: 80, 55: 60, 56: 12, 67: 8, 68: 8, 208: 60})
@@ -1633,7 +1696,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
             fx = [feature(dict(op=op, res=res, p1=0, p2=mode, timing=1, dur=0, resist=NO_RESIST), level)
                   for op, res, mode in [(146, 'DSSHRAP', 1), (82, 'DSDETON', 3)]]
         else:
-            fx = [feature(e, level) for e in hit_effects(sid, build) + own]
+            # DS2 also builds DS1 psionics, whose ids can overlap DS2 spells.
+            hit = [] if build == 'ds2' and game != 'ds2' else hit_effects(sid, build)
+            fx = [feature(e, level) for e in hit + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
@@ -1709,7 +1774,7 @@ def write_splspec(ovr):
 def describe(sid, game='ds1'):
     name, kind, level, *_ = GAMES[game][0][sid]
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
-    if game == 'ds2' and sid in DS2_BOOK_STUBS:
+    if game == 'ds2' and GAMES[game][0][sid][5] is NONE:
         what = "This spell has no effect yet."
     if game == 'ds2' and sid == 43:
         what = ("For 2 rounds plus 1 round per level, you take half damage from fire and cold. "
@@ -1962,6 +2027,10 @@ def ds2_template_rounds(t, level):
 PERMANENT = -9999
 # DS2 DSUN.EXE code read by task ds2-spell-durations-exe (file offset: bytes)
 DS2_EXE_SITES = {
+    0x843C0: '26f6470108',  # Blinking
+    0x8436E: '26f6470580',  # Immune to Missiles
+    0x86820: '666801000400',  # Conjure Elemental
+    0x86930: '61346b3470346634',
     0x7E2F0 + 0x1EC9: '26817f07f1d8',          # ovr24+0x1EC9 duration: cmp [record+7], -9999
     0x7E2F0 + 0x17B6: '66817e0ef1d8ffff',      # ovr24+0x17B6 add condition: -9999 sets no timer, < 0 charges
     0x5B5B0: '662683065b033c9a34030001',  # ovr4+0xC90 combat round: clock += 60, then the timer poll
@@ -1997,6 +2066,14 @@ def selftest_ds2_exe():
         resource = open(game_file(paths.DS2_DATA, 'RESOURCE.GFF'), 'rb').read()
     except (OSError, AttributeError):
         return bad                                        # no DS2 install
+    for sid, expected in DS2_HIT_FX.items():
+        offset = DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1)
+        oid, snd, index = struct.unpack_from('<hBb', resource, offset + 0x14)
+        if oid == -1 and index >= 0:
+            oid, = struct.unpack_from('<h', exe, DS2_AOE_TABLE + DS2_AOE_ROW * index + 3)
+        actual = (None if oid == -1 else oid, None if snd == 255 else snd)
+        if actual != expected:
+            bad.append(f'ds2 {sid}: hit {expected} vs data {actual}')
     start = 0x5200 + 0x41F10 + 0x7D3 + 115
     if exe[start:start + 116] != DS2_SPHERES:
         bad.append('DS2 priest sphere table differs from DSUN.EXE')
@@ -2020,6 +2097,13 @@ def selftest_ds2_exe():
     for sid, want in ((1, -13), (18, -1), (3, PERMANENT), (25, PERMANENT), (131, 0), (152, 0), (43, 7 * 60)):
         if ds2_duration(resource, sid, 5) != want:
             bad.append(f'ds2 {sid}: duration at level 5 {ds2_duration(resource, sid, 5)}, not {want}')
+    subs = ds2_subs()
+    for L in range(1, MAX_LEVEL + 1):
+        for sid in (26, 36, 60, 197):
+            for fx in DS2_SPELLS[sid][5](L):
+                effect = subs[fx['res']][0] if sid == 60 else fx
+                if effect['dur'] * 10 != ds2_duration(resource, sid, L):
+                    bad.append(f'ds2 {sid}: duration at level {L}')
     # Hold Monster 64 (catalogue range 0): 15 a level, so a level 9 caster reaches (0 + 135) * 4 sixteenths
     if ds_range(64, 9, 'ds2') != 540:
         bad.append(f'ds2 Hold Monster range {ds_range(64, 9, "ds2")}')
@@ -2031,9 +2115,15 @@ def selftest_ds2():
     import re
     bad = []
     cat = ds2_catalogue()
+    if DS2_HIT_FX.keys() != DS2_SPELLS.keys():
+        bad.append('DS2 hit table differs from spell list')
+    expected = {9: [(215, 'D2E08002'), (174, 'D2S098')], 28: [(215, 'D2E08405'), (174, 'D2S110')],
+                44: [(215, 'D2E08412'), (174, 'D2S110')]}
     for sid, (name, kind, level, rng, levelled, effects) in DS2_SPELLS.items():
         b = spl(sid, 1, 2, 'ds2')
         k, lv, heads = parse(b)
+        if sid in expected and any([(e['op'], e['res']) for e in h[5]] != expected[sid] for h in heads):
+            bad.append(f'ds2 {name}: wrong hit visual or sound')
         if (k, lv) != (kind, level) or cat[sid][0] != str(level):
             bad.append(f'ds2 {sid} {name}: level {lv} vs catalogue {cat[sid][0]}')
         m = re.fullmatch(r'(\d+)d(\d+)', cat[sid][1])     # fixed dice: the first damage feature rolls them
@@ -2089,9 +2179,11 @@ def selftest_ds2():
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
     # Imports and priest pages with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
-    if stubs != {6, 7, 16, 26, 36, 47, 56, 60, 61, 67, 68} | DS2_BOOK_STUBS:
+    if stubs != {6, 7, 16, 47, 56, 61, 67, 68} | DS2_BOOK_STUBS:
         bad.append(f'ds2 spells with no effect: {stubs}')
     subs = {**cond_spls(), **ds2_subs(), **psi_subs()}
+    if 60 in DS2_AREA or 60 not in DS2_SELF:
+        bad.append('ds2 Conjure Elemental must cast once on self, not on occupants of a point')
     for sid in DS2_PARTY_BOOK:
         for L in (1, 9):
             lost = {e['res'] for e in DS2_SPELLS[sid][5](L) if e['op'] == 326} - set(subs)
@@ -2100,9 +2192,12 @@ def selftest_ds2():
     ac = [(DS2_SPELLS[130][5](L)[0]['p1'], DS2_SPELLS[153][5](L)[0]['p1']) for L in (1, 4, 7, 8)]
     if ac != [(6, 5), (5, 5), (5, 5), (4, 4)]:
         bad.append(f'ds2 Barkskin and Magic Vestment AC {ac}')
-    # Compare Ice Storm with both headers indexed into the same projectl.ids.
-    kind, level, heads = parse(spl(46, 1, 2, build='ds2'))
-    if parse(spl(44, 1, 2, 'ds2')) != (kind, level, [h[:5] + ([],) for h in heads]):
+    # Compare Ice Storm mechanics with the same projectl.ids and game-specific hit FX.
+    def mechanics(b):
+        kind, level, heads = parse(b)
+        return kind, level, [h[:5] for h in heads]
+
+    if mechanics(spl(44, 1, 2, 'ds2')) != mechanics(spl(46, 1, 2, build='ds2')):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
     used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
