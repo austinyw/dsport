@@ -940,6 +940,29 @@ def walker_copies(text, stem, placed, made):
     return ''.join(x if x.endswith('\n') else x + '\n' for x in out), walkers
 
 
+def hitter_copies(text, counts):
+    """Remember which corpse handed off the resume point. A location alone cannot target
+    GetStat, ForceAIScript or Attack. lostpass also translates Name for its stand-in."""
+    def expand(m):
+        block = m[0]
+        mark = re.search(r'(Note|Dying)Hitter\((\d+),(\w+)\)', block)
+        if not mark:
+            return block
+        mode, oid, pc = mark.groups()
+        count = counts.get(int(oid), 1)
+        if count == 1:
+            return block.replace(f'    {mark[0]}\n', '') if mode == 'Note' else block.replace(mark[0], f'LastHitter("DS{oid}")')
+        out = []
+        for k in range(1, count + 1):
+            name = f'"{_name(oid, k)}"'
+            which = f'Global("{pc}K","GLOBAL",{k})'
+            guard, value = (f'Name({name},Myself)', 'Set' + which) if mode == 'Note' else (which, f'LastHitter({name})')
+            out.append(block.replace('IF\n', f'IF\n  {guard}\n', 1).replace(mark[0], value))
+        return '\n\n'.join(out)
+
+    return LOOP_BLOCK.sub(expand, text)
+
+
 def _grate_attack(text, actor):
     """GPL 313@0988. Only the attacked grate can resume the roll. On death
     its area inherits that copy's pending work, including its picture target.
@@ -980,6 +1003,8 @@ def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None
         if loops:
             text = visit_copies(text, loops, names)
             here = {o: c for o, c in counts.items() if o not in loops}      # its orders are to the copy at hand
+    if 'DyingHitter(' in text or 'NoteHitter(' in text:
+        text = hitter_copies(text, counts)
     text = name_created_copies(text, here, kind, placed)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(ring_walks(text), counts, stem) if kind == 'baf' else text
