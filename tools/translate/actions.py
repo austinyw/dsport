@@ -2610,6 +2610,10 @@ def _map_action(ins, env, chunk, ctx):
                     env['_voucher_to'] = who        # GPL 76@0x1d98 sets the quantity of this copy next
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+        if acts and (C.GAME, chunk, oid) == ('ds1', 1010, 259):
+            # MAS 10 replaces the Fields serf. His old FOLLOW would block the new
+            # copy's NOORDERS farewell (GPL 130@04ca) in White Sands.
+            acts.insert(0, f'SetGlobal("{C.order_var(oid)}","GLOBAL",0)')
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
