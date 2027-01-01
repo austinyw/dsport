@@ -645,7 +645,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
             pals = spawnpal.Palettes(g, every)
             homes = pals.homes()
-            ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+            hosts = {} if game == 'ds1' else None
+            ctx.spawn_regions = spawnpal.spawn_regions(src, homes, hosts)
             for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
                 ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
@@ -654,6 +655,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                spawnpal.ds1_tints(ctx, ab, pals, homes, hosts, obj_scripts, src)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             else:              # DS2's Dustdevil and the imported summoning spells
