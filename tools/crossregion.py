@@ -31,7 +31,7 @@ def collect(ctx, actors):
     return {
         'actors': actors,
         'creatures': sorted(ctx.creatures),
-        # DS2: the regions whose scripts create each object, for its palette (spawnpal)
+        # Regions whose scripts create each object, for its palette (spawnpal)
         'spawn_regions': {f'{o:d}': sorted(rs) for o, rs in sorted(getattr(ctx, 'spawn_regions', {}).items())},
         'click_host': {f'{k:d}': v for k, v in sorted(getattr(ctx, 'click_host', {}).items())},
         # object trigger handlers, (letter, oid) -> [(chunk, off, rng, kind, region)]: their numbers (T<letter><oid>)
@@ -102,6 +102,28 @@ def preload(ctx, facts, built):
         hosts = {tuple(h) for h in hosts if h[2] in built}
         if hosts:
             ctx.foreign_calls.append((key, var, dlg, hosts))
+
+
+def collect_rooms(world):
+    """DS2 room facts known only after World has rewritten all scripts and dialogs."""
+    states = {str(r): sorted([n, what] for n, what in watched if what.startswith('S'))
+              for r, watched in world.watch.items()}
+    return {'room_mobile': sorted(world.mobile), 'room_states': {r: v for r, v in states.items() if v}}
+
+
+def preload_rooms(world, facts):
+    """Include creatures made beside someone elsewhere and state bits read by omitted scripts."""
+    if 'room_mobile' in facts:
+        world.mobile.update(facts['room_mobile'])
+        for r in world.areas:
+            world.watch[r].update(map(tuple, facts['room_states'].get(str(r), ())))
+    elif 1 in world.areas and 0x37 not in world.areas:
+        # Older seeds: region 37's conch (S246227E) makes 433 beside Player1.
+        # Its attack handler calls through S245164E, which tests 434's state 8.
+        if 0x37 in facts.get('spawn_regions', {}).get('433', ()):
+            world.mobile.add('DS433')
+        if any("'S245164E'" in call for call in facts.get('calls', ())):
+            world.watch[1].add(('DS434', 'S8'))
 
 
 def add_cells(ctx, facts, built):

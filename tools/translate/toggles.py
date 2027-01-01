@@ -102,11 +102,15 @@ def found(ins, chunk, ctx):
     return None
 
 
+def _near_scope(who):
+    return 'MYAREA' if C.GAME == 'ds1' and str(who) == '116' else 'GLOBAL'
+
+
 def near(ctx, who, objects, reach):
     """Toggle the copy of one of `objects` nearest to `who`, at most `reach` DS cells away (None: anywhere)."""
     name = f'DSTN{who}_{objects[0]}'
     ctx.toggle(_ref(':'.join([name, str(who), str(reach or 0), *map(str, objects)])))     # blocks() reads it back
-    return [f'SetGlobal("{name}","GLOBAL",1)']
+    return [f'SetGlobal("{name}","{_near_scope(who)}",1)']
 
 
 def request(ins, chunk, ctx):
@@ -201,10 +205,10 @@ def blocks(ctx, area):
     asked = getattr(ctx, 'toggles', set())
     here, out, names = _scenery(area), '', set()
 
-    def ask(o, k, cond):
+    def ask(o, k, cond, scope='GLOBAL'):
         names.add(f'DR{doors.copy_oid(o, k)}')
         return (f'IF\n{cond}THEN\n  RESPONSE #100\n    SetGlobal("{var(door_of(o, k))}","GLOBAL",1)\n'
-                f'    SetGlobal("{{}}","GLOBAL",0)\nEND\n')
+                f'    SetGlobal("{{}}","{scope}",0)\nEND\n')
     if MARK in asked and here:
         out += '\n// REQUEST 5 (TOGGLE_STATE) of the scenery that was clicked (toggles.py)\n'
         for o in sorted(here):
@@ -218,11 +222,23 @@ def blocks(ctx, area):
             continue
         out += f'\n// REQUEST 5 (TOGGLE_STATE) of the scenery next to {who} (toggles.py)\n'
         whom = 'Player1' if who == 'P' else f'"{C.obj_script_name(int(who))}"'
+        scope = _near_scope(who)
+        pending = f'  Global("{q}","{scope}",1)\n'
+        checks = [f'  Exists({whom}[']
+        if scope == 'MYAREA':
+            # GPL 206 runs on the DSONE copy. Test its own box so room splitting
+            # rebases the rectangle without polling DSIN flags from other houses.
+            checks = []
+            for actor in area.actors:
+                if actor.get('oid') == int(who):
+                    target = f'  NextTriggerObject("{actor.get("script_name") or C.obj_script_name(int(who))}")\n'
+                    checks.append(target + '  Global("DSONE","LOCALS",1)\n' + target + '  Exists(Myself[')
         for cells in (n for n in (1, 2, 3, 6, 12, 24, 128) if int(reach) == 0 or n <= int(reach)):
             for o in objects:
                 for k, r in enumerate(_boxes(ctx, area, o, cells)):
-                    out += ask(o, k, f'  Global("{q}","GLOBAL",1)\n  Exists({whom}[{r}])\n').format(q)
-        out += f'IF\n  Global("{q}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\nEND\n'
+                    for check in checks:
+                        out += ask(o, k, pending + check + f'{r}])\n', scope).format(q)
+        out += f'IF\n{pending}THEN\n  RESPONSE #100\n    SetGlobal("{q}","{scope}",0)\nEND\n'
     for name in sorted({d['name'] for d in area.doors} & (asked | names)):
         q = var(_ref(name))
         out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'

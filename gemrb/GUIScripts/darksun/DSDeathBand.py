@@ -90,14 +90,14 @@ def _wake_up(pc, net_hp):
 	_hit_down.discard(pc)
 
 
-def Tick():
+def Tick(entering=False):
 	try:
 		n = GemRB.GetPartySize()
 	except Exception:
 		return
 	if not n:
 		return
-	DSSlots.Check()          # a PC left (petrified): DSKO_N<slot> moves with its PC, the memory below restarts
+	DSSlots.Check(entering)  # a PC left (petrified): DSKO_N<slot> moves with its PC, the memory below restarts
 	now = GemRB.GetGameTime()
 	for pc in range(1, n + 1):
 		state = GemRB.GetPlayerStat(pc, IE_STATE_ID)
@@ -200,7 +200,7 @@ def Install():
 	global _installed
 	_forget()
 	DSSlots.Reset()
-	Tick()
+	Tick(entering=True)
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS, -1)

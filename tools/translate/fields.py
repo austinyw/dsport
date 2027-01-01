@@ -13,7 +13,7 @@ An object that only the engine's own words name (LastTrigger, Myself of a shared
 import operator
 import re
 
-import doors, objid
+import areaproj, doors, objid
 from translate import core as C
 from translate import loops
 
@@ -188,6 +188,10 @@ def read(enc, e):
         if not ref:
             raise _no('facing of no creature')
         enc.reads.add('@')
+        if C.GAME == 'ds1' and C.WALKER_FACING and not C.CLICK_FACING and ref == 'LastTrigger':
+            area = C.REGION_AREAS.get(getattr(enc.ctx, 'region', None))
+            if areaproj.is_iso(area):
+                return f'walkface({doer(enc, ref)})'
         return f'face({doer(enc, ref)})'
     if path in CLASS_CODES:
         raise _no('class code (its element is not kept)')          # only class_test asks it
@@ -481,7 +485,14 @@ def damage_actions(ins, env, chunk, ctx):
 
     def damage(enc):
         # Only explicit PARTY hits everyone. gname[5] acts for the shared pack alone.
-        who = 'party' if C.static(target, env, chunk) == A.PARTY else _actor(enc, target)
+        if C.static(target, env, chunk) == A.PARTY:
+            who = 'party'
+        elif C.GAME == 'ds2' and chunk == 9 and ref_of(enc, target) == 'LastTrigger':
+            # The grate's move boxes start on Entered(Player1). LastTrigger can
+            # change on resume, and a PC has no scenery/creature id in stat 179.
+            who = 'Player1'
+        else:
+            who = _actor(enc, target)
         return f'dmg({who},{R._coord(enc, amount)})'
 
     return _run(ctx, env, chunk, damage)
