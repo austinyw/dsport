@@ -5995,7 +5995,7 @@ def mirror_blocks(ctx, oid):
             f'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
             for was, test in ((0, near), (1, far)) for n in range(MIRROR_STEPS))
         out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
-                f'({r // 3} DS cells); read by scripts that are neither side\n'
+                'search squares; read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'{quiet}'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
