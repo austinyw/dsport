@@ -1297,8 +1297,16 @@ class World:
                 # waiting on the recall until the last old copy is gone.
                 block([pending, 'Exists("DS254")'], ['ActionOverride("DS254",DestroySelf())'])
                 block([pending, '!Exists("DS254")'], [f'IncrementGlobal("{seen}","GLOBAL",1)'])
-            else:
-                block([pending], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+                continue
+            remove = [f'ActionOverride("{n}",DestroySelf())']
+            if (self.game, r, n) == ('ds2', 0x45, 'DS556'):
+                # GPL 327@0239/0245 recalls both 556 and 565, so every original
+                # name goes, whatever GPL 324 stamped. GPL 325 makes four more
+                # with the first of GPL 326's six names.
+                from translate import instances
+                remove = instances._peel(556, 5)
+                remove.extend(f'ActionOverride("DS556_{i}",DestroySelf())' for i in range(2, 7))
+            block([pending], [f'IncrementGlobal("{seen}","GLOBAL",1)', *remove])
         for acts, k in mail:
             if early(acts):
                 continue
