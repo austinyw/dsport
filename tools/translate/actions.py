@@ -404,12 +404,11 @@ def _at(point, actions, ctx):
 
 
 def ds2_missile(ins, env, chunk, ctx):
-    """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source, cell a, and its missile
-    sprite at the target: the object `who`, or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
+    """MISSILE(who, a, b) -> cast effect at cell a and flight from there to the object `who`,
+    or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
     [45AA], and with it ovr24+0x55 takes the source from [43DB], cell a, whoever `who` is; ovr35+0x198F passes caster -1
     and `who` as the target. The healer of GPL 182@0x0bf3 is the source, the member the target.) b % 1000
-    is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx. GemRB
-    has no caster-less projectile, so the missile does not fly (ds2-missile-projectile).
+    is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx.
     At a cell, a record with an area (spells.DS2_MISSILE_AREAS) hits everyone in it, the party too: the caster is -1,
     which ovr24+0x396 gives allegiance 11, and target 1 or 6 of the record asks for no side (ovr39+0xb8c). An invisible
     helper at the source casts it and goes by its own script (spells.MISSILE_CASTER_BAF; ds2-missile-harm)."""
@@ -458,9 +457,9 @@ def ds2_missile(ins, env, chunk, ctx):
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
         acts.append(f'ApplySpellRES("{spells.resref(sid)}",Player1)')
-    if cast or aimed:
+    if cast or aimed or (missile and tgt):
         a = C.static(ins.args[2], env, chunk)
-        if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
+        if isinstance(a, int) and (a > 0 or a == 0 and missile) and ctx.has_region(ctx.region):
             src = ctx.point(ctx.region, a // 1000, a % 1000)[1:]
         elif not isinstance(a, int):
             from translate import runtime
@@ -471,8 +470,27 @@ def ds2_missile(ins, env, chunk, ctx):
             src = MISSILE_POINT + 'S'
     if cast and src:
         acts += _at(src, [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
-    if tgt and (missile or cast):
-        fx = ctx.missile(missile) if missile else ctx.effect(cast)
+    helper = [f'CreateCreatureImpassableAllowOverlap("{spells.MISSILE_CASTER_CRE}",[@],0)']
+    if tgt and missile:
+        fx = ctx.missile(missile)
+        if harm and sid in spells.FIREBALL_MISSILES:
+            aimed = True  # DSMC carries both the BAM and the damage
+        elif src:
+            # Resolve LastTrigger on the calling script, before the helper takes over.
+            if at_object and tgt == 'LastTrigger':
+                tgt = MISSILE_POINT + 'T'
+                acts += [f'SetGlobal("{tgt}","GLOBAL",-1)', f'SaveObjectLocation("GLOBAL{tgt}","",LastTrigger)']
+                at_object = False
+            if at_object:
+                # Computed cells queue area actions through DSExpr. Keep the override in that queue
+                # too, or a dialog can try to cast before the area has created the helper.
+                shot = f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellRES("{fx}",{tgt}))'
+                acts += _at(src, helper + [shot], ctx)
+            else:
+                acts += _at(src, helper, ctx)
+                acts += _at(tgt, [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{fx}",[@]))'], ctx)
+    elif tgt and cast:
+        fx = ctx.effect(cast)
         if at_object:
             acts.append(f'CreateVisualEffectObject("{fx}",{tgt})')
         else:
@@ -482,7 +500,6 @@ def ds2_missile(ins, env, chunk, ctx):
         src, tgt = tgt, tuple((a + b) // 2 for a, b in zip(tgt, end))
         aimed, harm = True, wall
     if harm:
-        helper = [f'CreateCreatureImpassableAllowOverlap("{spells.MISSILE_CASTER_CRE}",[@],0)']
         blast = [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{harm}",[@]))']
         acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
     if not acts:
@@ -660,6 +677,26 @@ def _made_at_point(point, oid, ctx):
     gone = [f'AmbientActivate("{doors.picture_name(point)}",0)'] \
         if ctx.game == 'ds2' and point in doors.PICTURES.get(ctx.region, ()) else []
     return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)'] + gone + [done]
+
+
+def _idle_scenery(src, oid, env, ctx):
+    """The pixel point of placed scenery `src`, whose own idle handler, run by the area script, makes creature `oid` of it
+    (DS2 GPL 101@0x052e: the pedestal 3202 becomes 3220), or None. Such an object is an info point: no ActionOverride
+    reaches it. One with a sight or attack trigger has a sensor actor "DS<id>" that does take it (Ptar, 445 -> 139)."""
+    if C.GAME != 'ds2' or '_placed' not in env or src is None or env.get('_owner') != (src, False) or \
+            env.get('_click_owner') is not None or env.get('_usewith_point') is not None or \
+            ctx.placed_actor(src) or src in ctx.sensed or ctx.is_made(src) or not ctx.has_region(ctx.region):
+        return None
+    at = {(x, y) for x, y, _z, _fl, o in ctx.areas[ctx.region].region.etab if abs(o) == src}
+    return areaproj.of(ctx.areas[ctx.region], ctx.scale).to_px(*at.pop()) if len(at) == 1 else None
+
+
+def _made_of_idle(src, oid, spot, ctx):
+    """Creature `oid` made at `spot` of scenery `src` by the idle handler of `src`, which goes with it. A click on the info
+    point of `src` is then one on the creature (bafbuild.click_next_blocks)."""
+    ctx.idle_next[src] = oid
+    return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)', f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[{spot[0]}.{spot[1]}],0)',
+            f'SetGlobal("{click_next_var(src)}","GLOBAL",1)']
 
 
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
@@ -1405,6 +1442,11 @@ def page_break(ins, chunk):
 
 def script_part(ins, chunk, stack):
     """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    # GPL 16's dialogs repeat this removal on tens of thousands of exits.
+    # Share the name peeling and id check in the area script or the dialogs
+    # exceed MAX_ACTIONS and lose their room tests on the collapsed retry.
+    if (C.GAME, chunk, ins.addr, ins.name) == ('ds2', 21, 0x08b1, 'TELEPORT'):
+        return ins.addr + ins.size
     stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
     return stop if back is None or stack and stack[-1] == back else None
 
@@ -2463,10 +2505,18 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if (C.GAME, chunk, ins.addr) == ('ds1', 62, 0x1AB1):
+            # The genie's bottle has no actor or ground marker. The following
+            # TAKE removes DI30029 from the party on every farewell path.
+            return [], None
         if (C.GAME, chunk, ins.addr) == ('ds2', 101, 0x058B) and env.get('_usewith_item') == 3222:
             # The pedestal's TAKE at 057e already consumed the carried bust. Only the ground placement
             # path (GPL 99@007c) needs to remove a pile. A live DS3222 mark here belongs to another bust.
             return [], None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 17, 0x05F6):
+            # Tara's room (1C) has just one 1106, south of the fixed wind effect.
+            import doors
+            return [f'AmbientActivate("{doors.picture_name(1106)}",0)'], None
         if C.GAME == 'ds2' and (chunk, ins.addr) in TAKEN:
             return [f'SetGlobal("{taken_var(TAKEN[chunk, ins.addr])}","GLOBAL",1)'], None
         who, reg, x, y = ins.args[:4]
@@ -2734,6 +2784,9 @@ def _map_action(ins, env, chunk, ctx):
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
                     # placement, takes no more clicks; the new creature has its own handlers
                     return _made_at_point(point, oid, ctx), None
+                spot = _idle_scenery(C.obj_id(ins.args[1], env, chunk), oid, env, ctx)
+                if spot is not None:
+                    return _made_of_idle(env['_owner'][0], oid, spot, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2762,7 +2815,7 @@ def _map_action(ins, env, chunk, ctx):
             src = env.get('_click_owner')
             if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
                     not ctx.placed_actor(env['_owner'][0]):
-                # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e), and the handler goes with it
+                # units of the disguised Ptar's handlers (445, region 01) whose object is not known
                 src = env['_owner'][0]
                 return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
@@ -3157,12 +3210,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
@@ -3435,7 +3495,15 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
-    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
+    # GPL 5@007d stamps the caller while the alarm still has its DS<n> name peeled.
+    if (C.GAME, chunk, abs(n), ref[1]) == ('ds2', 5, 188, ('special', 0x26)) and own and own[1]:
+        who = 'Myself'
+    acts = [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)]
+    if (C.GAME, chunk, abs(n), who) == ('ds2', 123, 406, '"DS407"'):
+        # The new leader must be idle for 126@01ce even if it was following
+        # the dead one. The other two follow the replacement (bafbuild).
+        acts.append('SetGlobal("OR407","GLOBAL",0)')
+    return acts, None
 
 
 def mind_actions(ref, value, env, chunk):

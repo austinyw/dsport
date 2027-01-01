@@ -926,11 +926,17 @@ class DialogBuilder:
                 before = ([portrait_action(pic)] if pic else []) if root else actions
                 target = self.text_state(chunk, addr, stack, env, non_pic, carry=root)
                 if C.GAME == 'ds1' and (chunk, addr) in WITHOUT_LEGCRUSHER:
-                    # Same replies and effects, whether this is an opening SAY or Kurzak's menu answer.
+                    # Share the replies, whether this is an opening SAY or Kurzak's menu answer.
                     key = ('without_legcrusher', target)
                     if key not in self.memo:
                         other = self.new_state(key, WITHOUT_LEGCRUSHER[chunk, addr])
                         self.states[other]['trans'] = copy.deepcopy(self.states[target]['trans'])
+                        if (chunk, addr) == (136, 0x130):
+                            # Drop GO (0161) and CREATE_NOORDERS_TRIGGER (0167) on death.
+                            # The music and the arena counter belong to both calls.
+                            orders = ('SetGlobal("OR326",', 'ActionOverride("DS326",', 'SetGlobal("TN326",')
+                            for trans in self.states[other]['trans']:
+                                trans['actions'] = [a for a in trans['actions'] if not a.startswith(orders)]
                     dead = ('lit', 'Dead("DS326")')
                     return [Alt(dead, before[:], self.memo[key]), Alt(('not', dead), before, target)]
                 return [Alt(('const', True), before, target)]
@@ -956,6 +962,14 @@ class DialogBuilder:
                 actions.extend(A._money_computed(('bin', (var, '*', ('num', -1))), chunk))
                 env.pop(C.var_key(var, chunk), None); continue
             if n == 'ACCUM':
+                if (C.GAME, chunk) == ('ds1', 137) and addr in (0x0f4c, 0x0f6d):
+                    ways = C.alarm_sight(ch, k, env, lambda e, test: self.cond_of(e, env, chunk, test, actions=actions))
+                    return self.merge_alts([
+                        Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target, a.label)
+                        for target, found, f in ways for a in self.run(chunk, target, stack, found, actions)])
+                if chunk == 137 and addr == 0x10b0 and '_alarm_other' in env:
+                    env['accum'] = ('num', int(env.pop('_alarm_other') == 37))
+                    env.pop('accumv', None); addr = nxt; continue
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 actions.extend(acts)
                 for why in whys:
@@ -1076,7 +1090,7 @@ class DialogBuilder:
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_LOCAL':
-                if C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
+                if renameloop.chain_first(chunk, addr) or C.known_routine(chunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
@@ -1103,6 +1117,10 @@ class DialogBuilder:
                 (chunk, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
                 return [Alt(('const', True), actions, END)]
+            if (C.GAME, chunk, addr) == ('ds2', 272, 0x00a2):
+                # GETXY(gname[6]) is symbolic. Resume the pending death in the
+                # area script, which knows the corpse's name (instances).
+                return [Alt(('const', True), actions + ['SetGlobal("DSMINERWAIT","GLOBAL",0)'], END)]
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped

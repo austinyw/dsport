@@ -116,6 +116,12 @@ LORE_PER_PLUS = 25
 # (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
 # preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
 WIZARD_SCROLL = 96
+
+# DS2 OBJEX row 77, RDFF 31000..31199. Names from SPIN for books still lacking a SPL.
+DS2_BOOK_NAMES = {
+    48: "Otiluke's Resilient Sphere", 49: "Psionic Damper", 78: "Reincarnation",
+    81: "Tenser's Transformation", 87: "Mass Invisibility", 89: "Mordenkainen's Sword",
+}
 # DS1 psionic power items (task psionics-power-items; psionics.md "Items", 91F7:03D0): IT1R row 99, special 6, the
 # quantity is the power's SPIN id (11 records 1419-1430). Read, one teaches its power at rank 1 or raises a known one
 # a rank, and is used up. The port types them as potions (POTION, so the inventory offers Use) and lists them in
@@ -220,7 +226,9 @@ def _shocking_grasp():   # 1d8 + 1 a level, electricity, no save (record 010908a
 WEAPON_EFFECTS = {
     'ds1': {121: ('Produce Fire', lambda: [spells.dmg(1, 4, 1, kind='fire')], 4),            # "2 to 5 pts"
             2: _burning_hands(), 11: _shocking_grasp(), 19: _cast(spells.SPELLS, 19),
-            38: _cast(spells.DS2_SPELLS, 37), 40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
+            # DI30004 keeps its original Slow without DS2 condition 91's attack penalty.
+            38: ('Slow', lambda: [spells.cond(40, (3 + EFFECT_LEVEL) * spells.ROUND)], 3),
+            40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
     'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1
@@ -592,6 +600,14 @@ def heal_text(sid, ds2):
     return f'Use: heals {amount} hit points ({name}); used up'
 
 
+def book_headers(sid, icon):
+    """Read uses the second header. Leave the first inert so a book cannot cast like a scroll."""
+    blank = ext_header(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1)
+    learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    learn[0x0C] = 5
+    return [(blank, []), (bytes(learn), [effect(147, 0, 0, timing=1, target=1, res=spells.resref(sid))])]
+
+
 def scroll_headers(sid, icon):
     """[cast, learn] extended headers of a wizard scroll. GemRB offers Read (InventoryCommon.ReadItemWindow)
     only when the 2nd header's first effect is opcode 147 (GemRB_GetItem CAN_READ); the 1st casts the spell
@@ -945,6 +961,9 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                     open(os.path.join(out_dir, res + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
                 icons.add(bmp)
         sid = scroll_spell(game, rec)
+        book = rec['quantity'] if ds2 and rec['item_index'] == 77 and 31000 <= rdff < 31200 else 0
+        if book:
+            itype = SCROLL
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
         pid = power_item(game, rec)
@@ -975,6 +994,9 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
             hit = 0 if ammo else weapon_to_hit(bt, rec)
             bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
             hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
+            if ds2 and not ammo and rec['bonus']:
+                assert rec['bonus'] in spells.SHELL_BONUSES
+                hit_fx.append(effect(282, rec['bonus'], spells.SHELL_WEAPON))
             dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
             sides, dice = bt.sides, bt.dice
             qualifier = 0
@@ -1022,6 +1044,16 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                 exts.append((ext_header(2, 1, reach, bt.sides, bt.dice, bonus, dmg, dmg_type,
                                         0, 1, icon=F.resref(icon)), list(on_hit[1]) if on_hit else []))
         usability = 0
+        if book:
+            usability = rules.PRESERVER_ONLY_USE
+            if book in spells.DS2_SPELLS:
+                spell_name, _, level = spells.DS2_SPELLS[book][:3]
+                exts += book_headers(book, F.resref(icon))
+                book_text = f'Preserver spell, level {level}. Read to learn it. Already known spells leave the book intact.'
+            else:
+                spell_name = DS2_BOOK_NAMES[book]
+                book_text = 'This spell is not yet available in the port.'
+            name = f'Spellbook: {spell_name}'
         if sid is not None:
             name = f'Scroll: {spells.SPELLS[sid][0]}'
             usability = rules.PRESERVER_ONLY_USE
@@ -1040,6 +1072,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
+        if book:
+            text = f'{name}\n{book_text}\n{text}'
         if pid is not None:
             text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
                     + text)

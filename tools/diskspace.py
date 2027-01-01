@@ -5,8 +5,8 @@
   refuse()          exits with the free and needed GB and the size of every worktree, code REFUSED (4), which
                     session.py gate names. Never deletes anything.
   stage_a(lay)      decorator of both extract()s: clears a dead Stage A's src.next, checks, and deletes its own
-                    src.next when it fails. stage_b does the first two for compile_game().
-  link_or_copy()    merge_patches' copy: work/<game>/merged hard-links src, so it takes no space of its own.
+                    src.next when it fails. Stage B can reclaim a stale merged tree before refusal.
+  link_or_copy()    merge_patches hard-links src where possible. After a src swap these can be the last links.
   clear_prove()     session.py gate, once passed: the --prove copy of main's game.
 
 usage: diskspace.py             free space and the size of every worktree (session.py worktrees adds their claims)
@@ -101,10 +101,17 @@ def shortage(needs, reserved=None):
     for path, gb in needs:
         p = _parent(path)
         drive = _drive(p)
-        first, total = drives.get(drive, (p, (reserved or {}).get(drive, 0)))
+        first, total = drives.get(drive, (p, 0))
         drives[drive] = (first, total + gb)
-    return '; '.join(f'{have:.1f} GB free, {gb + MARGIN:.1f} GB needed on the drive of {p}'
-                     for p, gb in drives.values() if (have := free(p)) < gb + MARGIN)
+    errors = []
+    for drive, (p, gb) in drives.items():
+        held = (reserved or {}).get(drive, 0)
+        total = held + gb + MARGIN
+        have = free(p)
+        if have < total:
+            errors.append(f'{have:.1f} GB free, {total:.1f} GB needed on the drive of {p} '
+                          f'({held:.1f} reserved + {gb:.1f} requested + {MARGIN:.1f} margin)')
+    return '; '.join(errors)
 
 
 def _live(row):
@@ -118,12 +125,48 @@ def _live(row):
     return 'session' in rec or not worker_run.dead(rec.get('supervisor', (0, None)))
 
 
+def _remaining(row):
+    """Credit only stamped worker outputs already reflected in free space.
+
+    Keep the original needs for older processes. claim() records the work root
+    first and the build root second for each game, including in existing ledgers.
+    Cache measurements by build stamp so admissions don't repeatedly walk every
+    worker's files. A partial build earns only the bytes it actually wrote.
+    """
+    seen = set()
+    for game, root, gb in row['needs']:
+        if not game or 'lock' in row:
+            yield game, root, gb
+            continue
+        lay = paths.DS1 if game == 'ds1' else paths.DS2
+        folder = os.path.join(root, game)
+        if game not in seen:
+            seen.add(game)
+            stamp = os.path.join(folder, os.path.basename(lay.stamp_a))
+            dirs = [os.path.join(folder, 'src')]
+        else:
+            stamp = os.path.join(root, os.path.basename(lay.stamp_b))
+            dirs = [os.path.join(folder, d) for d in GAME_DIRS]
+        cache = row.setdefault('measured', {})
+        try:
+            modified = os.stat(stamp).st_mtime_ns
+        except OSError:
+            cache.pop(stamp, None)
+        else:
+            present = [d for d in dirs if os.path.isdir(d)]
+            version = [modified, present]
+            if stamp not in cache or cache[stamp][0] != version:
+                cache[stamp] = [version, sum(size(d) for d in present)]
+            gb = max(0, gb - cache[stamp][1])
+        yield game, root, gb
+
+
 def _reserved(rows):
     """A worker already budgeted for its builds. Count the larger of queued and
     active bytes per checkout, game and drive. Independent builds add up."""
     groups = {}
     for row in rows:
-        for game, path, gb in row['needs']:
+        for game, path, gb in _remaining(row):
             key = row['wt'], game, _drive(path)
             pair = groups.setdefault(key, [0, 0])
             pair['lock' in row] += gb
@@ -158,7 +201,7 @@ def admit(wt, needs, *, run=None, lock=None, stages=None):
         # A build spends its checkout's allowance. Its sibling gate build still
         # counts, but seeds and completed stages are already in the free reading.
         reserved = _reserved(r for r in rows if r['wt'] != wt or 'lock' in r)
-        short = shortage([(p, gb) for _, p, gb in needs], reserved)
+        short = shortage([(p, gb) for _, p, gb in _remaining(row)], reserved)
         if not short and (lock or run):
             with open(ledger + '.tmp', 'w', encoding='utf-8') as f:
                 json.dump(rows + [row], f)
@@ -216,7 +259,14 @@ def clear_next(lay):
 def before_build(lay, stages):
     clear_next(lay)
     needs = [(lay.name, p, gb) for p, gb in build_needs(lay, stages)]
-    if short := admit(CHECKOUT, needs, lock=buildlock.current_build(), stages=stages):
+    lock = buildlock.current_build()
+    short = admit(CHECKOUT, needs, lock=lock, stages=stages)
+    if short and 'b' in stages and os.path.isdir(lay.merged):
+        # merge_patches would discard this tree anyway. Recheck actual free
+        # space and reservations since links still in src release no data.
+        shutil.rmtree(lay.merged)
+        short = admit(CHECKOUT, needs, lock=lock, stages=stages)
+    if short:
         refuse(f'{lay.name} Stage {" + ".join(stages.upper())}', short)
 
 
@@ -287,6 +337,31 @@ def _reservation_checks(tmp, ok):
         claim(wt, run)
         worker_run.discard(run)
         ok('discarded worker releases capacity', not claim(tmp))
+        # Reproduce a live worker with a seed and a partial game. Its files
+        # already reduced free space, and only the remaining growth competes.
+        worker_run.begin(run)
+        claim(wt, run)
+        src = os.path.join(wt, 'work', 'ds1')
+        out = os.path.join(wt, 'build')
+        os.makedirs(os.path.join(src, 'src'))
+        os.makedirs(os.path.join(out, 'ds1', 'override'))
+        seed = os.path.join(src, os.path.basename(paths.DS1.stamp_a))
+        built = os.path.join(out, os.path.basename(paths.DS1.stamp_b))
+        for stamp in (seed, built):
+            with open(stamp, 'w') as f:
+                f.write('{}')
+        with patch.object(me, 'size', lambda p: 1.7 if p.endswith('src') else 0.8), \
+                patch.object(me, 'free', lambda p: 10.5):
+            ok('credit seed and partial output on admission', not claim(tmp))
+            with patch.object(me, 'free', lambda p: 4.5):
+                ok('resume uses remaining growth', not claim(wt, run))
+            with buildlock.held(wt):
+                admit(wt, [('ds1', wt, 1.7)], lock=buildlock.current_build(), stages='a')
+                with patch.object(me, 'size', side_effect=AssertionError('rescanned unchanged outputs')):
+                    ok('active rebuild peak still counts', '4.4 reserved' in claim(tmp))
+            os.remove(built)
+            ok('removed stamp restores game allowance', '4.3 reserved' in claim(tmp))
+        worker_run.discard(run)
         worker_run.begin(run)
         claim(wt, run)
         with patch.object(worker_run, 'dead', return_value=True):
@@ -355,7 +430,7 @@ def selftest():
                   'stamp_b': os.path.join(tmp, n, 'build', 'stamp.json')}
             put(os.path.join(at['src'], 'game.yaml'), 'old'); put(os.path.join(at['src'], 'a', 'b.txt'), 'src')
             put(os.path.join(at['patches'], 'a', 'b.txt'), 'patch')
-            old = [os.path.join(at['game'], 'override', 'x.cre'), at['stamp_b'], os.path.join(at['merged'], 'm')]
+            old = [os.path.join(at['game'], 'override', 'x.cre'), at['stamp_b']]
             for p in old:
                 put(p)
             kept = lambda: all(os.path.isfile(p) for p in old) and open(os.path.join(at['src'], 'game.yaml')).read() == 'old'
@@ -363,6 +438,21 @@ def selftest():
             with patch.multiple(lay, **at), patch.object(build_game, 'WORK', work), patch.object(mod, srcdir, at['src']), \
                     patch.object(me, 'worktrees', lambda: [os.path.join(tmp, n)]), \
                     patch.object(build_game.buildslots, 'stage_start', boom):
+                stale = os.path.join(lay.merged, 'm')
+                put(stale)
+                with patch.object(me, 'free', lambda p: 0.3 if os.path.exists(stale) else 3.0):
+                    said = run(before_build, lay, 'b')
+                    ok(f'{n} Stage B fits after clearing a stale copy', not said and kept()
+                       and not os.path.exists(lay.merged), said)
+                os.makedirs(lay.merged)
+                os.link(os.path.join(lay.src, 'game.yaml'), stale)
+                # One byte short. Counting even the three linked bytes would admit this build.
+                almost = build_needs(lay, 'b')[0][1] + MARGIN - 1 / GB
+                with patch.object(me, 'free', lambda p: almost):
+                    said = run(before_build, lay, 'b')
+                    ok(f'{n} shared link earns no space credit', 'refused' in said and kept()
+                       and not os.path.exists(lay.merged), said)
+                put(stale)
                 with patch.object(me, 'free', lambda p: 0.3):
                     said = run(build_game.compile_game, lay)
                     ok(f'{n} Stage B refused with the sizes, previous game kept', kept() and '0.3 GB free, 2.6 GB needed'
@@ -384,7 +474,7 @@ def selftest():
                                                                    for d in ('src', 'merged'))))
                 ok(f'{n} worktree size counts linked files once', round(worktree_size(os.path.join(tmp, n, '')) * GB)
                    == round(size(os.path.join(tmp, n)) * GB) - len('old'))
-        ok('every refusal exits with REFUSED, not 1', codes.count(REFUSED) == 6, codes)
+        ok('every refusal exits with REFUSED, not 1', codes.count(REFUSED) == 8, codes)
         r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import diskspace; '
                             'diskspace.worktrees = list; diskspace.refuse("x", "0.1 GB free")',
                             os.path.dirname(os.path.abspath(__file__))], capture_output=True, text=True)

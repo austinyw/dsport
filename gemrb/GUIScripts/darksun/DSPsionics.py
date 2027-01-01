@@ -36,10 +36,8 @@
 # its effects on the caster end (GemRB.RemoveEffects by the SPL). A kept-up power seen up on first sight (a
 # loaded game) is kept up from then. A jump of game time (a rest) charges one round, not each round slept.
 # Share Strength (158) is the one kept-up power with a target: its Borrowed half (+BORROWED Str, source DSPS158B)
-# is on the target, which GUIScript cannot ask the caster or the effect for. The timer watches the party: a party
-# member whose Borrowed halves rose got them from a caster that keeps the power up and has no target recorded
-# (_given). A drop removes the DSPS158B effects there too; a drop with no target recorded (a loaded game) removes
-# them from every party member, unless another party member keeps the power up too (then nobody can tell which).
+# starts on the target. GUIScript cannot ask the effect for its caster. Match new bonuses to kept casts,
+# then give each lender a separate source. Its number follows the lender through saves and slot changes.
 #
 # All of this finds a power's effects by their source SPL, which GemRB saves only in the long (V2) effect format: a
 # PC whose CRE is V1 and has no local variable is saved with V1 effects, without sources. So each party member gets
@@ -51,7 +49,7 @@
 # DEF_STAT (Wis - 7, or its best kept-up defence mode's rank + cost / 2 if better and the pool pays that cost, at
 # most DEF_MAX) and its kept check roll in ROLL_STAT (one pre-rolled d20 shared by the six attack powers, DS1's
 # single kept roll; forced passes use GLOBAL DSPsiRoll, else 19). An attack that reaches a member marks it for a
-# round (ScriptingState HIT_STATE); a new mark while a defence mode gave D charges that mode's cost again.
+# round at most (+1 HIT_STAT); each mark while a defence mode gave D charges that mode's cost again.
 #
 # Animal Affinity (145) / Body Weaponry (151) (task psionics-fist-stat-route): DS makes the unarmed attack 1d10 / 2d4
 # (Body Weaponry's when both are up). gemrb.ini's FistStat names FIST_STAT, whose base value picks the fist item's
@@ -60,11 +58,12 @@
 # Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour).
 import GemRB
+import DSTimers
 import CommonTables
 import GUICommon
 import DSSlots
 from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
-from ie_restype import RES_2DA
+from ie_restype import RES_2DA, RES_SPL
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
@@ -84,6 +83,8 @@ CON, INT, WIS, WIS_LEVEL = 0, 8, 16, 24
 ENHANCED_STRENGTH, DOMINATION, MASS_DOMINATION, SHARE_STRENGTH = 154, 159, 160, 158
 SHARE_SPL = "DSPS%d" % SHARE_STRENGTH
 BORROWED_SPL = SHARE_SPL + "B"
+LOAN_VAR = "DS158Loan%d"
+LOAN_SPL = "DS158L%d"             # tools/spells.py psi_subs, one per possible party member
 BORROWED = 3                      # Share Strength's target half: Str +3 (tools/spells.py; the caster's half is -6)
 DOMINATION_MIN = 3
 ABILITY_STATS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)   # DSPSION.2DA ABILITY 0..5
@@ -99,7 +100,7 @@ ATTACK_SPLS = frozenset("DSPS%d" % i for i in (159, 160, 161, 164, 165, 170))   
 ATTACK = "ATTACK"                 # the _roll key the attack powers share
 DEFENCE_MODES = tuple("DSPS%d" % i for i in (163, 166, 167, 169, 172))
 DEF_STAT, ROLL_STAT = 162, 163    # SCRIPTINGSTATE7 / 8 (spells.PSI_DEF / PSI_ROLL)
-HIT_STATE = 21                    # opcode 282 param2 of the attack mark (SCRIPTINGSTATE22, spells.PSI_HIT)
+HIT_STAT = 177                    # SCRIPTINGSTATE22, spells.PSI_HIT
 DEF_MAX = 40                      # spells.PSI_DMAX
 ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
 FIST_STAT = 164                   # SCRIPTINGSTATE9, gemrb.ini's FistStat: its base value is the fistweap.2da row
@@ -115,8 +116,6 @@ _pending = set()                  # {(party slot, resref)}: its sentinel's Remov
 _roll = {}                        # {(party slot, resref): the d20 of the power's next check}
 _kept = {}                        # {(party slot, resref): game time its next maintenance is due}
 _given = {}                       # {(party slot, SHARE_SPL): party slot holding that cast's Borrowed half}
-_borrowed = {}                    # {party slot: its Borrowed halves of Share Strength at the last tick}
-_hits = {}                        # {party slot: its attack marks at the last tick}
 _sources = set()                  # {party slot that got SOURCES_VAR}
 _installed = False
 
@@ -305,10 +304,13 @@ def _set_base(pc, stat, value):
 def _defend(pc):
 	"""Write `pc`'s defence and kept roll for the attack SPLs; charge the defence mode for each new attack mark."""
 	d, mode = Defence(pc)
-	hits = GemRB.CountEffects(pc, "ScriptingState", 1, HIT_STATE)
-	new = hits - _hits.get(pc, hits)
-	_hits[pc] = hits
+	new = GemRB.GetPlayerStat(pc, HIT_STAT)
 	if new > 0:
+		# Consume even undefended attacks. Dispel alone leaves the modified stat
+		# until the next refresh, so cancel it now too (even when paused).
+		GemRB.ApplyEffect(pc, "Stat:SetStat", -new, HIT_STAT, "", "", "", "", 0)
+		GemRB.DispelEffect(pc, "Stat:SetStat", HIT_STAT)
+		GemRB.DispelEffect(pc, "ScriptingState", HIT_STAT - 156)  # old saves
 		print("[DSPsionics] Player%d met %d psionic attack(s) with defence %d" % (pc, new, d))
 		if mode:
 			cur, mx = GetPSP(pc)
@@ -331,6 +333,15 @@ def _fist(pc):
 	if GemRB.GetCombatDetails(pc, 0)["Slot"] == FIST_SLOT:
 		GemRB.SetEquippedQuickSlot(pc, NO_WEAPON)
 	print("[DSPsionics] Player%d's fist is now fistweap.2da row %d" % (pc, row))
+
+
+def _consume_check(pc, spl, passed):
+	"""DS2 monster Blast reuses the last actual check, never a newly readied roll."""
+	roll = _roll.pop(_roll_key(pc, spl), 0)
+	if GemRB.HasResource("DSMN300", RES_SPL):
+		if GemRB.GetVar(CHECK_VAR) == 1:
+			roll = GemRB.GetVar(ROLL_VAR) or FORCED_ROLL
+		GemRB.SetGlobal("DSPSLAST", "GLOBAL", roll if passed else 0)
 
 
 def _passes(pc, spl):
@@ -439,6 +450,8 @@ def _maintain(pc, cur, now):
 		if not _up(pc, spl):
 			del _kept[key]                             # expired or dispelled
 			_given.pop(key, None)
+			if spl == SHARE_SPL:
+				GemRB.SetGlobal(LOAN_VAR % pc, "GLOBAL", 0)
 		elif cur >= _maint(spl):
 			cur -= _maint(spl)
 			_kept[key] = now + ROUND_SECS
@@ -454,36 +467,60 @@ def _maintain(pc, cur, now):
 
 def _halves(slot):
 	"""How many Borrowed halves of Share Strength party member `slot` holds."""
+	return _untagged(slot) + sum(_up(slot, LOAN_SPL % i) for i in range(1, 7))
+
+
+def _untagged(slot):
 	return GemRB.CountEffects(slot, "", BORROWED, -1, "", BORROWED_SPL)
 
 
 def _drop_share(pc):
-	"""End the Borrowed half of the Share Strength `pc` dropped: on its recorded target, or (none recorded) on
-	every party member unless another party member keeps the power up too."""
-	t = _given.pop((pc, SHARE_SPL), None)
-	if t is not None:
-		targets = [t]
-	elif any(k[1] == SHARE_SPL for k in _kept):
-		print("[DSPsionics] Player%d's Share Strength target is unknown and another caster keeps it up" % pc)
-		targets = []
+	"""Remove only this lender's source, including when the game has just been loaded."""
+	_given.pop((pc, SHARE_SPL), None)
+	loan = GemRB.GetGameVar(LOAN_VAR % pc)
+	if loan:
+		source = LOAN_SPL % loan
+		GemRB.SetGlobal(LOAN_VAR % pc, "GLOBAL", 0)
+	elif any(spl == SHARE_SPL and not GemRB.GetGameVar(LOAN_VAR % s) for s, spl in _kept):
+		return  # ambiguous legacy bonuses, wait for the last untagged lender
 	else:
-		targets = [s for s in range(1, GemRB.GetPartySize() + 1) if _halves(s)]
-	for t in targets:
-		if _halves(t):
-			GemRB.RemoveEffects(t, BORROWED_SPL)
+		source = BORROWED_SPL
+	for t in range(1, GemRB.GetPartySize() + 1):
+		if _up(t, source):
+			GemRB.RemoveEffects(t, source)
 			print("[DSPsionics] Player%d's Share Strength ends on Player%d" % (pc, t))
 
 
 def _track_shares():
-	"""Record which party member got the Borrowed half of a kept-up Share Strength with no target recorded yet."""
-	now = {s: _halves(s) for s in range(1, GemRB.GetPartySize() + 1)}
-	for s in [s for s in now if now[s] > _borrowed.get(s, now[s])]:
-		open_ = [k for k in _kept if k[1] == SHARE_SPL and k not in _given]
-		if open_:
-			_given[open_[0]] = s
-			print("[DSPsionics] Player%d shares Strength with Player%d" % (open_[0][0], s))
-	_borrowed.clear()
-	_borrowed.update(now)
+	"""Tag the whole batch together, since RemoveEffects clears every copy of the initial source."""
+	pending = [k for k in _kept if k[1] == SHARE_SPL and k not in _given]
+	if not pending:
+		return
+	party = range(1, GemRB.GetPartySize() + 1)
+	unmatched = []
+	for key in pending:
+		loan = GemRB.GetGameVar(LOAN_VAR % key[0])
+		if loan:
+			_given[key] = next((s for s in party if _up(s, LOAN_SPL % loan)), None)
+		else:
+			unmatched.append(key)
+	if not unmatched:
+		return
+	targets = [s for s in party for _ in range(_untagged(s))]
+	if not targets or len(targets) != len(unmatched) or len(set(targets)) != 1:
+		return  # no unique match (e.g. old save with several different borrowers)
+	t = targets[0]
+	reserved = {GemRB.GetGameVar(LOAN_VAR % pc) for pc, spl in _kept if spl == SHARE_SPL}
+	free = [i for i in range(1, 7) if i not in reserved and not any(_up(s, LOAN_SPL % i) for s in party)]
+	if len(free) < len(unmatched):
+		return
+	GemRB.RemoveEffects(t, BORROWED_SPL)
+	for key, loan in zip(unmatched, free):
+		pc = key[0]
+		GemRB.ApplySpell(t, LOAN_SPL % loan, pc)
+		GemRB.SetGlobal(LOAN_VAR % pc, "GLOBAL", loan)
+		_given[key] = t
+		print("[DSPsionics] Player%d shares Strength with Player%d" % (pc, t))
 
 
 def _drop_depleted(pc, spl):
@@ -535,14 +572,14 @@ def Update(pc):
 		if ready < lp:
 			cur -= cost * (lp - ready)
 			spent = True
-			_roll.pop(_roll_key(pc, spl), None)
+			_consume_check(pc, spl, True)
 			if _maint(spl) > 0:
 				_kept[key] = now + ROUND_SECS
 			print("[DSPsionics] Player%d cast %s: -%d PSP, %d/%d left" % (pc, spl, cost, max(cur, 0), mx))
 		if fready < lf:
 			cur -= cost // 2 * (lf - fready)
 			spent = True
-			_roll.pop(_roll_key(pc, spl), None)
+			_consume_check(pc, spl, False)
 			print("[DSPsionics] Player%d failed the check of %s: -%d PSP, %d/%d left" % (pc, spl, cost // 2, max(cur, 0), mx))
 		if ready > lp or fready > lf:
 			refill = True
@@ -591,7 +628,7 @@ def Tick():
 
 
 def _rank_vars(pc):
-	return [RANK_VAR % (pc, pid) for pid in sorted({c[0] for c in Costs().values()})]
+	return [LOAN_VAR % pc] + [RANK_VAR % (pc, pid) for pid in sorted({c[0] for c in Costs().values()})]
 
 
 def _forget():
@@ -601,8 +638,6 @@ def _forget():
 	_roll.clear()
 	_kept.clear()
 	_given.clear()
-	_borrowed.clear()
-	_hits.clear()
 	_sources.clear()
 
 
@@ -616,5 +651,5 @@ def Install():
 	DSSlots.Reset()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS)
+		DSTimers.Repeat(Tick, TICK_MS)
 	print("[DSPsionics] installed")

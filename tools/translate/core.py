@@ -60,7 +60,7 @@ def effect_name(oid):
 
 
 def missile_name(oid):
-    return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
+    return f'D1M{oid:05d}'         # flight BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
 
 
 def guard_call_region(dlg, chunk, entry):
@@ -357,6 +357,13 @@ def order_actions(acts):
         stays = 'DestroySelf()' not in a or \
             m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
         (first if stays else last).append(a)
+    # Fields of Draj (GPL 60). Stop the following serf and remove him while
+    # the party is still in the area. White Sands creates its own DS259.
+    if GAME == 'ds1' and any(a.startswith('ActionOverride(Player1,LeaveAreaLUA("D1RG0A",') for a in first):
+        for a in last:
+            if a.removesuffix(CULLED) == 'ActionOverride("DS259",DestroySelf())':
+                last.remove(a)
+                return ['ClearActions("DS259")', a] + first + last
     return first + last
 
 
@@ -3217,6 +3224,38 @@ def nextto_formula(ins, env, chunk):
         if (is_party(a) and is_owner(b)) or (is_owner(a) and is_party(b)):
             return ('const', True)
     return range_formula(ins, '<=', 1, env, chunk)
+
+
+def alarm_sight(ch, k, env, condition):
+    """DS1 GPL 137@0f34. Return the distinct OTHER values reaching the alarm.
+
+    The eager pair tests 88 then 37. Partition by the last hit, since a miss
+    leaves OTHER alone. Only two misses fall through to the separate 90 IF.
+    Save the selection across script joins and dialog register pruning because
+    gpl.OBJECTS rewrites 10b0 to read the speaker for the other entry points.
+    """
+    test = ch.ins[k + 1]
+    remaining = ('const', True)
+    ways = []
+    for call in reversed(_calls_in(ch.ins[k].args[0])):
+        # A search excludes its source. There is just one templar in the
+        # pens. Asking the runtime to measure DS37 against itself here would
+        # cut the eager pair in half and lose the source of the 88 test.
+        if env.get('_regid12') == 37 and obj_id(unwrap(call.args[1]), env, 137) == 37:
+            continue
+        hit = condition(('call', call), test)
+        if hit is None:
+            return None
+        found = dict(env)
+        clobber_registers(('call', call), found)
+        found['_alarm_other'] = found['_regid8']
+        ways.append((ch.false_target(test), found, simplify(('and', [remaining, hit]))))
+        remaining = simplify(('and', [remaining, negate(hit)]))
+        if remaining == ('const', False):
+            break
+    previous = env.get('_alarm_other', env.get('_regid8'))
+    ways.append((test.addr + test.size, {**env, '_alarm_other': previous}, remaining))
+    return [way for way in ways if way[2] != ('const', False)]
 
 
 def get_los_formula(ins, env, chunk):
@@ -6629,12 +6668,15 @@ def follow_var(oid):
     return f'OF{oid}'
 
 
-def follow_walk(tgt):
-    """Action that walks the actor after `tgt` for DS FOLLOW. Not MoveToObject: its path search ends on the target's own
-    cell, which a walking target covers and nobody may bump, so every search fails after going over the whole map,
-    again every other tick (DS2 D2RG01's road patrol: 4 escorts, 0.4 s a tick; with this action 2 ms). The search of
-    MoveToObjectFollow ends within reach of the target. It follows a target that left the area to an exit."""
-    return f'MoveToObjectFollow({tgt})'
+def follow_walk(tgt, *, walking=False):
+    """Walk one leg of FOLLOW to the leader's current position. On 0.9.6 a moving
+    target makes MoveToObjectFollow repath every other tick, taking the walker
+    back to the centre of its own cell at corners. MoveToObjectCore with
+    int0=1 releases the action after one request, leaving the path running.
+    Leave a walking actor on its path through a corner. A stationary actor
+    already spent ticks setting up passage and may need a fresh attempt
+    on the next script pass if the sampled destination was blocked."""
+    return f'MoveToObjectOffset({tgt},[0.0],1)\n    SmallWait({12 if walking else 4})'
 
 
 def follow_walk_var(oid):

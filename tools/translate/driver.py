@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, struct, sys, time, zlib
+import collections, gc, json, os, re, struct, sys, time, weakref, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, buildslots, fli2mve, gff, gpl, gplir, items
 import paths
@@ -88,6 +88,7 @@ class Ctx:
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.clicks = {}              # click dialog name -> the creatures' oids (bafbuild; read by DialogBuilder.build)
         self.click_next = {}          # placed object -> the usable creature its USE makes of it (actions, TRANSFORM)
+        self.idle_next = {}           # the same for its idle handler (actions._made_of_idle)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self.talker_clicks = {}       # talker oid -> [(U/K, handler number, UC<oid> mark)]: [Use]/[Look] replies
         self._chunks = {}
@@ -118,6 +119,7 @@ class Ctx:
         self.call_names = set()
         self.talk_regions = {}        # talk dialog name -> {region whose MAS gives it: {oid}} (translate_regions)
         self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
+        self.later_dialogs = {}       # placed oid -> talk dialogs its region's scripts give it besides the ARE one (DS2)
         self.dialog_given = set()     # (object id, or a dialog name for its speakers; the dialog it is given): note_cells
 
     def song_for_track(self, track):
@@ -542,6 +544,50 @@ def talk_triggers(gpldata, rid):
     return out
 
 
+def branch_talks(gpldata, rid, game):
+    """{oid: [(chunk, offset, trigger, at start)]} for the objects a region's MAS gives one talk handler in the IF branch
+    of a gflag test and another in its ELSE (DS2 MAS 57@0x0418: the miners 274 and 276). `trigger` is the BAF test of the
+    branch, `at start` whether it holds in a new game (the flag is 0). DS2 only: DS1's one such object (118, region 03)
+    is task ds1-talk-by-branch."""
+    if game != 'ds2' or rid not in gpldata.types.get('MAS ', {}):
+        return {}
+    ins, found, acc = gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), gpl.field_types(gpldata)), {}, None
+    inside = []                                # the open tests: [flag, value, held, IF address]; None: another test
+    for i in ins:
+        if i.name == 'ACCUM':
+            acc = i.args[0]
+        elif i.name == 'IF':
+            flag = acc[0] == 'bin' and len(acc[1]) == 3 and acc[1][1] == '==' \
+                and acc[1][0][:2] == ('var', 'gflag') and acc[1][2][0] == 'num'
+            inside.append([acc[1][0][2], acc[1][2][1], True, i.addr] if flag else None)
+        elif i.name == 'ELSE' and inside and inside[-1]:
+            inside[-1][2] = False
+        elif i.name == 'ENDIF' and inside:
+            inside.pop()
+        elif i.name == 'CREATE_TALKTO_TRIGGER' and inside and inside[-1]:
+            (off, ch, who), (n, v, held, at) = i.args, inside[-1]
+            if off[0] == 'num' and ch[0] == 'num' and who[0] == 'name':
+                trig = f'{"" if held else "!"}Global("{C.var_name("gflag", n, 0)}","GLOBAL",{v})'
+                found.setdefault((who[1], at), {})[held] = (ch[1], off[1], trig, (v == 0) == held)
+    return {oid: list(b.values()) for (oid, _at), b in found.items()
+            if len(b) == 2 and b[True][:2] != b[False][:2]}
+
+
+def talk_choices(gpldata, oid):
+    """The talk handlers {(chunk, offset)} any script of the game registers for object `oid`."""
+    if gpldata not in _TALKS:
+        found = _TALKS[gpldata] = {}
+        for tag in ('MAS ', 'GPL '):
+            for n in gpldata.types.get(tag, {}):
+                for i in gplir.decode(gpl.chunk(gpldata, tag, n), gpl.field_types(gpldata)):
+                    if i.name == 'CREATE_TALKTO_TRIGGER' and [a[0] for a in i.args] == ['num', 'num', 'name']:
+                        found.setdefault(i.args[2][1], set()).add((i.args[1][1], i.args[0][1]))
+    return _TALKS[gpldata].get(oid, set())
+
+
+_TALKS = weakref.WeakKeyDictionary()           # GFF -> {oid: {(chunk, offset)}} (talk_choices)
+
+
 def _reached(b, roots):
     """The states a root reaches, all that is written: a dropped alternative (core.unsat in merge_alts) or a root cloned
     with pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)."""
@@ -551,6 +597,34 @@ def _reached(b, roots):
             if t['next'] != END and t['next'] not in seen:
                 seen.add(t['next']); todo.append(t['next'])
     return seen
+
+
+def _grate_fields(states, ctx):
+    """GPL 313 USE. GetStat(Myself,179) identifies 5870 but loses its placement.
+    Keep the original expression for the first grate and co-speaker 5869.
+    Only field 7 of the speaker changes, never OTHER after 5869 transforms."""
+    copies = {f'Name("DS5870_{k}",Myself)': f'F7_5870_{k}' for k in range(2, 7)}
+    for state in states:
+        exits = []
+        for t in state['trans']:
+            exprs = {}
+            for i, action in enumerate(t['actions']):
+                if m := re.fullmatch(r'SetToken\("DSOP",(@\d+)\)', action):
+                    expr = ctx.string_text(m[1]) or ''
+                    if 'f(7,id(0))' in expr or 'put(7,id(0),' in expr:
+                        exprs[i] = expr
+            if not exprs:
+                exits.append(t)
+                continue
+            tail = '\n' + t['trigger'] if t['trigger'] else ''
+            for test, var in copies.items():
+                actions = t['actions'].copy()
+                for i, expr in exprs.items():
+                    code = expr.replace('f(7,id(0))', f'g({var})').replace('put(7,id(0),', f'let({var},')
+                    actions[i] = f'SetToken("DSOP",{ctx.string_ref(code)})'
+                exits.append(dict(t, trigger=test + tail, actions=actions))
+            exits.append(dict(t, trigger='\n'.join('!' + test for test in copies) + tail))
+        state['trans'] = exits
 
 
 def dialog_source(b: DialogBuilder, todo_lines=()):
@@ -602,6 +676,8 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    if C.GAME == 'ds2' and b.name == 'G3130243':
+        _grate_fields(out, b.ctx)
     if C.GAME == 'ds1' and b.name == 'S0170660':
         _bottle_wind(out)
     if C.GAME == 'ds1' and b.name == 'S06238BE':
@@ -610,6 +686,8 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         for state in out:
             for transition in state['trans']:
                 if transition['next'] is None:
+                    state['text'] = state['text'].replace(
+                        'Feel free to continue playing the game.', 'Continue to the main menu.')
                     transition['actions'].append('TextScreen("DSEND")')
     return out
 
@@ -745,6 +823,11 @@ def translate_regions(ctx, regions, src_dir):
             assign[rid][oid] = ctx.request_dialog(ch, off)
             ctx.speakers.setdefault(assign[rid][oid], set()).add(oid)
             ctx.talk_regions.setdefault(assign[rid][oid], {}).setdefault(rid, set()).add(oid)
+        for oid, talks in branch_talks(ctx.g, rid, ctx.game).items():
+            for ch, off, _trig, at_start in talks:       # the rest: bafbuild.copy_talk_blocks, when the flag changes
+                ctx.later_dialogs.setdefault(oid, set()).add(C.dlg_name(ch, off))
+                if at_start:
+                    assign[rid][oid] = C.dlg_name(ch, off)
         todo_lines = drain(ctx, src_dir, stats, reasons)
         with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(todo_lines) + '\n')

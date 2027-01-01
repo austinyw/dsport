@@ -645,7 +645,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
             pals = spawnpal.Palettes(g, every)
             homes = pals.homes()
-            ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+            hosts = {} if game == 'ds1' else None
+            ctx.spawn_regions = spawnpal.spawn_regions(src, homes, hosts)
             for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
                 ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
@@ -654,6 +655,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                spawnpal.ds1_tints(ctx, ab, pals, homes, hosts, obj_scripts, src)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             else:              # DS2's Dustdevil and the imported summoning spells
@@ -682,9 +684,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
+            if game == 'ds2':
+                import dscombat
+                shell = ''.join(dscombat.shell_blocks(f'Player{n}') for n in range(1, 7))
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
                 [dsdeath.down_blocks(), missilerange.blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
-                 actions.award_blocks()]))
+                 actions.award_blocks()] + ([shell] if game == 'ds2' else [])))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
@@ -967,13 +972,13 @@ def compile_game(lay=paths.DS1):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
     if lay.name in ('ds1', 'ds2'):
-        # The demo omits both channels. GemRB leaves missing channels silent even
-        # with SFX at 100. Match shared/sndchann.2da for op 174 and PRO sounds.
+        # Match shared/sndchann.2da for GPL PlaySound (CHARACT0), opcode 174
+        # and DS1 projectile sounds. Missing rows stay silent even at SFX 100.
         channel_path = os.path.join(lay.ovr, 'sndchann.2da')
         with open(channel_path, encoding='ascii') as channels:
             rows = channels.read().split('#', 1)[0].rstrip()
         with open(channel_path, 'w', encoding='ascii', newline='\r\n') as channels:
-            channels.write(rows + '\nHITS        100\n')
+            channels.write(rows + '\nCHARACT0    100\nHITS        100\n')
             if lay.name == 'ds1':
                 channels.write('MISSILE     100\n')
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
@@ -1066,6 +1071,17 @@ def compile_game(lay=paths.DS1):
         import dscombat
         sgame = 'ds2' if lay.name == 'ds2' else 'ds1'
         timed_encounters.copies(sgame, lay.ovr, strref)
+        if sgame == 'ds1':
+            # REQUEST 14 only. Copy after script and name resolution so the fighters
+            # keep their AI, inventory and death variables, including both sligs.
+            for oid, ref in actions.BOUT_CRE.items():
+                source = os.path.join(lay.ovr, cre_name(oid) + '.CRE')
+                if os.path.exists(source):  # partial builds can omit the arena
+                    with open(source, 'rb') as f:
+                        fighter = bytearray(f.read())
+                    fighter[0x10] |= 0x02  # MC_REMOVE_CORPSE
+                    with open(os.path.join(lay.ovr, ref + '.CRE'), 'wb') as f:
+                        f.write(fighter)
         assert open(dscombat.out_path(sgame), encoding='utf-8').read() == dscombat.baf(sgame), \
             'DSCOMBAT.baf is stale: run tools/dscombat.py'
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)

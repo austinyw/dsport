@@ -55,6 +55,11 @@ def table(area, at, crop, gmap, etab, parts):
                 x, y = ((a[k] // p.proj.scale + o) // CELL for k, o in zip('xy', p.proj.crop))
                 away.setdefault(a['oid'], []).append(f"{a.get('script_name') or 'DS%d' % a['oid']}.{x}.{y}")
     out += [f'A{o} ' + ','.join(c) for o, c in sorted(away.items())]
+    if area.name.startswith('D1'):
+        # MapControl converts even clicks in the margins of a centred MOS.
+        # Use the actual WED bounds, including on areas cut from the region.
+        w, h = area.wed_spec[:2]
+        out.append(f'MAPSIZE {w * 64}.{h * 64}')
     return '\n'.join(out) + '\n'
 
 

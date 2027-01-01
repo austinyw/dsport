@@ -545,6 +545,7 @@ def _alarm(r, me, copies, *geometry):
 
 def _called(oid, copies):
 	"""The living `copies` (as in _each) that wear the id now: Run gives each of them the actions. -> how many"""
+	_given_back.extend(c[1][1] for c in copies[1] if "_P" in c[1][1])
 	_each_names.extend(c[1][1] for c in copies[1] if _there(c[1][1]) and _is('CheckStat("%s",%d,179)' % (c[1][1], Eval(oid))))
 	return len(_each_names)
 
@@ -1123,7 +1124,7 @@ def _class_code(who, k, *levels):
 	name, levels = _names(who)[0], [Eval(v) for v in levels]
 	left = [cid for cid in CLASSES if _is_class(name, cid, 0)]
 	element = 0
-	if (3 in left or 11 in left) and _ds2_player(name):
+	if (3 in left or 11 in left or RANGER in left) and _ds2_player(name):
 		import DSSpellbook, DSSlots
 		pc = int(name[6:])
 		DSSlots.Check()
@@ -1137,7 +1138,7 @@ def _class_code(who, k, *levels):
 	for i, level in enumerate(levels[:k + 1]):
 		cid = next((c for c in left if level and _is_class(name, c, level - 1) and not _is_class(name, c, level)), None)
 		if i == k:
-			if element and cid in (3, 11):
+			if element and cid in (3, 11, RANGER):
 				return CLASSES[cid][0] + element.bit_length() - 1
 			return CLASSES[cid][0] if cid else 0
 		if cid:
