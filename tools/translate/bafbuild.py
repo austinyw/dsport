@@ -5722,6 +5722,7 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
 
 
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
+FOLLOW_REPATH_RANGE = 53                       # include the westward turn in ds2_follow_corner
 
 
 def follow_ghost(on):
@@ -5799,8 +5800,12 @@ def follow_blocks(ctx, oid):
             if not mates:
                 # Already walking through others. Jumping to our own spot again
                 # interrupts the old path before the next search can replace it.
-                out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\nTHEN\n'
-                        f'  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
+                moving = f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\n'
+                # A distant walker can finish its current leg. Closer in,
+                # renew before a turn leaves it stuck at the old destination.
+                out += (f'{moving}  !Range({tgt},{FOLLOW_REPATH_RANGE})\nTHEN\n'
+                        '  RESPONSE #100\n    SmallWait(4)\nEND\n'
+                        f'{moving}THEN\n  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
     if out and not mates:
