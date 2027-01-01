@@ -370,6 +370,26 @@ def _near(*args):
 	return min((_distance(a, b) for b in bs), default=ABSENT)
 
 
+def _grate(source, oid, *geometry):
+	"""GPL 15: select the grate within RANGE < 3 before the movement handler resumes."""
+	walker = _objects(source, *geometry)
+	if not walker:
+		return ABSENT
+	# Cellmap and bafbuild.own_count_blocks both number copies in ETAB order.
+	distance, copy = min(((_distance(walker[0][0], cell), i)
+		for i, cell in enumerate(_cells("O%d" % oid))), default=(ABSENT, -1))
+	if distance < 3:
+		whose, flags = "C7_%d" % oid, "F7_%d" % oid
+		old = GemRB.GetGameVar(whose)
+		if old and old != copy + 1:
+			# Save even a change made since the last info point script pass.
+			GemRB.SetGlobal("%s_%d" % (flags, old - 1), "GLOBAL", GemRB.GetGameVar(flags))
+			GemRB.SetGlobal(flags, "GLOBAL", GemRB.GetGameVar("%s_%d" % (flags, copy)))
+		# As on first LOOK, keep any initial flags until there is an owner.
+		GemRB.SetGlobal(whose, "GLOBAL", copy + 1)
+	return distance
+
+
 def _blocked():
 	"""The cells that block sight now: GMAP 0x80, and the shut doors."""
 	out = set()
@@ -773,11 +793,15 @@ def _put(f, oid, v):
 	return v
 
 
-def _face(who):
+def _face(who, iso=False):
 	"""DS facing (0-7 clockwise from north) of an object, as core.ds2_facing_of."""
 	name = _names(who)[0]
 	for o in range(16):
 		if _is("IsRotation(%s,%d)" % (name, o)):
+			if iso:
+				# Invert areaproj.vec on each IE heading (X,Y), then round
+				# (X + 2Y, 2Y - X) to the nearest clockwise DS octant.
+				return (3, 3, 4, 4, 5, 6, 6, 7, 7, 7, 0, 0, 1, 2, 2, 3)[o]
 			d = (o - 8) % 16
 			lo, hi = d // 2, (d // 2 + 1) % 8
 			return lo if d % 2 == 0 or lo % 2 == 0 else hi
@@ -1332,6 +1356,7 @@ FUNCS = {
 	"g": Global,
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
+	"walkface": lambda who: _face(who, True),
 	"has": _has, "worn": _worn, "items": _items, "sold": _sold, "things": _things, "thing": _of_thing, "award": _award, "skill": _skill, "side": _side, "state": _state, "stock": _stock, "strip": _strip, "let": _let,
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage, "hold": _hold, "snap": _snap,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
@@ -1346,6 +1371,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
+	"grate": _grate,
 	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
 }
 
