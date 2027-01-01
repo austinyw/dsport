@@ -361,9 +361,11 @@ def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
 
 
 def spell_flight_bam(objex, oid, pal):
-    """DS1 Magic Missile and Fireball have nine groups of frames from north through east to south.
+    """DS1 directional spells have nine groups of frames from north through east to south.
     PRO Aim 9 wants south through west to north, then GemRB mirrors those cycles for east."""
     chunk = objex.get('BMP ', struct.unpack_from('<H', objex.get('OJFF', oid), 12)[0])
+    if oid == 8111:
+        return missile_bam(objex, oid, pal)
     count, remainder = divmod(dsimg.frame_count(chunk), 9)
     assert count and not remainder
     frames, cycles = [], []
