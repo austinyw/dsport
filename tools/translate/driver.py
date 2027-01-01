@@ -603,7 +603,7 @@ def _grate_fields(states, ctx):
     """GPL 313 USE. GetStat(Myself,179) identifies 5870 but loses its placement.
     Keep the original expression for the first grate and co-speaker 5869.
     Only field 7 of the speaker changes, never OTHER after 5869 transforms."""
-    copies = {f'Name("DS5870_{k}",Myself)': f'F7_5870_{k}' for k in range(2, 7)}
+    copies = {f'Name("DS5870_{k}",Myself)': f'F7_5870_{k}' for k in range(2, 8)}
     for state in states:
         exits = []
         for t in state['trans']:

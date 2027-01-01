@@ -991,7 +991,7 @@ def _grate_attack(text, actor):
         if '"PA5870_1' not in block and '"F7_5870"' not in block:
             return block
         blocks = []
-        for k in range(1, 7):
+        for k in range(1, 8):  # six placements plus GPL 313's replacement for 5869
             name = _name(5870, k)
             copy = block.replace('PA5870_1', f'PA5870_1C{k}').replace('F7_5870', 'F7_' + name[2:])
             if actor:
