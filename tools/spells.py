@@ -269,6 +269,7 @@ DS2_MISSILE_AREAS = (23, 28, 33, 44, 59, 70, 84, 91, 94, 151)
 DS2_FIRE_WALLS = {(55, 42021, 56021): 'DSFW312', (55, 35041, 35047): 'DSFW317L',
                   (55, 63040, 63047): 'DSFW317R', (208, 69037, 74042): 'DSFW164'}
 DEATH_FOG = 'DSFOG008'
+FOG_FIELDS = {k: f'DSFOG8{k}' for k in range(1, 5)}
 MISSILE_MAX_LEVEL = 10
 MISSILE_CASTER, MISSILE_CASTER_CRE = 'DSMISSC', 'D1MISSC'     # who casts it: an invisible helper (build_game.py)
 # The helper goes by itself: core.order_actions moves the DestroySelf lines of a list to its end, where the name finds only
@@ -307,7 +308,12 @@ def missile_spls():
         fx = dmg(2, 6, 10, 'fire') if sid == 55 else dmg(4, 4, 10, 'fire')
         made[name] = sub_spl(-1, [fx], 4 if sid == 55 else 5, pro_value(names.index(name)) + 1,
                              WIZARD if sid == 55 else PRIEST)
-    made[DEATH_FOG] = sub_spl(-1, [dmg(12, 2, kind='acid')], 6, pro_value(names.index(DEATH_FOG)) + 1, WIZARD)
+    # Roll once on the helper at the fog centre, before any targets are selected.
+    pick = rolled(4, lambda k: dict(op=148, p1=0, p2=1, timing=1, dur=0, tgt=1,
+                                    res=FOG_FIELDS[k], resist=NO_RESIST))
+    made[DEATH_FOG] = sub_spl(-1, pick, 6, kind=WIZARD)
+    for name in FOG_FIELDS.values():
+        made[name] = sub_spl(-1, [dmg(12, 2, kind='acid')], 6, pro_value(names.index(name)) + 1, WIZARD)
     return made
 
 
@@ -1548,11 +1554,17 @@ def projectiles(game='ds1'):
     if game == 'ds2':
         import math
         for (_, a, b), name in DS2_FIRE_WALLS.items():
-            # Face from a to the midpoint. PEF_WALL's trigger extent runs along that facing.
-            length = math.dist(divmod(a, 1000), divmod(b, 1000)) + 1
-            out.append((name, 'W', 16, 0, round(length * 16), 0))
-        # GPL 8 gives Death Fog twice the same cell. One cell, 10 + mean d4 rounds rounded down.
-        out.append((DEATH_FOG, 'W', 16, 12, 16, 0))
+            # Project the endpoint vector onto the helper's facing before SetupWall compresses y.
+            # Include half a cell at either end. Template 22 is 60 sixteenths across.
+            x, y = divmod(b - a, 1000)
+            c, s = (math.sqrt(.5),) * 2 if x and y else (1, 0) if x else (0, 1)
+            along = (x * c + y * s / .75) * 16
+            across = 60 / math.hypot(s, .75 * c)
+            rounds = {'DSFW312': 19, 'DSFW317L': 12, 'DSFW317R': 12, 'DSFW164': 20}[name]
+            out.append((name, 'W', round(across), rounds, round(along + 16), 0))
+        # Template 46, coincident endpoints. One row across the south-facing helper.
+        for k, name in FOG_FIELDS.items():
+            out.append((name, 'W', 60, 20 + k, 16, 0))
     return out
 
 
