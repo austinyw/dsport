@@ -7128,6 +7128,9 @@ def translate_inits(ctx, regions, src_dir):
                                                        'hosted on the area, but its object is a creature')))
     ctx.late_creature_hosts = late
     print(f'[bafbuild] handlers of creatures hosted on the area: {len(late)}')
+    for (kind, where), bl in blocks.items():      # before its USE and LOOK, which went with the object
+        if kind == 'click' and where[1] in ctx.idle_next:
+            bl.append((-3.2, click_next_blocks(where[1], ctx.idle_next[where[1]], CLICK_ARRIVE)))
     # `actors` was taken before the handlers ran: creatures their CLONE/TRANSFORM made (e.g. 209, 232, kept
     # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):

@@ -715,7 +715,13 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
+            # Empty pedestal and unpulled lever. Other objects (e.g. fan 1302)
+            # can use frame zero for animation even with two SCMD states.
+            pics = doors.scenery_frames(self.g, oid) if self.g.ds2 and oid in (3220, 5878) else None
+            rest, rhx, rhy = pics[1] if pics else (0, xo, yo)
+            if rest:
+                xo, yo = rhx, rhy
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), frame=rest, cycle=cycles)
             if not variant:
                 self.statics[oid] = (anim_id, (xo, yo))
         atype = 3
