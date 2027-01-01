@@ -7,6 +7,7 @@
 # loaded games. Timing 8 stays in the queue and survives death/rest/dispel like timing 9, but Effect::Persistent
 # returns false so it is not written to the save's v1 CRE (which drops SourceRef and broke RemoveEffects on load).
 import GemRB
+import DSTimers
 
 TICK_MS = 500
 SOURCE = "DSDIFP"
@@ -65,4 +66,4 @@ def Install():
 	_has.clear()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS, -1)
+		DSTimers.Repeat(Tick, TICK_MS)
