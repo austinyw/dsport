@@ -2500,10 +2500,18 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if (C.GAME, chunk, ins.addr) == ('ds1', 62, 0x1AB1):
+            # The genie's bottle has no actor or ground marker. The following
+            # TAKE removes DI30029 from the party on every farewell path.
+            return [], None
         if (C.GAME, chunk, ins.addr) == ('ds2', 101, 0x058B) and env.get('_usewith_item') == 3222:
             # The pedestal's TAKE at 057e already consumed the carried bust. Only the ground placement
             # path (GPL 99@007c) needs to remove a pile. A live DS3222 mark here belongs to another bust.
             return [], None
+        if (C.GAME, chunk, ins.addr) == ('ds1', 17, 0x05F6):
+            # Tara's room (1C) has just one 1106, south of the fixed wind effect.
+            import doors
+            return [f'AmbientActivate("{doors.picture_name(1106)}",0)'], None
         if C.GAME == 'ds2' and (chunk, ins.addr) in TAKEN:
             return [f'SetGlobal("{taken_var(TAKEN[chunk, ins.addr])}","GLOBAL",1)'], None
         who, reg, x, y = ins.args[:4]

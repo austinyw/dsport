@@ -547,7 +547,8 @@ def head():
 
 def _read(p):
     try:
-        return json.load(open(p, encoding='utf-8'))
+        with open(p, encoding='utf-8') as stamp:
+            return json.load(stamp)
     except (OSError, ValueError):
         return None
 
