@@ -701,6 +701,7 @@ def ds2_subs():
     out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
     # Spend the cloak on its wearer at cast time, even if the hitter saves.
     out['D2FRIGHT'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP169')), cond(24, 3 * ROUND)]
+    out['D2END198'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP198'))]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (DS2_MAX_LEVEL // 2) + 1):
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
@@ -898,11 +899,11 @@ DS2_SPELLS = {
     178: ('Magma Blade', PRIEST, 4, -1, False,
           lambda L: conjured('DI06979', FIGHT // ROUND)),
     182: ('Quench Fire', PRIEST, 4, 120, True,
-          lambda L: [buff(30, L * ROUND, p1=100)]),
+          lambda L: cond_spls()[cond_res(19, False)]),
     185: ('Protection from Weather', PRIEST, 4, -2, True,
-          lambda L: [buff(37, 6 * L * TURN, p1=6)]),
+          lambda L: [buff(459, 6 * L * TURN, p1=6, p2=WEATHER_SCHOOL)]),
     186: ('Intensification of Weather', PRIEST, 4, -2, True,
-          lambda L: [cond(37, 6 * L * TURN, p1=-20)]),
+          lambda L: [cond(459, 6 * L * TURN, p1=-100, p2=WEATHER_SCHOOL)]),
     188: ('Soothe', PRIEST, 4, -2, False,
           lambda L: [hp(0, 0, 1), buff(54, ROUND, p1=-1)]),
     194: ('Crumble', PRIEST, 5, 0, True,
@@ -1570,7 +1571,8 @@ DS2_IMPORT = {
     197: ('Deflection', PRIEST, 5, -1, True,
           lambda L: [buff(83, (10 + L) * ROUND, p2=WEAPON_PRO[1])]),
     198: ('Dispel Evil', PRIEST, 5, -2, True,
-          lambda L: [buff(0, L * ROUND, p1=7)]),
+          lambda L: [dict(buff(177, L * ROUND), res='D2AC198', special=1),
+                     *(dict(buff(op, L * ROUND), res='D2HIT198') for op in (248, 249))]),
     200: ('Insect Plague', PRIEST, 5, 1440, True, lambda L: [buff(24, ROUND)]),
     201: ('Iron Skin', PRIEST, 5, -2, False, ITEM_SPELLS['ds2'][201][1]),
     203: ('Quicksand', PRIEST, 5, 180, True, lambda L: stuck(ROUND)),
@@ -1886,6 +1888,12 @@ def feature(e, level):
                        special)
 
 
+# Private primary type for saves against magical storms and winds. Secondary
+# type remains available for spell turning and scripted missiles.
+WEATHER_SCHOOL = 10
+DS2_WEATHER = {44, 174, 206, 223, 224, 227}
+
+
 def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False, resisted=False):
     """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
     by default `game` (game 'psi', the psionic powers, is built into either; by default DS1). `at`: one header, which
@@ -1901,6 +1909,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
     struct.pack_into('<H', hdr, 0x1c, kind)
+    if game == 'ds2' and sid in DS2_WEATHER:
+        struct.pack_into('<H', hdr, 0x25, WEATHER_SCHOOL)
     if game == 'psi' or game == 'mons' and sid in MONS_PSI:   # secondary type: psionic-immune monsters block it
         hdr[0x27] = PSI_SECTYPE                                # (actors.py, 0xCD Protection:SecondaryType)
     if game == 'ds2' and sid in DS2_TURNABLE:
@@ -2028,18 +2038,43 @@ def describe(sid, game='ds1'):
         what = "Dismisses a summoned creature."
     if game == 'ds2' and sid == 169:
         what = "The first attacker to hit the recipient must save against spells or panic for 3 rounds."
+    if game == 'ds2' and sid == 182:
+        what = "Extinguishes ongoing burns on creatures in the area."
+    if game == 'ds2' and sid in (185, 186):
+        what = ("Gain +6 to saves" if sid == 185 else "On a failed spell save, lose saves") + (
+            " against magical storms and winds for 6 turns per level.")
     if game == 'ds2' and sid == 198:
-        what = "Improves Armor Class by 7 for 1 round per level."
+        what = "Improves Armor Class by 7 against summons for 1 round per level or until you hit a summon."
     if game == 'ds2' and sid == 43:
         what = ("For 2 rounds plus 1 round per level, you take half damage from fire and cold. "
                 "Nearby attackers take 1d8 fire damage when they hit you.")
     return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. {what}"
 
 
+def dispel_evil_eff(op, p1, p2, bonus=0, res=b''):
+    """EFF V2 for Dispel Evil. ACVsCreatureType reads the bonus from
+    Parameter3 (absent from SPL V1). Weapon effects also require an EFF."""
+    data = bytearray(0x110)
+    data[:16] = b'EFF V2.0' * 2
+    struct.pack_into('<5I', data, 0x10, op, 2, 5, p1, p2)
+    struct.pack_into('<H', data, 0x24, 1)
+    struct.pack_into('<H', data, 0x2c, 100)
+    struct.pack_into('<8s', data, 0x30, res)
+    struct.pack_into('<I', data, 0x60, bonus)
+    struct.pack_into('<I8s', data, 0x90, 2, b'DSSP198')
+    return data
+
+
 def write(ovr, strref, game='ds1'):
     """the game's spell files into `ovr`: DS1's (SPELLS) or DS2's (DS2_SPELLS, keyed by DS2 SPIN id)."""
     table = GAMES[game][0]
     if game == 'ds2':
+        # 177 special 1 puts 219 itself on the wearer. SEX 6 matches the
+        # same summons as splprot 68 on the outgoing weapon hit.
+        with open(os.path.join(ovr, 'D2AC198.EFF'), 'wb') as f:
+            f.write(dispel_evil_eff(219, 6, 7, bonus=7))
+        with open(os.path.join(ovr, 'D2HIT198.EFF'), 'wb') as f:
+            f.write(dispel_evil_eff(326, 0, 68, res=b'D2END198'))
         # DS2.EXE 0x5D1D1 returns the hit as fire. HitBy supplies no amount or
         # weapon class, so use a sword-sized roll and restrict it to close hits.
         with open(os.path.join(ovr, 'DSFIRE43.SPL'), 'wb') as f:
