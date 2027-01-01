@@ -1411,8 +1411,8 @@ RENAMED = re.compile(r'SetScriptName\("DS\d+(?:_\d+)?","(DS(\d+)_\d+)"\)')
 
 
 DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)')
-# Only item proxies. A body container or a new enemy can use the same offset action.
-ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
+# Item proxies and GPL 80's Body (GETXY(gname[6])). Other creature spawns can be enemies.
+DEATH_DROP = re.compile(r'CreateCreatureObjectOffset\("D1(?:I\d+|C05152)","DS(\d+)",\[')
 
 
 def copy_death_drops(text, names):
@@ -1425,7 +1425,7 @@ def copy_death_drops(text, names):
     for block in LOOP_BLOCK.finditer(text):
         guard, actions = block.groups()
         match = DROP_DEATH.search(guard)
-        if not match or 'Global("TU2976"' not in guard or match[1] not in ITEM_DROP.findall(actions):
+        if not match or 'Global("TU2976"' not in guard or match[1] not in DEATH_DROP.findall(actions):
             continue
         oid, dh = int(match[1]), match[2]
         if oid not in copies or 'SetGlobal("PU2976_' in actions:
