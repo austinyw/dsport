@@ -616,6 +616,19 @@ class InitBuilder:
 
     def cond(self, e, env, key, ins, actions):
         done = self.computed_result(env, key, ins)
+        if C.GAME == 'ds1' and key == ('GPL ', 17) and ins is not None and ins.addr == 0x0253:
+            # Lever 2243 (also pulled by 108). A converted wyvern can be
+            # the only living 160. Test the count saved before the cut.
+            if done is not None:
+                return ('or', [done, C.here_formula('"DS160"')])
+            if self.side_ret is not None:
+                raise _SideAbort
+            self.flush(env, actions)
+            actions.extend(renameloop.wyvern_alarm(self.ctx))
+            target = R.test_name(17, ins.addr)
+            actions.extend([f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'])
+            env['_rt'] = (key, ins.addr)
+            return None
         if done is not None:
             return done
         try:
@@ -3448,6 +3461,11 @@ class InitBuilder:
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
+            if (C.GAME, cid, ins.addr) == ('ds1', 17, 0x0350):
+                # The alias fans the 03fb orders out to all copies. Stamp the
+                # numbered ones too and end the walk or RANGE finds DS260 forever.
+                actions.extend(A._stamp(160, f'"{name}"') for name in renameloop.WYVERNS[1:])
+                actions.append('SetGlobal("L017F00","GLOBAL",0)')
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
