@@ -566,7 +566,9 @@ def write_dlg(states, flags=0) -> bytes:
     trans: [ {text: strref|None, trigger: str|None, actions: str|None, next: int|None (None=end),
               dlg: resref|None (external)} ]}.
     Root states are those with a trigger; their order = list order."""
-    st_trig, tr_trig, acts, trans_b, states_b = [], [], [], b'', b''
+    st_trig, tr_trig, acts = [], [], []
+    # Large dialogs have over 76,000 transitions. Avoid copying the whole table per record.
+    trans_b, states_b = bytearray(), bytearray()
     ntrans = 0
     for s in states:
         ti = 0xFFFFFFFF
@@ -602,7 +604,7 @@ def write_dlg(states, flags=0) -> bytes:
     for group in (st_trig, tr_trig, acts):
         tab = []
         for s in group:
-            e = s.encode('cp1252', 'replace')
+            e = s.encode('ascii') if s.isascii() else s.encode('cp1252', 'replace')
             if e not in seen:
                 seen[e] = blob_off + size; blob.append(e); size += len(e)
             tab.append(struct.pack('<II', seen[e], len(e)))
@@ -611,7 +613,7 @@ def write_dlg(states, flags=0) -> bytes:
     hdr = b'DLG V1.0' + struct.pack('<IIIIIIIIIII', len(states), st_off, ntrans, tr_off, stt_off, len(st_trig),
                                     trt_off, len(tr_trig), ac_off, len(acts), flags)
     assert len(hdr) == hdr_len
-    return hdr + states_b + trans_b + b''.join(tables) + blob
+    return b''.join((hdr, states_b, trans_b, *tables, blob))
 
 
 # ---------------------------------------------------------------- BIF V1 / BIFC V1.0 / KEY V1
