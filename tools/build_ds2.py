@@ -255,6 +255,10 @@ def extract(regions=None, reason=None):
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
+    import spells
+    for oid in sorted({o for o, _ in spells.DS2_HIT_FX.values() if o is not None}):
+        with open(os.path.join(bino, f'D2E{oid:05d}.BAM'), 'wb') as f:
+            f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     with open(os.path.join(bino, ds2req.BRAIN_BAM + '.BAM'), 'wb') as f:
         f.write(sprites.brain_bam(g.objex, GFF(game_file(DS2_DATA, "RESOURCE.GFF")).get('BMP ', ds2req.BRAIN_BMP),
                                   g.world_pal, ds2req.BRAIN_TICKS))

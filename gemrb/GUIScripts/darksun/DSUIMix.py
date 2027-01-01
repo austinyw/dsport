@@ -47,6 +47,7 @@ WINDOW_IDS = {
 	"WIN_JRNL": 85,         # DSJournal
 	"WIN_LVLUP": 86,        # DSLevelUp
 	"WIN_NOTE": 87,         # DSNote
+	"WIN_ELEMENT": 88,      # DSSpellbook, DS2
 }
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME, FRAME_SIZE = "DSUPFRM", 72     # ui_kit.FRAME
