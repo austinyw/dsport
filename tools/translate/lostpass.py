@@ -142,6 +142,18 @@ def find_block(oid, k, name):
             f'    CreateCreatureObjectOffset("D1K{oid:05d}",{CORPSE},[0.0])\nEND\n\n')
 
 
+def defer_drops(text, recoverable):
+    """Keep the 2976 death pending while the stand-in has the item's target named DSLOST."""
+    def guard(block):
+        tests, actions = block.groups()
+        death = re.search(r'GlobalsGT\("SPRITE_IS_DEAD(DS\d+(?:_\d+)?)","DH', tests)
+        if (death and death[1] in recoverable and 'Global("TU2976"' in tests
+                and re.search(rf'CreateCreatureObjectOffset\("D1I\d+","{death[1]}",', actions)):
+            return block[0].replace('\nTHEN\n', f'\n  Global("{LOST}","MYAREA",0)\nTHEN\n')
+        return block[0]
+    return BLOCK.sub(guard, text)
+
+
 def write(areas, src, made=()):
     """Mark the creatures, write the stand-ins and let the areas (Area objects, rooms too) look for lost passes.
     `made`: the creatures that scripts and dialogs create or move in, {(area or None, oid)} (instances.expand_sources). Returns the counts as text."""
@@ -174,7 +186,7 @@ def write(areas, src, made=()):
         for m in RENAME.finditer(t):
             if '_' in m[2] or m[1] != m[3]:
                 names[int(m[1])][m[2]].add(where)
-    finds, count = collections.defaultdict(list), 0
+    finds, count = collections.defaultdict(dict), 0
     for oid, blocks in sorted(scripts.items()):
         own = [f'{oid}'] + sorted(set(names[oid]) - {f'{oid}'}, key=lambda n: [int(x) for x in n.split('_')])
         p = os.path.join(bdir, f'DS{oid}.baf')
@@ -195,13 +207,17 @@ def write(areas, src, made=()):
                 f.write(marked(b, oid))
         bafbuild.write_sensor_cre(odir, f'D1K{oid:05d}', 'DSSTANDIN', f'DK{oid}')
         for script, area in in_area.items():
-            finds[script] += [find_block(oid, k, n) for k, n in enumerate(own, 1)
-                              if {None, region(area)} & (homes[oid] if k == 1 else names[oid][n])]
+            for k, n in enumerate(own, 1):
+                if {None, region(area)} & (homes[oid] if k == 1 else names[oid][n]):
+                    finds[script][f'DS{n}'] = find_block(oid, k, n)
     for script, blocks in finds.items():
         if script not in texts:
             continue
         with open(os.path.join(bdir, f'{script}.baf'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(f'{HEAD}\n' + ''.join(blocks) + texts[script])
+            text = texts[script]
+            if script.startswith('D2') and '"TU2976"' in text and 'CreateCreatureObjectOffset("D1I' in text:
+                text = defer_drops(text, blocks)
+            f.write(f'{HEAD}\n' + ''.join(blocks.values()) + text)
         count += len(blocks)
     return f'{len(scripts)} creatures whose dying pass is given back when GemRB drops it, looked for by {count} area blocks'
 
