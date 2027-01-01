@@ -1760,7 +1760,7 @@ def write_splspec(ovr):
     rows = []
     for f in sorted(os.listdir(ovr)):
         name, ext = os.path.splitext(f.upper())
-        if ext == '.SPL' and name.startswith('DS'):
+        if ext == '.SPL' and name.startswith(('DS', 'DI')):  # includes item targeting headers
             with open(os.path.join(ovr, f), 'rb') as fh:
                 flags = splspec_flags(fh.read())
             if flags:

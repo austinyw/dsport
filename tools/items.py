@@ -1064,6 +1064,12 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                         code=overlay_code(itype, name))
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
+        # A targeting header only. NIDSpecial7 supplies the matching ITM
+        # resref to UseItem, whose by-name form always uses header zero.
+        if use is not None and charged[res][0] == 0 and use[0][0x0c] == 1:
+            picker = spells.sub_spl(strref(name), [], 1, hit_range=struct.unpack_from('<H', use[0], 0x0e)[0])
+            with open(os.path.join(out_dir, res + '.SPL'), 'wb') as fh:
+                fh.write(picker)
         done[rdff] = res
         weights[res] = int(round(weight10 / 10))
         rows.append((res, rec['item_index'], bt.legal_class, rec['special'], rec['value'], name))

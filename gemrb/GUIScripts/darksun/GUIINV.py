@@ -30,7 +30,7 @@ from GUIDefines import *
 from ie_stats import *
 from ie_slots import *
 from ie_spells import *
-from ie_restype import RES_BAM, RES_PNG
+from ie_restype import RES_BAM, RES_PNG, RES_SPL
 
 InventoryWindow = None
 PaperDoll.StanceAnim = "G1" # actors.pc_figures writes G1/G2, no demo WK
@@ -423,7 +423,16 @@ def _UseCharge (slotItem, pc, header):
 	if win:
 		win.Close ()
 	GemRB.GameSelectPC (pc, True, SELECT_REPLACE)   # the click on the target casts for the selected PC
-	GemRB.UseItem (pc, slotItem["Slot"], header, -1)
+	slot = slotItem["Slot"]
+	res = slotItem["ItemResRef"]
+	# Only the spell picker consults splspec for bare ground. Our action.ids
+	# binds its direct click (NIDSpecial7) to UseItem by name. Keep the slot
+	# path if that would use another copy or a weapon's attack header.
+	if header == 0 and GemRB.HasResource (res, RES_SPL, 1) and GemRB.FindItem (pc, res) == GemRB.GetSlotType (slot)["Slot"]:
+		GemRB.SpellCast (pc, -3, 0, res)
+		GemRB.SpellCast (pc, -1, 0)
+	else:
+		GemRB.UseItem (pc, slot, header, -1)
 
 
 def _UpdateItemDisplay (Window, slotItem, itemtype):
