@@ -720,12 +720,14 @@ def mons_blocks(gate, iso_areas=()):
     """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
     creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
     spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
-    check as area spells, a power centred on the caster with an enemy inside it. When DS2 itself uses a mode-0
-    power (ovr4+0x15D6) is not traced: the port uses it once a fight."""
+    check as area spells, a power centred on the caster with an enemy inside it. DS2.EXE ovr29+0x41D and
+    +0x549 gate and consume codes 1-4, 6 and 17. Other powers still use one copy (monster-defenses.md)."""
     enemy, out = 'NearestEnemyOf(Myself)', []
     for pid in sorted(set(spells.MONS_OWN.values())):
         r = spells.mons_resref(pid)
         base = gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HaveSpellRES("{r}")']
+        if pid in (289, 290, 291, 293, 27):
+            base.append('HPPercentLT(Myself,50)')
         if pid in spells.MONS_SELF:
             who, aims = 'Myself', [[f'Range({enemy},{area_reach(pid, "mons")})']]
         else:
@@ -733,8 +735,15 @@ def mons_blocks(gate, iso_areas=()):
             if spells.MONS[pid][3] < 0:
                 base.extend(touch_checks(enemy, iso_areas))
         for aim in aims:
-            out.append(block(base + aim, [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'StopMoving()',
-                                          f'SpellRES("{r}",{who})', f'IncrementGlobal("DSM{pid:03d}","GLOBAL",1)']))
+            start = [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'StopMoving()']
+            count = [f'IncrementGlobal("DSM{pid:03d}","GLOBAL",1)']
+            if pid in spells.MONS_PSI:
+                # Zero always resists. Spend the one memorised Blast and cast its mark-only version.
+                out.append(block(base + aim + ['Global("DSPSLAST","GLOBAL",0)'], start + [
+                    'ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)', f'RemoveSpellRES("{r}")',
+                    f'SpellNoDecRES("{r}Z",{who})'] + count))
+                start.append('ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)')
+            out.append(block(base + aim, start + [f'SpellRES("{r}",{who})'] + count))
     return out
 
 
@@ -800,11 +809,17 @@ def psi_check_blocks(s, ds2=False):
     or 2 (failed). Score = the drawn power's ability (CheckStatLT on the caster's current stat) + its modifier (a
     monster's rank is 1); 20 always fails, 1 always succeeds. GLOBAL DSPSFORCE 1 / 2 forces a pass / fail."""
     new, out = 'Global("DSPSF","LOCALS",0)', []
+    # Keep the d20 in the instant check cascade. Failure replaces it with zero in the same pass.
+    clear = ['SetGlobal("DSPSLAST","GLOBAL",0)'] if ds2 else []
+    if ds2:
+        for r in range(1, 21):
+            out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, f'Global("DSPSR","LOCALS",{r})'],
+                             [f'SetGlobal("DSPSLAST","GLOBAL",{r})', 'Continue()']))
     for force in (1, 2):
         out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, f'Global("{PSI_FORCE}","GLOBAL",{force})'],
-                         [f'SetGlobal("DSPSF","LOCALS",{force})', 'Continue()']))
+                         (clear if force == 2 else []) + [f'SetGlobal("DSPSF","LOCALS",{force})', 'Continue()']))
     out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, 'Global("DSPSR","LOCALS",20)'],
-                     ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
+                     clear + ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
     row = (creature_spells.DS2_PSI_SETS if ds2 else creature_spells.PSI_SETS)[s]
     for (ab, mod) in sorted({PSI_CHECK[p] for p in row}):
         slots = [i + 2 for i, p in enumerate(row) if PSI_CHECK[p] == (ab, mod)]
@@ -814,7 +829,7 @@ def psi_check_blocks(s, ds2=False):
             if r - mod > 1:
                 out.append(block([f'Global("DSPSR","LOCALS",{r})', new] + drawn +
                                  [f'CheckStatLT(Myself,{r - mod},{ABILITY_STATS[ab]})'],
-                                 ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
+                                 clear + ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
     out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new], ['SetGlobal("DSPSF","LOCALS",1)', 'Continue()']))
     return out
 
