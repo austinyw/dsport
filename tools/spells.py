@@ -1693,6 +1693,45 @@ def weapon_pro():
     return bytes(b)
 
 
+def bolt_art():
+    """DS1 SPIN 33, thrown index 5 -> OJFF 8108. Tile the horizontal arc across
+    the wall, then apply SetupWall's facing and isometric projection."""
+    import numpy as np
+    from PIL import Image
+    import dsimg
+    import scmd
+    from ie import formats
+    from paths import DS1_DATA
+    from region import Game
+
+    ds = Game(DS1_DATA)
+    bmp, sc = struct.unpack_from('<HH', ds.objex.get('OJFF', 8108), 12)
+    chunk = ds.objex.get('BMP ', bmp)
+    starts, records = scmd.parse(ds.objex.get('SCMD', sc))
+    strips = []
+    for fr, *_ in scmd.sequence(records, starts[4]):  # horizontal, west
+        f = dsimg.decode_object(chunk, fr)
+        arc = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
+        # Join identical ends so the flashes meet even as their heights change.
+        strip = Image.fromarray(np.tile(np.hstack((arc, arc[:, ::-1])), (1, 2)))
+        strips.append(strip.resize((480, f.h * 2), Image.Resampling.NEAREST))
+    frames, cycles = [], []
+    for face in range(16):  # S, SSW, ... E, ...
+        cycles.append(list(range(len(frames), len(frames) + len(strips))))
+        for strip in strips:
+            img = strip.rotate((12 - face) * 22.5, expand=True)
+            img = img.resize((img.width, round(img.height * .75)), Image.Resampling.NEAREST)
+            frames.append((np.asarray(img), img.width // 2, img.height // 2))
+
+    vvc = bytearray(0x1ec)
+    struct.pack_into('<8s8s', vvc, 0, b'VVC V1.0', b'D1BOLT')
+    struct.pack_into('<I', vvc, 0x20, 9)  # BAM | LOOP
+    struct.pack_into('<IIII', vvc, 0x34, 15, 16, 0, 8)  # fps, orientations, initial, FACE_FIXED
+    struct.pack_into('<I', vvc, 0x5c, 15)  # one second independent of the one-pass wall
+    struct.pack_into('<I', vvc, 0x68, 1)   # first sequence
+    return formats.write_bam(frames, cycles, ds.world_pal), vvc
+
+
 def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout); `thick`: a wall's DS extent along the
     caster's facing."""
@@ -1704,10 +1743,14 @@ def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
     # DS2 includes it only for allies' areas (Bless) and any-side buffs (Haste).
     ignore_caster = shape == 'C' if game == 'ds1' else shape not in 'AO'
     struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER if ignore_caster else 0)
-    struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     # 'E': enemies only (Curse)
     aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
               else 0)                                       # else everyone, in sight
+    if game == 'ds1' and (shape, size) == ('L', 40) and not thick:
+        ext |= 16             # PEF_TRAIL passes wall orientation to the centre VVC
+        aflags |= 0x400       # PAF_VVC
+        struct.pack_into('<8s', b, 0x21c, b'D1BOLT')
+    struct.pack_into('<I', b, 0x2c, ext)
     struct.pack_into('<I', b, 0x200, aflags)
     width = explosion_radius(shape, size)
     # a wall (Projectile::SetupWall): trigger radius = its extent along the caster's facing, explosion radius =
@@ -1960,6 +2003,9 @@ def write(ovr, strref, game='ds1'):
             if oid != 8105:
                 open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, [], 1, index + 1))
     elif game == 'ds1':
+        bam, vvc = bolt_art()
+        open(os.path.join(ovr, 'D1BOLT.BAM'), 'wb').write(bam)
+        open(os.path.join(ovr, 'D1BOLT.VVC'), 'wb').write(vvc)
         for sid, (name, _, _) in DS1_FLIGHT.items():
             rows.append(f'{projectile_value(sid, 1) - 1} {name}')
             open(os.path.join(ovr, name + '.PRO'), 'wb').write(flight_pro(sid))
@@ -2683,7 +2729,8 @@ def selftest():
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
     lb = pro('L', 40)
     check('Lightning Bolt is a 480 x 120 px wall centred on the point, one pass (612E:2A99)',
-          struct.unpack_from('<I', lb, 0x2c)[0] == PEF_WALL and struct.unpack_from('<HH', lb, 0x08) == (3, 0) and
+          struct.unpack_from('<I', lb, 0x2c)[0] == (PEF_WALL | 16) and lb[0x21c:0x224] == b'D1BOLT\0\0' and
+          struct.unpack_from('<I', lb, 0x200)[0] == 0x400 and struct.unpack_from('<HH', lb, 0x08) == (3, 0) and
           struct.unpack_from('<HH', lb, 0x204) == (480, 120) and lb[0x216] == 0 and
           struct.unpack_from('<H', lb, 0x210)[0] == WALL_DELAY)
     check('Magic Missile flies to one actor',
