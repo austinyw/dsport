@@ -1290,7 +1290,15 @@ class World:
         for n in sorted(gone):
             k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
             out += [self.uncount(n, v, 0, f'  GlobalsGT("{k}","{seen}")\n') for v in self.counts(n)]    # no Die() pass
-            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+            pending = f'GlobalsGT("{k}","{seen}")'
+            if self.game == 'ds2' and (r, p, n) == (0x3a, 7, 'DS254'):
+                # GPL 96@0390 removes the group cloned at 0f99..0fd1.
+                # One name lookup reaches one worker. Keep new arrivals
+                # waiting on the recall until the last old copy is gone.
+                block([pending, 'Exists("DS254")'], ['ActionOverride("DS254",DestroySelf())'])
+                block([pending, '!Exists("DS254")'], [f'IncrementGlobal("{seen}","GLOBAL",1)'])
+            else:
+                block([pending], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
         for acts, k in mail:
             if early(acts):
                 continue
