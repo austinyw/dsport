@@ -84,13 +84,64 @@ def SetupSlots(pc):
 	return raised
 
 
-# DS2 CHARSAVE.GFF class bytes at +27: Terrannus 2 (earth), Thy'rokh 7 (fire).
-# Script names survive a save and party reordering. Other PCs may have only a
-# common first page. Save their Training choice like the psionic power ranks.
+# DS2 CHARSAVE.GFF class bytes at +27..29 -> dselem.2da by saved script name.
 import DSSlots
 ELEMENTS = {1: "Air", 2: "Earth", 4: "Fire", 8: "Water"}
 _ELEMENT_VAR = "DSPEL%d"
 DSSlots.Register(lambda pc: [_ELEMENT_VAR % pc])
+
+
+def PriestElement(pc):
+	"""Saved choice (including earlier Training), or the shipped affiliation."""
+	from ie_restype import RES_2DA
+	if not GemRB.HasResource("dselem", RES_2DA):
+		return 0
+	bit = GemRB.GetGameVar(_ELEMENT_VAR % pc)
+	if bit in ELEMENTS:
+		return bit
+	tab = GemRB.LoadTable("dselem")
+	row = tab.GetRowIndex(GemRB.GetPlayerName(pc, 2).upper())
+	return tab.GetValue(row, 0, GTV_INT) if row is not None and row >= 0 else 0
+
+
+def ChooseElements():
+	"""Last step of new party creation, also for imported parties and older saves."""
+	from ie_restype import RES_2DA
+	if not GemRB.HasResource("dselem", RES_2DA):
+		return
+	import DSLevelUp, DSRecord
+	pending = []
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		if not any(m["row"] in ("CLERIC", "DRUID") for m in DSLevelUp.Members(pc)):
+			continue
+		bit = PriestElement(pc)
+		if bit:
+			GemRB.SetGlobal(_ELEMENT_VAR % pc, "GLOBAL", bit)
+		else:
+			pending.append(pc)
+	if not pending:
+		return
+
+	def prompt():
+		pc = pending[0]
+		title.SetText("Choose an element for %d. %s" % (pc, GemRB.GetPlayerName(pc, 0)))
+
+	def choose(value):
+		GemRB.SetGlobal(_ELEMENT_VAR % pending.pop(0), "GLOBAL", value)
+		if pending:
+			prompt()
+		else:
+			win.Close()
+
+	win = GemRB.CreateView(DSUIMix.WINDOW_IDS["WIN_ELEMENT"], 255, DSUIMix.Above(430, 176))
+	win.AddAlias("WIN_ELEMENT")
+	DSUIMix.Frame(win)
+	title = win.CreateLabel(0, 16, 18, 374, 36, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+	prompt()
+	for i, (value, name) in enumerate(ELEMENTS.items()):
+		DSRecord._button(win, value, 38 + 174 * (i % 2), 64 + 40 * (i // 2), name,
+		                 lambda *args, v=value: choose(v))
+	win.ShowModal(MODAL_SHADOW_GRAY)
 
 
 def PriestPages(pc, members, levels):
@@ -117,9 +168,7 @@ def PriestPages(pc, members, levels):
 		common = max(opened.values())
 		def differences(mask):
 			return sum((ref in known) != bool(sphere & mask) for ref, lv, sphere in spells if lv in pages)
-		bit = GemRB.GetGameVar(_ELEMENT_VAR % pc)
-		if not bit:
-			bit = {"DSPG12": 2, "DSPG13": 4}.get(GemRB.GetPlayerName(pc, 2).upper())
+		bit = PriestElement(pc)
 		if bit in ELEMENTS:
 			choices = [bit]
 		else:

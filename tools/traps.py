@@ -88,6 +88,6 @@ def write(traps, recs, bino, baf_dir):
     for oid in sorted(traps):
         dice, radius, dtype = params(flags.get(oid, 4))
         open(os.path.join(bino, name(oid) + '.SPL'), 'wb').write(write_spl(dice, dtype))
-        open(os.path.join(baf_dir, name(oid) + '.baf'), 'w', newline='\n').write(write_baf(oid, radius))
+        open(os.path.join(baf_dir, name(oid) + '.baf'), 'w', encoding='utf-8', newline='\n').write(write_baf(oid, radius))
         scripts[oid] = name(oid)
     return scripts

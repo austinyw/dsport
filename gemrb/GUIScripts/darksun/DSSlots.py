@@ -34,10 +34,28 @@ def _identity(pc):
 		GemRB.GetPlayerStat(pc, IE_SEX, 1), GemRB.GetPlayerStat(pc, IE_RACE, 1))
 
 
-def Check():
+def Check(entering=False):
 	"""-> True when the party's slots changed and the registered GLOBALs were moved."""
 	global _roster
 	now = [_identity(pc) for pc in range(1, GemRB.GetPartySize() + 1)]
+	# DS2 can reload multiple custom PCs with identical names, sex and race.
+	# Within each such group number them in internal party order, which
+	# GameSwapPCs leaves intact. InPartySlot must never exceed size - 1.
+	if len(set(now)) < len(now):
+		from ie_restype import RES_2DA
+		if GemRB.HasResource("dselem", RES_2DA):
+			if entering:
+				# EvaluateString is unsafe during load. Take this snapshot on the first timer tick.
+				return False
+			for ident in set(now):
+				group = [i for i, who in enumerate(now) if who == ident]
+				if len(group) > 1:
+					def internal(i):
+						return next((k for k in range(len(now)) if GemRB.EvaluateString(
+							"InPartySlot(Player%dFill,%d)" % (i + 1, k), True)), i)
+					for rank, i in enumerate(sorted(group, key=internal)):
+						if rank:
+							now[i] = ident + (rank,)
 	old = _roster
 	_roster = now
 	if old is None or now == old:

@@ -74,14 +74,14 @@ def backpack_words(path=None):
     """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
     row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
     path = path or SLOTTYPE
-    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    rows = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[3:] if ln.strip()]
     return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
 
 
 def slot_words_by_type(path=None):
     """{SLOTTYPE bit: [CRE slot words]} for the equipment rows of slottype.2da (word i = row i + 1, as above)."""
     path = path or SLOTTYPE
-    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    rows = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[3:] if ln.strip()]
     out = {}
     for i, r in enumerate(rows):
         if i > 0 and len(r) > 1 and int(r[1]) > 0:
@@ -569,7 +569,7 @@ class ActorBuilder:
         self.items = items.converted_ids(self.types, recs)     # rdff ids that become DI<rdff>.ITM
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
-        self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
+        self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json'), encoding='utf-8'))}
         if getattr(game, 'ds2', False):
             # Older DS2 extracts omit base_ac. Read the same field as a fresh dump.
             for i, m in self.monsters.items():
@@ -622,7 +622,7 @@ class ActorBuilder:
     def write_psi_scripts(self, baf_dir):
         """Stage A: the psionic pool init scripts (psi_script) into <src>/baf."""
         for name, text in sorted(self.psi_scripts.items()):
-            open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
+            open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n').write(text)
         return len(self.psi_scripts)
 
     def build_toggled(self, oid):
@@ -721,7 +721,7 @@ class ActorBuilder:
         elif scmd is not None:
             bam = None
             bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd),
-                                        hot_y=self.g.ds2)
+                                        hot_y=self.g.ds2, cycles=() if self.g.ds2 else cycles)
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:

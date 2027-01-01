@@ -130,6 +130,7 @@ PSI_IDS = range(139, 173)
 FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
 FRUIT_RDFF = {False: range(31017, 31041), True: range(31900, 32000)}   # the exe's own test
 HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
+FULL_HEAL_FRUIT = {False: 249, True: 326}  # ITEM_SPELLS, no spell level or regular heal_text
 # what the description says of the other spells (their effects at spells.ITEM_LEVEL), by spell name
 USE_TEXT = {
     'Strength': '+1 to +6 Strength for 6 hours',
@@ -185,8 +186,8 @@ FULL_HEAL = {False: 249, True: 326}                # not a spell: the user's hit
 # every hand weapon, gloves included, but never the ammo: a bow's shot casts the bow's id, an arrow's id is never
 # read. Not ported: DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
 # weapon with a negative enchantment (+0x16), never from the +3 Jasmine and +3 Promere hammer; DS2 323 and 327 lie
-# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS2 315-317 are innate powers with no damage and
-# no port in spells.MONS; DS1 ids >= 0xC4 are a no-op in the router (+1 Draketooth 250, +3 Dag's Dagger 255).
+# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS1 ids >= 0xC4 are a no-op in the router
+# (+1 Draketooth 250, +3 Dag's Dagger 255).
 EFFECT_LEVEL = 6
 
 
@@ -196,8 +197,16 @@ def _cast(table, sid):
     return name, lambda: effects(EFFECT_LEVEL), level
 
 
-def _vampiric():   # 1d6 a 2 levels, no save (record 000100a0); the caster's gain is not ported
-    return 'Vampiric Touch', lambda: [spells.dmg(EFFECT_LEVEL // 2, 6)], 3
+def _vampiric():
+    # IWDOpcodes VampiricTouch, mode 0. DamageFlags on opcode 12 require EE and add caster-level dice.
+    return 'Vampiric Touch', lambda: [dict(op=0x1B3, p1=0, p2=0, n=EFFECT_LEVEL // 2, sides=6,
+                                           timing=1, dur=0)], 3
+
+
+def _weapon_sound(name, sound):
+    # DS2 0x7E49B plays record +0x0F. No dice, condition or special handler for records 314-316
+    # (0x656D6 and 0x66A41). Heartseeker (315) is ammo, so its power never fires.
+    return name, lambda: [dict(op=174, p1=0, p2=0, timing=1, dur=0, res=sound, resist=0)], 0
 
 
 def _burning_hands():   # 1d3 + 2 a level, fire, save vs spells for half (record 020903a1)
@@ -215,6 +224,7 @@ WEAPON_EFFECTS = {
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
     'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1
+            316: _weapon_sound('Rainbow sound', 'D2S013'), 317: _weapon_sound('Magma sound', 'D2S006'),
             33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
             175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2),   # 2-12 + 1 a level
             2: _burning_hands(), 11: _shocking_grasp(), 37: _cast(spells.DS2_SPELLS, 37), 39: _vampiric(),
@@ -304,7 +314,7 @@ def load_records(path, game):
     CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
     task ds2-default-party-start-state)."""
     import json
-    recs = json.load(open(path))
+    recs = json.load(open(path, encoding='utf-8'))
     if getattr(game, 'ds2', False):
         for r in recs:
             r['bonus'] = r.get('flags', 0)
@@ -476,7 +486,8 @@ def power_header(pid, icon):
 
 def heal_item(rec, ds2):
     """The healing spell id a fruit or potion gives its user, or None."""
-    if rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1 and rec['quantity'] in HEAL_SPELLS[ds2]:
+    if (rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1
+            and rec['quantity'] in (*HEAL_SPELLS[ds2], FULL_HEAL_FRUIT[ds2])):
         return rec['quantity']
     return None
 
@@ -631,7 +642,7 @@ def gear_look(itype, name):
         return None
     if _LOOKS is None:
         idx = os.path.join(ITEM3D, 'index.json')
-        _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
+        _LOOKS = json.load(open(idx, encoding='utf-8')) if os.path.isfile(idx) else {}
     gear = CODE_GEAR.get(ANIM_CODE.get(itype))
     looks = _LOOKS.get(gear)
     if not looks:
@@ -1060,24 +1071,56 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
     for res, idx, legal, special, value, name in rows:
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
-    open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, 'dsitems.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    if not ds2:
+        write_detonate(out_dir, records, done)
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     missilerange.write_table(out_dir, ranged)
     if ds2:
         missilerange.write_creature_spells(out_dir)
     if powers:
         lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
-        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     lines = ['2DA V1.0', '0', ' ' * 10 + 'HEADER     KEEP']
     lines += [f'{res:<10}{head:<11}{keep}' for res, (head, keep) in sorted(charged.items())]
-    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CHARGE_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
             json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept,
                        'charged_unported': unported}, f, indent=1)
     return done, 2 * (len(icons) + len(renders))
+
+
+def write_detonate(out_dir, records, done):
+    """DS1 80F5:1F4B. PCs use the same priorities in DSWeaponBreak even with party AI off.
+    Opcode 82 installs this one-shot script in SCR_RESERVED on the victim only."""
+    from plain import baf
+    candidates = sorted((r['special'], done[r['rdff']], 15 - r['bonus']) for r in records
+                        if r['rdff'] in done and r['special'] < 6)
+    rows = ['2DA V1.0', '0', '           SPECIAL LIMIT']
+    clear = 'ChangeAIScript("",3)'
+    blocks = []
+    for rank, res, limit in candidates:
+        rows.append(f'{res:<11}{rank:<8}{limit}')
+        # First match wins even on a failed roll. DestroyItem consumes one unit.
+        blocks.append(f'''IF
+  !InParty(Myself)
+  HasItemEquipedReal("{res}",Myself)
+THEN
+  RESPONSE #{limit - 1}
+    DestroyItem("{res}")
+    {clear}
+  RESPONSE #{21 - limit}
+    {clear}
+END''')
+    blocks.append(f'IF !InParty(Myself) THEN RESPONSE #100 {clear} END')
+    with open(os.path.join(out_dir, 'dsdeton.2da'), 'w', encoding='ascii') as f:
+        f.write('\n'.join(rows) + '\n')
+    script = baf.Compiler().compile('\n'.join(blocks), 'DSDETON')
+    with open(os.path.join(out_dir, 'DSDETON.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write(baf.write_bcs(script))
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
@@ -1087,7 +1130,7 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines = ['2DA V1.0', '*', ' ' * 10 + 'ODDS']
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
-    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 def write_carry_table(out_dir, weights, msg_ref):
@@ -1096,4 +1139,4 @@ def write_carry_table(out_dir, weights, msg_ref):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
     lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
     lines.append(f'{"MESSAGE":<10}{msg_ref}')
-    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
