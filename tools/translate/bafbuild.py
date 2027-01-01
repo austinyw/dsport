@@ -6945,20 +6945,20 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + C.renamed_guard(oid) + away
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
-                    if C.GAME == 'ds2' and oid == 5505 and ch in (81, 231):
-                        # REQUEST 5 just before registration. Keep this actor busy through
-                        # SCMD 3659's ten frames so REQUEST 45 waits before DestroySelf.
-                        checks = [var] + guard + ['Global("CrackPlayed","LOCALS",0)']
-                        play = ['IF'] + ['  ' + g for g in checks] + [
-                            'THEN', '  RESPONSE #100', '    SetGlobal("CrackPlayed","LOCALS",1)',
-                            f'    ChangeStat(Myself,{A.ANIMATION_ID_STAT},{A.TOGGLE_ANIM_ADD},1)',
-                            '    SmallWait(10)', 'END']
-                        add(blocks, hkey, (order - 0.05, '\n'.join(play) + '\n'))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
                 if C.GAME == 'ds1' and (letter, oid, ch) == ('N', C.SHOT_TARGET, C.SHOT_CHUNK):
                     add(blocks, hkey, (order - 0.05, C.shot_measure([var] + guard)))
+                if C.GAME == 'ds2' and (letter, oid) == ('N', 5505) and ch in (81, 231):
+                    # REQUEST 5 just before registration. Keep this actor busy through
+                    # SCMD 3659's ten frames so REQUEST 45 waits before DestroySelf.
+                    checks = [var] + guard + ['Global("CrackPlayed","LOCALS",0)']
+                    play = ['IF'] + ['  ' + g for g in checks] + [
+                        'THEN', '  RESPONSE #100', '    SetGlobal("CrackPlayed","LOCALS",1)',
+                        f'    ChangeStat(Myself,{A.ANIMATION_ID_STAT},{A.TOGGLE_ANIM_ADD},1)',
+                        '    SmallWait(10)', 'END']
+                    add(blocks, hkey, (order - 0.05, '\n'.join(play) + '\n'))
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):

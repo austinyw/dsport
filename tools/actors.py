@@ -739,10 +739,10 @@ class ActorBuilder:
             for suf in ('G1', 'G1E'):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
-        if self.g.ds2 and oid == 5505:
-            self.build_toggled(oid)
         if figure is not None:                       # the party's own animation: its speed (moverate.2da) and cadence
             anim_id = rules.PC_ANIM_BASE + figure
+        if self.g.ds2 and oid == 5505:
+            self.build_toggled(oid)
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
         cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name
