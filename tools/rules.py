@@ -476,6 +476,15 @@ def spell_table(spec, levels):
     return _table([str(i) for i in range(1, levels + 1)], rows, '0')
 
 
+def ds2_wizard_slots(level):
+    """DS2 DSUN.EXE 0x62a10, PC class 11 daily counts, independent of the learn picker."""
+    highest = (level + 1) // 2
+    counts = [min(5, highest - i) for i in range(highest)]
+    if level % 2 == 0:
+        counts[-1] = 2
+    return ' '.join(map(str, counts))
+
+
 def tables(grid, strref, level_cap=LEVEL_CAP, start_levels=None):
     classes, race_sets = build_model(grid)
     by_id = {c['id']: c for c in classes}
@@ -563,7 +572,10 @@ def tables(grid, strref, level_cap=LEVEL_CAP, start_levels=None):
                                            enumerate(['DEATH', 'WANDS', 'POLY', 'BREATH', 'SPELL'])], '0')
     thac0 = lambda c, lv: min(20 - THAC0_RATE[BASE[k]['save']] * (lv - 1) // 12 for k in c['members'])
     out['THAC0.2DA'] = _table(lv_cols, [(c['row'], [thac0(c, lv) for lv in range(1, 21)]) for c in classes], '20')
-    out['MXSPLWIZ.2DA'] = spell_table(MXSPLWIZ, 9)
+    wizard = MXSPLWIZ
+    if start_levels == DS2_START_LEVELS:
+        wizard = [ds2_wizard_slots(lv) for lv in range(1, level_cap + 1)]
+    out['MXSPLWIZ.2DA'] = spell_table(wizard, 9)
     out['MXSPLPRS.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLDRU.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLRAN.2DA'] = spell_table(MXSPLRAN, 3)
