@@ -4,7 +4,7 @@
 # GemRB then calls TextScreen.StartTextScreen().
 #   DSCIN200: ruined temple (CMAT/CPAL 200, GPL 177) — 320x200, 3x = 960x600 (2x DSC200S = 640x400)
 #   DSCIN300: Kraxis (CMAT/CPAL 300, GPL 62)         — 318x198, 3x = 954x594 (2x DSC300S = 636x396)
-#   DSCIN100: ending (GPL 62)                        — placeholder victory panel until EndCredits exists
+#   DSCIN100: ending (GPL 62)                        — DSENDING and DSCREDIT
 #   D2STL<n>, D2CREDIT (DS2, tasks ds2-intro-cinematic, ds2-intro-stills-use): sequences, one 2DA row per picture
 #     (tools/cinematics.ds2); each picture holds for its HOLD ms or until click / Enter, Esc ends the whole
 #     sequence. D2STL<n>, the captioned (voiceless) story stills, stand in for cinematic n only when the player's
@@ -35,8 +35,7 @@ SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play the decree even with SkipInt
 _state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0, "done": None}
 
 
-# The won ending's credits (DS2 REQUEST(19, .., 0, 1), ds2-ending-cinematic): never skipped as an intro, and the
-# game ends when they close (the translated block would otherwise show them again on its next tick).
+# Credits after the stills that replace a missing 5.FLI. The movie has its own roll.
 ENDINGS = ("D2CREDIT",)
 
 # The stills of a missing DS2 cinematic, never skipped in play either: they stand where StartMovie() would.
@@ -49,6 +48,8 @@ MOVIES = ("DSDECREE",)
 
 def _Skipped(name):
 	"""Intros (not the pictures, stills and endings of the game's own scripts) are left out under SkipIntroVideos."""
+	if name.startswith("D2PAGE"):  # REQUEST 39 replaces missing transition speech
+		return False
 	if name in PICTURES or name in ENDINGS or name in STILLS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
 		return False
 	print("[TextScreen] skip %s (SkipIntroVideos)" % name)
@@ -163,14 +164,27 @@ def StartTextScreen():
 		GemRB.GamePause(0, 3)
 		return
 
-	if name in MOVIES:
-		if not _Skipped(name):
+	if name in ("D2SAVE", "D2LOST", "DSEND"):
+		import DSPauseMenu
+		if name == "D2SAVE":
+			DSPauseMenu.OpenSaveName(ending=True)
+		else:
+			DSPauseMenu.QuitToMenu()
+		return
+
+	if name in MOVIES or name == "DSCIN100":
+		if name == "DSCIN100" or not _Skipped(name):
 			# GAMEWIN's pause hotkey otherwise intercepts Esc before the movie.
 			gamewin = GemRB.GetView("GAMEWIN")
 			if gamewin:
 				gamewin.SetDisabled(True)
 			try:
-				PlayMovie(name)
+				if name == "DSCIN100":
+					PlayMovie("DSENDING")
+					PlayMovie("DSCREDIT")
+					# GPL 62 handler 4 still owes the party its victory dialog and rewards.
+				else:
+					PlayMovie(name)
 			finally:
 				if gamewin:
 					gamewin.SetDisabled(False)
@@ -203,15 +217,13 @@ def StartTextScreen():
 			_OnClose()
 		return
 
-	# DSCIN100 (ending) or any other table name: centred text panel with dismiss button
+	# Unknown table name: centred text panel with dismiss button
 	pw, ph = min(640, sw), min(240, sh)
 	x, y = max(0, (sw - pw) // 2), max(0, (sh - ph) // 2)
 	win = GemRB.CreateView(WIN_ID, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
 	win.AddAlias("DSCINE")
 	win.OnClose(_OnClose)
-	msg = ("Victory! You have defeated Tectuktitlay's army and completed Dark Sun: Shattered Lands."
-	       if name == "DSCIN100" else name)
-	win.CreateLabel(0x10000001, 24, 32, pw - 48, ph - 104, "NORMAL", msg,
+	win.CreateLabel(0x10000001, 24, 32, pw - 48, ph - 104, "NORMAL", name,
 	                IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
 	btn = win.CreateButton(0, (pw - 180) // 2, ph - 56, 180, 36)
 	btn.SetText("Continue")
@@ -240,14 +252,12 @@ def _OnClose():
 	gamewin = GemRB.GetView("GAMEWIN")
 	if gamewin:
 		gamewin.SetDisabled(False)
-	GemRB.GamePause(0, 3)
 	print("[TextScreen] close %s" % name)
-	if name in ENDINGS:            # the won GAME_OVER: the game ends, back to the start menu (as DSPauseMenu.QuitToMenu)
-		if GemRB.GetVar("DSHarness"):
-			import DSHarness
-			DSHarness.QuittingToMenu()
-		GemRB.QuitGame()
-		GemRB.SetNextScript("Start")
+	if name in ENDINGS:
+		import DSPauseMenu
+		DSPauseMenu.OpenSaveName(ending=True)
+	else:
+		GemRB.GamePause(0, 3)
 
 
 def EndTextScreen():

@@ -34,6 +34,7 @@ Regenerate the thri-kreen (0x7F01) with Blender, then look at it with `sheet` / 
   blender --background --factory-startup --python tools/blender/render_sprites.py -- <frames dir>
           --body sheetkreen --gear weapons          (every other setting at its default)
   sprite3d.py bam <frames dir> art/sprite3d --prefix D3TK --size K
+For the slim NPCs (0x7F02) use --body slimkreen and --prefix D3SK --size L instead.
 A figure still being worked on stays out of art/sprite3d: `install` it into a built game.
 install: the same, into an already built game (no rebuild after a re-render).
 """
@@ -375,7 +376,7 @@ def read_table(path=TABLE):
     """gemrb/sprite3d.json -> [{'anim': int, 'prefix': str, 'size': str, 'space': int, 'palette': int, 'for': str}]."""
     return [{'anim': int(e['anim'], 0), 'prefix': e['prefix'].upper(), 'size': e.get('size', 'H').upper(),
              'space': e.get('space', 1), 'palette': e.get('palette', 1), 'for': e.get('for', ''),
-             'pc': e.get('pc')}
+             'pc': e.get('pc'), 'npc': e.get('npc')}
             for e in json.load(open(path, encoding='utf-8'))['anims']]
 
 
@@ -434,6 +435,21 @@ def apply_pc_figures(ovr, added, log=print):
     return figures
 
 
+def apply_npc_figure(ovr, entry):
+    """Stage B has copied the CREs. A partial build can lack some of the NPCs."""
+    npc = entry['npc']
+    for oid in npc['oids']:
+        path = os.path.join(ovr, f'D1C{oid:05d}.CRE')
+        if not os.path.isfile(path):
+            continue
+        with open(path, 'r+b') as f:
+            f.seek(0x28)
+            f.write(entry['anim'].to_bytes(4, 'little'))
+            for role, row in npc.get('colours', {}).items():
+                f.seek(COLOUR_OFF[role])
+                f.write(bytes([row]))
+
+
 def avatar_row(e):
     p = e['prefix']
     return (f"0x{e['anim']:04x}     {p:<10} {p:<10} {p:<10} {p:<10} {ANIM_TYPE:<10} "
@@ -447,7 +463,11 @@ def add_to_game(ovr, bam_dir=None, table=TABLE, log=print):
     have = ({n.upper()[:-4]: n for n in os.listdir(bam_dir) if n.upper().endswith('.BAM')}
             if os.path.isdir(bam_dir) else {})
     added = []
+    # Layout.ovr is <game>/override. NPC object numbers are local to that game.
+    game = os.path.basename(os.path.dirname(os.path.abspath(ovr))).lower()
     for e in read_table(table):
+        if e['npc'] and e['npc']['game'] != game:
+            continue
         want = bam_names(e['prefix'])
         miss = [n for n in want if n not in have]
         if miss:
@@ -458,6 +478,8 @@ def add_to_game(ovr, bam_dir=None, table=TABLE, log=print):
         for n in want + gear:
             shutil.copy2(os.path.join(bam_dir, have[n]), os.path.join(ovr, n + '.BAM'))
         e['gear'] = sorted({n[3:5] for n in gear})
+        if e['npc']:
+            apply_npc_figure(ovr, e)
         added.append(e)
     if added:
         path = os.path.join(ovr, 'avatars.2da')

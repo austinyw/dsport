@@ -264,7 +264,9 @@ def _picture_art(area, f, x, y, hx, hy, mirror, foreground):
 
 
 def picture_ids(game, rid):
-    """The scenery of region rid that a script replaces by a creature (doors.PICTURES)."""
+    """Scenery a script can hide, drawn separately from the map."""
+    if not game.ds2 and rid == 0x1D:
+        return {1106}  # GPL 17@04be, wind bottle
     ids = D.PICTURES.get(rid, set()) if game.ds2 else set()
     if game.ds2 and rid == 0x38:
         from translate import fans
@@ -292,7 +294,7 @@ def add_pictures(area, game, rid, skip):
             seen[oid] = k + 1
             # Region.render_indexed paints in increasing y, breaking ties by ETAB order.
             front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
-            if oid not in D.PICTURES[rid]:
+            if game.ds2 and oid not in D.PICTURES[rid]:
                 from translate import fans
                 for name, face, moving in fans.pictures(oid):
                     area.picture_points[name] = f'Obj{oid}_{k}'
@@ -571,6 +573,35 @@ def convert_all(data, jobs, workers):
     return sidejob.spread(_convert, jobs, _open_game, (data,), workers=workers)
 
 
+# Missing object slot -> donor region. BMPs 652 and 2794 also occur in
+# 01 and 3A respectively. For the others use ramps near the surrounding
+# sprite colours, including the 3F reds used for the 3D automap.
+DS2_OBJECT_DONORS = {
+    0x32: {70: 0x3B},
+    0x36: {57: 0x01, 51: 0x3A},
+    0x38: {93: 0x41, 49: 0x43},
+    0x39: {93: 0x41},
+    0x3A: dict.fromkeys(range(68, 72), 0x3D),
+    0x3D: {55: 0x3F},
+    0x3E: {52: 0x3B},
+}
+
+
+def repaint_objects(region, base):
+    """Only objects use these missing slots. Remap before copying the door states."""
+    magenta = (252, 0, 252)
+    cycling = {i for start, n, _ in sprites.ds2_cycles(region.id) for i in range(start, start + n)}
+    choices = [i for i, rgb in enumerate(region.pal) if i and rgb != magenta and i not in cycling]
+    table = bytearray(range(256))
+    donors = DS2_OBJECT_DONORS[region.id]
+    palettes = {rid: Region(region.game, rid).pal for rid in set(donors.values())}
+    for slot, rid in donors.items():
+        if region.pal[slot] == magenta:
+            target = palettes[rid][slot]
+            table[slot] = min(choices, key=lambda i: sum((x-y)**2 for x, y in zip(region.pal[i], target)))
+    return base.translate(table)
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}
@@ -581,6 +612,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     door_list = D.region_doors(game, r)
     skip = set(actor_ids) | {d.oid for d in door_list} | set(piles) | set(slab_ids(game, rid)) | picture_ids(game, rid)
     base = r.render_indexed(walls=True, objects=True, skip=skip)
+    if game.ds2 and rid in DS2_OBJECT_DONORS:
+        base = repaint_objects(r, base)
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)

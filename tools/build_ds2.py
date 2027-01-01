@@ -158,9 +158,9 @@ def split_submaps(areas, resource=None):
     return out
 
 
-def room_scripts(subs, areas, src):
+def room_scripts(subs, areas, src, partial=False):
     """The rooms of submaps.OPEN_ROOMS as areas of their own (submap_rooms.write_rooms). Returns the count of scripts."""
-    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts')
+    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts', partial=partial)
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
@@ -255,6 +255,10 @@ def extract(regions=None, reason=None):
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
+    import spells
+    for oid in sorted({o for o, _ in spells.DS2_HIT_FX.values() if o is not None}):
+        with open(os.path.join(bino, f'D2E{oid:05d}.BAM'), 'wb') as f:
+            f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     with open(os.path.join(bino, ds2req.BRAIN_BAM + '.BAM'), 'wb') as f:
         f.write(sprites.brain_bam(g.objex, GFF(game_file(DS2_DATA, "RESOURCE.GFF")).get('BMP ', ds2req.BRAIN_BMP),
                                   g.world_pal, ds2req.BRAIN_TICKS))
@@ -310,17 +314,21 @@ def extract(regions=None, reason=None):
         new_game_line(src, areas[START_REGION], line=49 in intr)
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
-    print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
+    n_scripts = room_scripts(subs, areas, src, partial=partial is not None)
+    print(f'  {len(subs)} sub-map areas, {n_scripts} scripts of the open ones')
     print(f'  neutral hunters whose attack is repeated: {hunters.repeat_hunts(list(areas.values()) + subs, src, ab.monsters)}')
     print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     print(f'  {lostpass.write(list(areas.values()) + subs, src, ctx.made)}')
     submap_rooms.guard_areas(list(areas.values()) + subs, src)
     bafbuild.leave_range_counts(ctx, src)
+    import timed_encounters
+    timed_encounters.scripts(src, 'ds2')
     for a in list(areas.values()) + subs:
         a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
+        timed_encounters.populate(a)
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
-    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', encoding='utf-8', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:                         # a partial build without it starts at its entry

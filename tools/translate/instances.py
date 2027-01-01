@@ -210,6 +210,28 @@ def _removals_apart(part, counts, stem):
     return out
 
 
+def _impossible_hunt(part):
+    """GPL 245 forks again on status and presence after earlier tests of the
+    same actors. Reject a response only if every alternative of a clause is
+    negated by a mandatory test in this very block, before any actions run."""
+    if part[0] != 'block' or not any(',Attack(Player1))' in a for a in part[3]):
+        return False
+    tests = iter(line.strip() for line in part[1][1:-1])  # between IF and THEN
+    required, clauses = set(), []
+    for test in tests:
+        if test.startswith('OR('):
+            clause = [next(tests, '') for _ in range(int(test[3:-1]))]
+            if any(t.startswith('NextTriggerObject(') for t in clause):
+                return False
+            clauses.append(clause)
+        elif test.startswith('NextTriggerObject('):
+            next(tests, None)  # its Range is evaluated on another actor
+        elif test.lstrip('!').startswith(('HPLT(', 'StateCheck(', 'InMyArea(', 'Global(')):
+            required.add(test)
+    opposite = {t[1:] if t.startswith('!') else '!' + t for t in required}
+    return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -247,6 +269,8 @@ def _factor_baf(text, counts, stem):
     if state != 'raw':
         # Unclosed block (should not happen); fall back to simple expansion.
         return None
+    if core.GAME == 'ds2' and stem in ('DS433', 'DS434', 'DS465', 'DS467'):
+        parts = [p for p in parts if not _impossible_hunt(p)]
     if stem in ONE_PASS_AREAS:
         parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
     if stem == 'D2RG01':
@@ -506,7 +530,7 @@ def replace_loops(text):
     return dict(out)
 
 
-AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)')     # core.away_guard
+AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)(?:\s+!Global\("TNOWN","LOCALS",\d+\))+')  # core.away_guard
 
 
 def visit_copies(text, loops, names):
@@ -965,6 +989,7 @@ def _expand_text(text, counts, kind, stem):
         if factored is not None:
             return factored
     out, in_act, last = [], False, {}
+    pending = set()
     for line in text.split('\n'):
         s = line.strip()
         if kind == 'baf':
@@ -979,9 +1004,19 @@ def _expand_text(text, counts, kind, stem):
         else:
             if not in_act and 'DO ~' in line and not re.search(r'DO ~.*~', line):
                 in_act = True; last.clear()
+                pending.clear()
             elif in_act and s.startswith('~'):
                 in_act = False
             elif in_act:
+                # A dialog queues TRANSFORM on each old actor. Give those actors a
+                # turn before looking up a replacement (G0590001). A direct create
+                # would spawn extra copies at the speaker for absent instances.
+                if pending and (target := FIRST_ARG.match(s)) and int(target[2]) in pending:
+                    out.append(line[:len(line) - len(line.lstrip())] + 'SmallWait(2)')
+                    pending.clear()
+                    last.clear()
+                if (create := SELF_CREATE.match(s)) and int(create[2]) != int(create[4]):
+                    pending.add(int(create[4]))
                 if not repeated_allegiance(s, last):
                     out.extend(expand_line(line, counts))
                 continue
@@ -1232,6 +1267,37 @@ def add_id_blocks(src, oids):
     return added
 
 
+def drummer_speaker_creates(text):
+    """Run the speaker's TRANSFORM inline in G0590001's attack response. Its own override
+    would queue behind the whole response, including the orders for DS248.
+    Match exact placements after mark_speakers has generalized id tests.
+    """
+    create = re.compile(r'ActionOverride\("(DS32[2-5](?:_\d+)?)",'
+                        r'(CreateCreatureObjectOffset\("D1C00248",Myself,\[0\.0\]\))\)')
+
+    def split(match):
+        conditions, actions = match.groups()
+        # Only s1 orders an attack. The surrender response (s6) also waits
+        # for replacements but sends them to their saved locations.
+        if 'SmallWait(2)' not in actions or 'ActionOverride("DS248",Attack(Player1))' not in actions:
+            return match[0]
+        variants, excluded = [], []
+        for m in create.finditer(actions):
+            test = f'Name("{m[1]}",Myself)'
+            # Leave the other overrides intact. Only present actors create.
+            direct = actions.replace(m[0], m[2])
+            variants.append(f'  IF ~{test}\n{conditions}~ THEN DO ~{direct}~ EXIT')
+            excluded.append('!' + test)
+        if not variants:
+            return match[0]
+        # A speaker outside this set still runs the original response.
+        guard = '\n'.join(excluded)
+        variants.append(f'  IF ~{guard}\n{conditions}~ THEN DO ~{actions}~ EXIT')
+        return '\n'.join(variants)
+
+    return re.sub(r'^  IF ~([^~]*)~ THEN DO ~([^~]*)~ EXIT', split, text, flags=re.M)
+
+
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
     copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
@@ -1256,6 +1322,8 @@ def _expand_chunk(args):
             sweeps |= more
         if kind == 'd':
             n, ids = mark_speakers(n, marks)
+            if core.GAME == 'ds1' and stem == 'G0590001':
+                n = drummer_speaker_creates(n)
             marked |= ids
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
@@ -1375,7 +1443,52 @@ def expand_sources(src, counts, pool=None, areas=None, made=None):
 RENAMED = re.compile(r'SetScriptName\("DS\d+(?:_\d+)?","(DS(\d+)_\d+)"\)')
 
 
-def death_forward_blocks(names):
+DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)')
+# Only item proxies. A body container or a new enemy can use the same offset action.
+ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
+
+
+def copy_death_actions(text, names):
+    """Give a renamed creature its own single-block 2976 corpse action and inactive sync.
+    Credit shared DH counters when forwarding so the base does not repeat the action."""
+    copies = collections.defaultdict(list)
+    for oid, name in sorted(names):
+        copies[oid].append(name)
+    credit = collections.defaultdict(list)
+    for block in LOOP_BLOCK.finditer(text):
+        guard, actions = block.groups()
+        match = DROP_DEATH.search(guard)
+        if not match or 'Global("TU2976"' not in guard:
+            continue
+        oid, dh = int(match[1]), match[2]
+        # GPL 322@0085 GETXY(gname[6]), GOXY(..., name(-501)): only this
+        # walk is known to target the corpse rather than a fixed object.
+        corpse_walk = dh == 'DH322_1_367' and 'ActionOverride("DS501",MoveToObject("DS367"))' in actions
+        if not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
+            continue
+        if oid not in copies or 'SetGlobal("PU2976_' in actions:
+            continue
+        credit[oid].append(dh)
+    if not credit:
+        return text, credit
+
+    def duplicate(block):
+        match = DROP_DEATH.search(block[1])
+        if not match or match[2] not in credit.get(int(match[1]), ()):
+            return block[0]
+        oid, dh = int(match[1]), match[2]
+        base = f'DS{oid}'
+        blocks = [block[0]]
+        for name in copies[oid]:
+            suffix = name[len(base):]
+            copy = block[0].replace(f'{base}"', f'{name}"').replace(f'{dh}"', f'{dh}{suffix}"')
+            blocks.append(re.sub(rf'("PU2976_\d+_{oid})"', rf'\1{suffix}"', copy))
+        return '\n\n'.join(blocks)
+
+    return LOOP_BLOCK.sub(duplicate, text), credit
+
+
+def death_forward_blocks(names, credit):
     """BAF blocks that add each death of a renamed created copy (SPRITE_IS_DEADDS428_2) to its object's death
     variable (SPRITE_IS_DEADDS428), which death handlers, Dead("DS428") and bout counts read: as DS2 counts by
     object id. DSDF<name> counts the deaths already forwarded. Continue(): the blocks after still run."""
@@ -1384,6 +1497,7 @@ def death_forward_blocks(names):
         dv, seen = f'SPRITE_IS_DEAD{name}', f'DSDF{name[2:]}'
         out += ['IF', f'  GlobalsGT("{dv}","{seen}")', 'THEN', '  RESPONSE #100',
                 f'    IncrementGlobal("{seen}","GLOBAL",1)', f'    IncrementGlobal("SPRITE_IS_DEADDS{oid}","GLOBAL",1)',
+                *(f'    IncrementGlobal("{dh}","GLOBAL",1)' for dh in credit.get(oid, ())),
                 '    Continue()', 'END', '']
     return out
 
@@ -1406,7 +1520,12 @@ def forward_copy_deaths(src, areas):
             t = f.read()
         if '"DSDF' in t:
             continue                        # forwarded already (a rerun on the same sources)
-        blocks = death_forward_blocks(names)
+        credit = {}
+        if core.GAME == 'ds2' and 'GlobalsGT("SPRITE_IS_DEADDS' in t and '"TU2976"' in t:
+            before = t.count('\n')
+            t, credit = copy_death_actions(t, names)
+            added += t.count('\n') - before
+        blocks = death_forward_blocks(names, credit)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(blocks) + '\n' + t)
         added += len(blocks)

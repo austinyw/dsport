@@ -178,7 +178,7 @@ def _is_creature(game: Game, oid: int) -> bool:
     global _creatures
     import sprites
     if _creatures is None:
-        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json')))}
+        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json'), encoding='utf-8'))}
         _creatures |= set().union(*SLEEPERS.values())
     return oid < 1000 or oid in _creatures or sprites.creature_scmd(game.objex, oid, True) is not None
 
@@ -278,7 +278,7 @@ def records(game: Game):
     """Item records by object id: DS1's (RECORDS) or DS2's (paths.DS2_RECORDS)."""
     if game.ds2 not in _records:
         path = os.path.join(paths.DS2_RECORDS, 'item_records.json') if game.ds2 else RECORDS
-        _records[game.ds2] = {abs(r['id']): r for r in json.load(open(path))}
+        _records[game.ds2] = {abs(r['id']): r for r in json.load(open(path, encoding='utf-8'))}
     return _records[game.ds2]
 
 

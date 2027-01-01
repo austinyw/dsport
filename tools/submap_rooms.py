@@ -34,7 +34,7 @@ What it cannot write stays in `problems` and keeps the room closed: `python tool
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
 import collections, functools, glob, itertools, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import doors, paths, readahead
+import crossregion, doors, paths, readahead
 from plain import dsrc
 from translate import submaps
 from walkers import IE_NPCBUMP
@@ -152,7 +152,8 @@ class World:
         self.close = set()                                # and who of them within a range of it, not only in its area
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
-        self.done, self.noted, self.boxed = {}, 0, 0       # dialog: rewrites to use again; problems noted; boxes watched
+        self.box_numbers = collections.defaultdict(dict)  # (region, name) -> rectangle -> first-use number
+        self.done, self.noted = {}, 0                     # dialog: rewrites to use again; problems noted
         self._rooms = {}                                  # (r, cell x, cell y) -> submaps.room_at (place)
         self._homes()
         self._contexts()
@@ -290,6 +291,11 @@ class World:
                     add(d, p)
                 if x.get('dialog'):
                     add(x['dialog'], p)
+        # G0400001 creates Magnolia by offset from DS146, without an absolute
+        # point for moves(). Her walk to the exit runs on the street before
+        # GPL 45@0614 sends her to the room in 3B.
+        if self.game == 'ds2' and 1 in self.areas and 'DS4' in self.bafs:
+            add('DS4', {(1, MAIN)})
         # creatures made by scripts: their homes need the maker's region, so settle both together
         made = [(n, t) for n, t in list(self.bafs.items()) + list(self.dlgs.items()) if 'CreateCreature' in t or 'MoveGlobal' in t]
         walkers = {n for n, t in self.bafs.items() if self.game == 'ds1' and any(m[0] == n for m in WALK.findall(t))}
@@ -369,6 +375,9 @@ class World:
                             if self.homes[r1].get(n) and any(self.way(r1, p) for p in self.homes[r1][n] | {q}):
                                 self.homes[r1][n].add(q)
             for r in self.areas if self.game == 'ds2' else ():     # a Kartang sent into a room falls asleep there (D2RG36's
+                # GPL 89's serving slave takes a temporary name. Its walks still use the kitchen's origin.
+                if r == 0x3a and self.homes[r].get('DS254'):
+                    self.homes[r]['DS285'] |= self.homes[r]['DS254']
                 for x, y in turns:                                 # 550 -> 6550) and must be found there to wake
                     if y not in self.mobile and self.homes[r].get(x):
                         self.homes[r][y] |= self.homes[r][x]
@@ -570,6 +579,10 @@ class World:
             pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
             over, verb = OVER.match(ln), VERB.match(ln)
             obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
+            # The soup call can open outside the kitchen. Mail the script and id with SetScriptName.
+            if self.game == 'ds2' and r == 0x3a and ln in ('ForceAIScript("DS285","DS254",2)',
+                                                          'ApplySpellRES("DSI00285","DS254")'):
+                obj = 'DS254'
             if MAIL_FROM.match(ln) and pts:
                 p = pts[0]
                 m = CREATED.match(ln)
@@ -931,13 +944,16 @@ class World:
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
-        box = '' if what[0] != '[' else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and x[1][0] == "[").index(what)}'
+        box = ''
+        if what[0] == '[':
+            # Readers are emitted before the complete set of boxes is known.
+            numbers = self.box_numbers[r, name]
+            box = f'_{numbers.setdefault(what, len(numbers))}'
         return f'DS{what if not box else "IN"}{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{name}{box}'
 
     def state(self, r, p, name, what, yes):
         """Is `name` there (AT: alive in the area, AC: active, S<n>: in state n, else in that box)? Before the first
         visit: as placed, in no state."""
-        self.boxed += what[0] == '[' and (name, what) not in self.watch[r]
         self.watch[r].add((name, what))
         self.refs[r] += 1
         now = what[0] != 'S' and base(name) in self.placed[r, p]
@@ -1143,15 +1159,15 @@ class World:
         def once(key, work):
             """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
             thousands in one, and siblings share theirs), and what one leaves behind it leaves once, but for the count of
-            references. Another dialog's counts too unless it noted a problem, which names its dialog. A rewrite reads
-            nothing of the others but the boxes watched so far (flag)."""
+            references. Another dialog's counts too unless it noted a problem, which names its dialog.
+            Later box registrations leave the cached flag names valid."""
             for k in (key, (name, key)):
-                if k in self.done and self.done[k][2] == self.boxed:
+                if k in self.done:
                     self.refs.update(self.done[k][1])
                     return self.done[k][0]
             before, noted = self.refs.copy(), self.noted
             got = work()
-            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before, self.boxed
+            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before
             return got
 
         def state(m):                                      # which state the talk starts in
@@ -1274,7 +1290,15 @@ class World:
         for n in sorted(gone):
             k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
             out += [self.uncount(n, v, 0, f'  GlobalsGT("{k}","{seen}")\n') for v in self.counts(n)]    # no Die() pass
-            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+            pending = f'GlobalsGT("{k}","{seen}")'
+            if self.game == 'ds2' and (r, p, n) == (0x3a, 7, 'DS254'):
+                # GPL 96@0390 removes the group cloned at 0f99..0fd1.
+                # One name lookup reaches one worker. Keep new arrivals
+                # waiting on the recall until the last old copy is gone.
+                block([pending, 'Exists("DS254")'], ['ActionOverride("DS254",DestroySelf())'])
+                block([pending, '!Exists("DS254")'], [f'IncrementGlobal("{seen}","GLOBAL",1)'])
+            else:
+                block([pending], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
         for acts, k in mail:
             if early(acts):
                 continue
@@ -1299,6 +1323,9 @@ class World:
                     block(ready + check, list(group))
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
             else:
+                if self.game == 'ds2' and r == 0x3a and 'ForceAIScript("DS285","DS254",2)' in acts:
+                    # Remember which GPL 96 removals predate this serving shift.
+                    acts = ['SetGlobal("DSSoupStart","GLOBAL",0)', 'AddGlobals("DSSoupStart","DSK3A_DS285")', *acts]
                 block(ready, [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n in sorted(self.crossers[r, p]):              # come from the other side: near nobody yet (script)
             for v in self.counts(n):
@@ -1485,6 +1512,12 @@ class World:
         for n, ctx in sorted(self.ctx.items()):            # the mail is numbered as it is met: never in a set's order
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
+                if self.game == 'ds2' and n == 'DS285' and 0x3a in regions:
+                    # 0.9.6 stores the original CRE name (DS254) but keeps the
+                    # SPECIFICS script. A reloaded runner can miss the room's
+                    # named DestroySelf. Check the same recall before resuming.
+                    t = ('IF\n  GlobalsGT("DSK3A_DS285","DSSoupStart")\nTHEN\n  RESPONSE #100\n'
+                         '    DestroySelf()\nEND\n\n' + t)
                 if t != self.dlgs.get(n, self.bafs.get(n)):
                     files[n] = t
         for r in regions:
@@ -1630,7 +1663,7 @@ def guard_areas(areas, src):
             f.write(deserted(area.name) + text)
 
 
-def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
+def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms', partial=False):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
@@ -1646,7 +1679,14 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                            readahead.texts(sorted(glob.glob(os.path.join(src, d, '*' + ext))), newline=None)}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
+    # translate_game has already written (or carried forward) the facts in src.
+    facts = crossregion.load(src) if game == 'ds2' else None
+    if partial and facts:
+        crossregion.preload_rooms(world, facts)
     files, scripts = world.run()
+    if facts and not partial:
+        facts.update(crossregion.collect_rooms(world))
+        crossregion.write(src, facts)
     woken = woken_names(world, files, scripts)
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')
@@ -1971,6 +2011,22 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # DS9 in room 2 asks about two street rectangles in reverse lexical order.
+    gates = ('[120.2280.312.2472]', '[1032.2184.1224.2376]')
+    tests = [f'Exists("DS8"{box})' for box in gates]
+    # Reuse the first option after the second box has been registered, as cached dialogs do.
+    options = ''.join(f'  IF ~{test}~ THEN EXIT\n' for test in [*tests, tests[0]])
+    dialog = 'BEGIN ~X~\n\nIF ~True()~ THEN BEGIN s0\n  SAY @1\n' + options + 'END\n'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0020001': dialog}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    reader = files['G0020001']
+    assert re.findall(r'DSIN42M_DS8_(\d+)', reader) == ['0', '1', '0'], reader
+    writers = scripts[0x42, MAIN]['D2RG42'].split('END\n')
+    for i, test in enumerate(tests):
+        for condition, value in ((test, 1), ('!' + test, 2)):
+            write = f'SetGlobal("DSIN42M_DS8_{i}","GLOBAL",{value})'
+            assert any(f'  {condition}\n' in b and write in b for b in writers), (condition, writers)
     # an invisible sensor's script is rewritten for where it stands. Whom it calls out of a room comes: the room makes
     # him global, and he is made here when the party has not been in that room (DS2 3533, who sees the shirt)
     sensor = 'IF\n  InMyArea("DS9")\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[960.960])\n    ActionOverride("DS9",MoveToObject(Player1))\nEND\n'
