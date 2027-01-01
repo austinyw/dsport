@@ -194,11 +194,12 @@ FREE_RAISE = 'DSRAISEF'
 FREE_RAISE_FX = [dict(op=32, p1=0, p2=0, timing=1, dur=0)]
 
 
-def raise_bands():
+def raise_bands(sid=136):
     """[(lowest CON, highest CON, survival %)]: runs of CON scores with the same chance, from RAISE_MIN_CON."""
     bands = []
     for con in range(RAISE_MIN_CON, MAX_CON + 1):
-        pct = SURVIVAL[max(con, 3)]
+        # DS2 0x667BB: d100 strictly below 70 + 5 * (CON - 9).
+        pct = min(100, 24 + 5 * con) if sid == 204 else SURVIVAL[max(con, 3)]
         if bands and bands[-1][2] == pct:
             bands[-1] = (bands[-1][0], con, pct)
         else:
@@ -218,8 +219,9 @@ def raise_roll(pct, sid=136):
 
 def raise_spls(sid=136):
     """{resref: [effect]} of Raise Dead's sub-spells: the hub, a gate and a roll per band."""
-    out = {RAISE_HUB: [apply_if(SPLPROT_CON_GE, lo, f'DSRG{lo:02d}') for lo, _, _ in raise_bands()]}
-    for lo, hi, pct in raise_bands():
+    bands = raise_bands(sid)
+    out = {RAISE_HUB: [apply_if(SPLPROT_CON_GE, lo, f'DSRG{lo:02d}') for lo, _, _ in bands]}
+    for lo, hi, pct in bands:
         out[f'DSRG{lo:02d}'] = [apply_if(SPLPROT_CON_LT, hi + 1, f'DSRS{lo:02d}')]
         out[f'DSRS{lo:02d}'] = raise_roll(pct, sid)
     return out
@@ -662,12 +664,14 @@ def ds2_conjure(L):
 
 def ds2_subs():
     """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
-    out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
+    out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)],
+           'D2BLOOD': [hp(2, 6, 0)],
+           'D2PARAL': rolled(4, lambda k: cond(109, k * ROUND, None))}
     out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
     out['D2FRIGHT'] = [cond(24, 3 * ROUND)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
-        out[f'DSVAMP{k}'] = [on_caster(buff(18, HOUR, p1=k))]
+        out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
     for L in range(1, MAX_LEVEL + 1):
         out[f'D2CRMB{L}'] = [dmg(L, 6)]
         for k, oid in enumerate(DS2_ELEMENTALS, 1):
@@ -1050,7 +1054,7 @@ DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lamb
                     222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
 DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
-DS2_SELF_AREA = {187}   # range 0: an area around the caster
+DS2_SELF_AREA = {183, 187}   # an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
                        64: 15, 70: 60, 73: 60, 76: 120, 84: 120, 91: 20, 100: 60, 106: 120, 146: 120, 160: 120,
@@ -1469,7 +1473,9 @@ DS2_IMPORT = {
     11: ('Shocking Grasp', WIZARD, 1, -2, True, lambda L: [dmg(1, 8, L, 'electricity')]),
     15: ('Flaming Sphere', WIZARD, 2, 120, False, lambda L: [dmg(2, 4, kind='fire', save='spells')]),
     16: ('Fog Cloud', WIZARD, 2, 30, False, NONE),
-    19: ('Acid Arrow', WIZARD, 2, 800, False, same(19)),
+    19: ('Acid Arrow', WIZARD, 2, 800, True,   # Acid lasts 1 + 20L ticks, 60 ticks per round
+         lambda L: same(19)(L) + [dmg(2, 4, kind='acid', timing=4, delay=i * ROUND)
+                                  for i in range(1, 1 + L // 3)]),
     20: ('Mirror Image', WIZARD, 2, -1, True, same(20)),
     21: ('Protection from Paralysis', WIZARD, 2, -2, True,
          lambda L: [buff(101, L * TURN, p2=op) for op in (109, 175, HOLD_UNDEAD_OP)]),
@@ -1498,13 +1504,16 @@ DS2_IMPORT = {
     60: ('Conjure Elemental', WIZARD, 5, 180, True, ds2_conjure),
     61: ('Dismissal', WIZARD, 5, 30, False, NONE),
     62: ('Dominate', WIZARD, 5, 0, True, lambda L: [cond(5, FIGHT, sb=-2)]),
-    65: ('Lower Resistance to Magic', WIZARD, 5, 180, True, lambda L: [buff(166, (1 + L) * ROUND, -10 - L)]),
+    65: ('Lower Resistance to Magic', WIZARD, 5, 180, True,
+         lambda L: [dict(buff(166, (1 + L) * ROUND, 50, 2), resist=0)]),
     66: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: [summon_fx(DS2_SUMMONS[66], (1 + L) * ROUND)]),
     67: ('Wall of Force', WIZARD, 5, 90, True, NONE),
     68: ('Wall of Stone', WIZARD, 5, 0, True, NONE),
     166: ('Abjure', PRIEST, 4, 30, False,
           lambda L: [apply_if(68, 0, 'D2ABJURE')]),
-    167: ('Blood Flow', PRIEST, 4, -2, False, same(109)),
+    167: ('Blood Flow', PRIEST, 4, -2, False,
+          lambda L: [apply_if(SPLPROT_ALLY, 0, 'D2BLOOD'),
+                     dict(apply_if(SPLPROT_ENEMY, 0, 'D2PARAL'), save='spells')]),
     168: ('Cloak of Bravery', PRIEST, 4, -2, False, ITEM_SPELLS['ds2'][168][1]),
     169: ('Cloak of Fear', PRIEST, 4, -2, False,
           lambda L: [dict(buff(232, FIGHT, p1=1), res='D2FRIGHT')]),
@@ -1541,7 +1550,7 @@ DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
                  51: ('W', 40), 55: ('W', (0, 80)), 56: ('W', 120), 57: ('B', 160), 58: ('B', 80),
-                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
+                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 183: ('A', 40), 200: ('B', 720),
                  203: ('B', 120), 208: ('W', (0, 80))})
 # DS2.EXE area templates (208 uses 55's template). Repeat the field effect while it lasts.
 DS2_WALL_THICKNESS.update({51: 80, 55: 60, 56: 12, 67: 8, 68: 8, 208: 60})
