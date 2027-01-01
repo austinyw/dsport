@@ -112,6 +112,8 @@ def EnterGame():
 	# DS2's palette tints: the whole screen turns red or blue (gpl-sites-ds2-requests)
 	import DSTint
 	DSTint.Install()
+	import DSSpellbook
+	DSSpellbook.ChooseElements()
 
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
