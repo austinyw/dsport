@@ -645,7 +645,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
             pals = spawnpal.Palettes(g, every)
             homes = pals.homes()
-            ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+            hosts = {} if game == 'ds1' else None
+            ctx.spawn_regions = spawnpal.spawn_regions(src, homes, hosts)
             for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
                 ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted((ctx.creatures | timed_encounters.templates(areas)).difference(made_items)):
@@ -654,6 +655,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                spawnpal.ds1_tints(ctx, ab, pals, homes, hosts, obj_scripts, src)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             else:              # DS2's Dustdevil and the imported summoning spells
@@ -1066,6 +1068,17 @@ def compile_game(lay=paths.DS1):
         import dscombat
         sgame = 'ds2' if lay.name == 'ds2' else 'ds1'
         timed_encounters.copies(sgame, lay.ovr, strref)
+        if sgame == 'ds1':
+            # REQUEST 14 only. Copy after script and name resolution so the fighters
+            # keep their AI, inventory and death variables, including both sligs.
+            for oid, ref in actions.BOUT_CRE.items():
+                source = os.path.join(lay.ovr, cre_name(oid) + '.CRE')
+                if os.path.exists(source):  # partial builds can omit the arena
+                    with open(source, 'rb') as f:
+                        fighter = bytearray(f.read())
+                    fighter[0x10] |= 0x02  # MC_REMOVE_CORPSE
+                    with open(os.path.join(lay.ovr, ref + '.CRE'), 'wb') as f:
+                        f.write(fighter)
         assert open(dscombat.out_path(sgame), encoding='utf-8').read() == dscombat.baf(sgame), \
             'DSCOMBAT.baf is stale: run tools/dscombat.py'
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
