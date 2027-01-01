@@ -418,6 +418,33 @@ def ChargedUse (slotItem):
 	return header, slotItem["Usages%d" % header] - T.GetValue (row, 1, GTV_INT)
 
 
+_aiming = {}
+
+
+def _CheckCharge (pc, pending):
+	if _aiming.get (pc) is not pending:
+		return
+	slot, res = pending
+	# The caster effect arrives when the spell fires, even if the victim
+	# saves. Wait through pause, approach and casting, or stop on cancel.
+	if not GemRB.CountEffects (pc, "ScriptingState", 1, 11, "", res):
+		if GemRB.GameControlGetTargetMode () == TARGET_MODE_CAST or not GemRB.EvaluateString ("ObjectActionListEmpty(Player%d)" % pc, True):
+			GemRB.SetTimer (lambda: _CheckCharge (pc, pending), 50, 0)
+		else:
+			del _aiming[pc]
+		return
+	del _aiming[pc]
+	GemRB.RemoveEffects (pc, res)
+	item = GemRB.GetSlotItem (pc, slot)
+	if not item or item["ItemResRef"] != res:
+		return
+	if item["Usages0"] <= 1:
+		GemRB.RemoveItem (pc, slot)
+	else:
+		GemRB.CreateItem (pc, res, slot, item["Usages0"] - 1, item["Usages1"], item["Usages2"])
+		GemRB.ChangeItemFlag (pc, slot, item["Flags"], OP_SET)
+
+
 def _UseCharge (slotItem, pc, header):
 	win = GemRB.GetView ("WIN_INV")
 	if win:
@@ -425,12 +452,11 @@ def _UseCharge (slotItem, pc, header):
 	GemRB.GameSelectPC (pc, True, SELECT_REPLACE)   # the click on the target casts for the selected PC
 	slot = slotItem["Slot"]
 	res = slotItem["ItemResRef"]
-	# Only the spell picker consults splspec for bare ground. Our action.ids
-	# binds its direct click (NIDSpecial7) to UseItem by name. Keep the slot
-	# path if that would use another copy or a weapon's attack header.
-	if header == 0 and GemRB.HasResource (res, RES_SPL, 1) and GemRB.FindItem (pc, res) == GemRB.GetSlotType (slot)["Slot"]:
+	if header == 0 and GemRB.HasResource (res, RES_SPL, 1):
+		pending = _aiming[pc] = (slot, res)
 		GemRB.SpellCast (pc, -3, 0, res)
 		GemRB.SpellCast (pc, -1, 0)
+		_CheckCharge (pc, pending)
 	else:
 		GemRB.UseItem (pc, slot, header, -1)
 

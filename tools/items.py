@@ -1064,10 +1064,13 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
                         code=overlay_code(itype, name))
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
-        # A targeting header only. NIDSpecial7 supplies the matching ITM
-        # resref to UseItem, whose by-name form always uses header zero.
+        # Spell targeting honours splspec. Carry the same fixed-level cast
+        # as charged_header and mark the caster for GUIINV to spend a charge.
         if use is not None and charged[res][0] == 0 and use[0][0x0c] == 1:
-            picker = spells.sub_spl(strref(name), [], 1, hit_range=struct.unpack_from('<H', use[0], 0x0e)[0])
+            spell, _, rng = spells.castable(cast_id, 'ds2' if ds2 else 'ds1')
+            cast = dict(op=146, p1=spells.ITEM_LEVEL, p2=2, timing=1, dur=0, res=spell, resist=0)
+            mark = dict(spells.buff(282, 3, p1=1, p2=11), tgt=1, resist=0)
+            picker = spells.sub_spl(strref(name), [cast, mark], 1, kind=spells.INNATE, hit_range=rng)
             with open(os.path.join(out_dir, res + '.SPL'), 'wb') as fh:
                 fh.write(picker)
         done[rdff] = res
