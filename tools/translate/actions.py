@@ -404,12 +404,11 @@ def _at(point, actions, ctx):
 
 
 def ds2_missile(ins, env, chunk, ctx):
-    """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source, cell a, and its missile
-    sprite at the target: the object `who`, or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
+    """MISSILE(who, a, b) -> cast effect at cell a and flight from there to the object `who`,
+    or the PROJECTILE_TARGET (REQUEST 47 just before) when who = 9999. (46 sets
     [45AA], and with it ovr24+0x55 takes the source from [43DB], cell a, whoever `who` is; ovr35+0x198F passes caster -1
     and `who` as the target. The healer of GPL 182@0x0bf3 is the source, the member the target.) b % 1000
-    is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx. GemRB
-    has no caster-less projectile, so the missile does not fly (ds2-missile-projectile).
+    is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx.
     At a cell, a record with an area (spells.DS2_MISSILE_AREAS) hits everyone in it, the party too: the caster is -1,
     which ovr24+0x396 gives allegiance 11, and target 1 or 6 of the record asks for no side (ovr39+0xb8c). An invisible
     helper at the source casts it and goes by its own script (spells.MISSILE_CASTER_BAF; ds2-missile-harm)."""
@@ -458,9 +457,9 @@ def ds2_missile(ins, env, chunk, ctx):
         # a trap: the original rolls the record's damage and applies it to each target, with nobody as the caster
         # (ovr24+0x04b0, +0x04de). GPL 325@0x0792's chest, 184@0x03f0's tome, 125@0x03c5's gates to the elements
         acts.append(f'ApplySpellRES("{spells.resref(sid)}",Player1)')
-    if cast or aimed:
+    if cast or aimed or (missile and tgt):
         a = C.static(ins.args[2], env, chunk)
-        if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
+        if isinstance(a, int) and (a > 0 or a == 0 and missile) and ctx.has_region(ctx.region):
             src = ctx.point(ctx.region, a // 1000, a % 1000)[1:]
         elif not isinstance(a, int):
             from translate import runtime
@@ -471,8 +470,27 @@ def ds2_missile(ins, env, chunk, ctx):
             src = MISSILE_POINT + 'S'
     if cast and src:
         acts += _at(src, [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
-    if tgt and (missile or cast):
-        fx = ctx.missile(missile) if missile else ctx.effect(cast)
+    helper = [f'CreateCreatureImpassableAllowOverlap("{spells.MISSILE_CASTER_CRE}",[@],0)']
+    if tgt and missile:
+        fx = ctx.missile(missile)
+        if harm and sid in spells.FIREBALL_MISSILES:
+            aimed = True  # DSMC carries both the BAM and the damage
+        elif src:
+            # Resolve LastTrigger on the calling script, before the helper takes over.
+            if at_object and tgt == 'LastTrigger':
+                tgt = MISSILE_POINT + 'T'
+                acts += [f'SetGlobal("{tgt}","GLOBAL",-1)', f'SaveObjectLocation("GLOBAL{tgt}","",LastTrigger)']
+                at_object = False
+            if at_object:
+                # Computed cells queue area actions through DSExpr. Keep the override in that queue
+                # too, or a dialog can try to cast before the area has created the helper.
+                shot = f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellRES("{fx}",{tgt}))'
+                acts += _at(src, helper + [shot], ctx)
+            else:
+                acts += _at(src, helper, ctx)
+                acts += _at(tgt, [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{fx}",[@]))'], ctx)
+    elif tgt and cast:
+        fx = ctx.effect(cast)
         if at_object:
             acts.append(f'CreateVisualEffectObject("{fx}",{tgt})')
         else:
@@ -482,7 +500,6 @@ def ds2_missile(ins, env, chunk, ctx):
         src, tgt = tgt, tuple((a + b) // 2 for a, b in zip(tgt, end))
         aimed, harm = True, wall
     if harm:
-        helper = [f'CreateCreatureImpassableAllowOverlap("{spells.MISSILE_CASTER_CRE}",[@],0)']
         blast = [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{harm}",[@]))']
         acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
     if not acts:
