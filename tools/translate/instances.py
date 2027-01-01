@@ -58,7 +58,7 @@ RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{
 
 
 def expand_line(line, counts):
-    if line.endswith((CULLED, ' // range target')) or OWN_CELL.match(line):
+    if line.endswith((CULLED, ' // range target', ' // current copy')) or OWN_CELL.match(line):
         return [line]
     for new, pat in RENAME_COPIES:
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
@@ -1482,6 +1482,14 @@ def _expand_chunk(args):
             if core.GAME == 'ds1' and stem == 'G0590001':
                 n = drummer_speaker_creates(n)
             marked |= ids
+            if stem == 'G2160001' and 'D1RG0E' in areas:
+                # Keep the positive placement test for dlgportraits. A guide
+                # still occupies a 129 slot but answers as 141 until he returns.
+                import objid
+                mark = 'Global("DSOID","LOCALS",129)'
+                current = f'CheckStat(Myself,129,{objid.STAT})'
+                n = n.replace('!' + mark, '!' + current).replace(mark, mark + '\n    ' + current)
+                n = n.replace('Name("DS141",Myself)', f'CheckStat(Myself,141,{objid.STAT})')
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
         if n != original:
