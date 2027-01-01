@@ -49,18 +49,18 @@ class Ctx:
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
-        recs = json.load(open(recs)) if os.path.exists(recs) else []
+        recs = json.load(open(recs, encoding='utf-8')) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         C.ITEM_VALUES = {r['rdff']: r['value'] for r in recs if r.get('value')}
         mons = os.path.join(records, 'monsters.json')
-        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
+        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons, encoding='utf-8'))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
-        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
+        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons, encoding='utf-8')) if m.get('allegiance') == 2} \
             if game == 'ds1' and os.path.exists(mons) else set()
-        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
+        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons, encoding='utf-8'))}
                            if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
                                                          if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
@@ -153,7 +153,7 @@ class Ctx:
         call is LOCALS (its speaker's script runs it); a script dialog's is GLOBAL (the script that started it).
         `seed`: static values {var key: value} the code starts from. A GLOBAL call belongs to one dialog (its
         hosts run it; another dialog's hosts must not run it too), a LOCALS call is shared by talk dialogs."""
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -417,6 +417,10 @@ class Ctx:
         area = self.areas.get(region)
         return 0 if area is None else placed_counts(area).get(oid, 0)
 
+    def max_times_placed(self, oid):
+        """A partial build can add regions without changing any previous region's count."""
+        return max((self.times_placed(r, oid) for r in self.areas), default=0)
+
     def on_one_spot(self, region, oid):
         """Does `region` place object `oid` at one spot only, once or as several pictures of one thing (one_spot)?"""
         area = self.areas.get(region)
@@ -638,11 +642,20 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
                     trig = 'False()'
                 else:
                     b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.merge_shakes(C.order_actions(t['actions'])),
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.drop_lost_walk(C.merge_shakes(C.order_actions(t['actions']))),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    if C.GAME == 'ds1' and b.name == 'S0170660':
+        _bottle_wind(out)
+    if C.GAME == 'ds1' and b.name == 'S06238BE':
+        # GPL 62@0x1691 follows DSCIN100. All four farewells must run their
+        # cleanup after the party receives XP and Dragonsbane, before quitting.
+        for state in out:
+            for transition in state['trans']:
+                if transition['next'] is None:
+                    transition['actions'].append('TextScreen("DSEND")')
     return out
 
 
@@ -663,12 +676,65 @@ def root_pics(b: DialogBuilder, states):
     return dlgportraits.root_counts(pages)
 
 
+def _bottle_wind(states):
+    """GPL 17@049d repeats the item-use range check while the party is stationary.
+    No DS1106 actor exists to test or destroy. Ask the area to play the effect
+    because GemRB only respects object rectangles in compiled scripts."""
+    test = 'Range("DS1106",57)'
+    effect = 'CreateVisualEffectObject("D1E08006","DS1106")'
+    for state in states:
+        exits = []
+        for t in state['trans']:
+            conditions = (t['trigger'] or '').splitlines()
+            if '!' + test in conditions:
+                continue
+            if test in conditions:
+                conditions.remove(test)
+                t['trigger'] = '\r\n'.join(conditions)
+                t['actions'] = ['SetGlobal("DS1WIND","GLOBAL",1)' if a == effect else a
+                                for a in t['actions'] if a != 'ActionOverride("DS1106",DestroySelf())']
+            exits.append(t)
+        state['trans'] = exits
+
+
 def _thin_other1(states):
     """C.drop_dead_other1 on every transition's actions, before write_d merges equal transitions."""
     for s in states:
         for t in s['trans']:
             if t.get('actions'):
                 t['actions'] = C.drop_dead_other1(t['actions'])
+
+
+def share_pages(states):
+    """Share identical high-fanout pages. Keep entry points and their order.
+
+    A helper's pass marker depends on its incoming actions (compile_d).
+    Compare that too, before redirecting any edges. Equal pages have the
+    same outgoing edges, so removing a copy cannot change another marker.
+    """
+    # Focus on unrolled branches, limiting trace renumbering in small dialogs.
+    candidates = [s for s in states if not s.get('trigger') and len(s['trans']) >= 16]
+    if len(candidates) < 2:
+        return states
+    helpers = {s['label'] for s in candidates if s['text'] == dsrc.HELPER}
+    late = {t['next'] for s in states for t in s['trans']
+            if t['next'] in helpers and not dsrc.quick(dsrc._lines(t.get('actions')))}
+    first, redirect = {}, {}
+    for s in candidates:
+        key = (s['text'], s['label'] in late,
+               tuple((tuple(dsrc._lines(t.get('trigger'))), dsrc._merge_key(t)) for t in s['trans']))
+        label = s['label']
+        target = first.setdefault(key, label)
+        if target != label:
+            redirect[label] = target
+    if not redirect:
+        return states
+    kept = [s for s in states if s['label'] not in redirect]
+    labels = {s['label']: f's{i}' for i, s in enumerate(kept)}
+    labels.update({old: labels[new] for old, new in redirect.items()})
+    return [dict(s, label=labels[s['label']],
+                 trans=[dict(t, next=labels[t['next']]) if t['next'] is not None else t
+                        for t in s['trans']]) for s in kept]
 
 
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
@@ -678,7 +744,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(b.name, states, ctx.tra, head)
+    text = dsrc.write_d(b.name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
@@ -927,6 +993,9 @@ class _RecordCtx:
     def times_placed(self, region, oid):
         return self._lookup('times_placed', region, oid)
 
+    def max_times_placed(self, oid):
+        return self._lookup('max_times_placed', oid)
+
     def on_one_spot(self, region, oid):
         return self._lookup('on_one_spot', region, oid)
 
@@ -987,7 +1056,7 @@ class _RecordCtx:
         return ret
 
     def dialog_call(self, dlg, chunk, entry, stop, seed):
-        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        scope = 'GLOBAL' if dlg in self.dialog_hosts or C.guard_call_region(dlg, chunk, entry) else 'LOCALS'
         key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
         if key not in self.dialog_calls:
             h = zlib.crc32(repr(key).encode())
@@ -1557,7 +1626,7 @@ def _can_commit(ctx, log):
                 return False
         elif kind == 'dialog_call':
             dlg, ch, entry, stop, seed = args
-            scope = 'GLOBAL' if dlg in ctx.dialog_hosts else 'LOCALS'
+            scope = 'GLOBAL' if dlg in ctx.dialog_hosts or C.guard_call_region(dlg, ch, entry) else 'LOCALS'
             key = (scope, dlg if scope == 'GLOBAL' else None, ch, entry, stop, tuple(sorted(seed.items(), key=repr)))
             if calls is None:
                 calls = dict(ctx.dialog_calls)
@@ -1733,7 +1802,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(name, states, ctx.tra, head)
+    text = dsrc.write_d(name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:

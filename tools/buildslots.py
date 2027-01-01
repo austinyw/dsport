@@ -28,7 +28,7 @@ sent (default both: linuxbox takes ds1 only). DS_REMOTE_SLOTS=0 turns remote slo
 too (as "first"). One remote slot per host lane: a lock file REMOTE_DIR/<host>-<lane>.lock held by the build process
 (the OS drops it when the process dies; the host frees its lane when the ssh connection drops). A host that is
 unreachable, short of disk or without its venv, or whose build failed where the local one then passed, is marked
-down (REMOTE_DIR/<host>.down) for DOWN_MIN and skipped. Events go to LOG as `remote-take` / `remote-release`
+down (REMOTE_DIR/<host>.down) for DOWN_MIN (one minute for MacBook SSH failures) and skipped. Events go to LOG as `remote-take` / `remote-release`
 (slot = host-lane, minutes = the build's), `remote-busy`, `remote-down` (slot = host, minutes = 0, the reason in
 REMOTE_DIR/<host>.down, and every reason in REMOTE_DIR/down.log); a remote Stage A's timing goes to TIMES with stage
 `A@<host>`, each copy-back's details to remote_build.COPYBACK_LOG. stage_a() is what the build scripts call: a remote
@@ -39,10 +39,8 @@ from ctypes import wintypes
 
 import installprogress, paths
 
-# 3 since build-pool-third-slot (2026-12-19): with workers at 1.3 GB, a pool opening beside two others got 5-8
-# workers in every sample (a trial DS2 Stage A on slot 3: 8 workers, 1887 s, no wait); with three open, a fourth
-# would get 1 in 18 of 26 samples, so 4 would only add serial builds.
-SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '3')))
+# Four local Stage A pools (build-slot-candidates). resources.reserve_pool still limits workers by memory.
+SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '4')))
 WAIT_MIN = 30
 PROGRESS_S = 300          # a slot wait and the long translation loops print a line this often
 LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
@@ -320,7 +318,7 @@ def _down_file(name):
 
 
 def remote_down(name, now=None):
-    """Why host `name` is marked down, or '' (never marked, or longer ago than DOWN_MIN)."""
+    """Why host `name` is marked down, or '' (never marked, or cooldown expired)."""
     try:
         with open(_down_file(name), encoding='utf-8') as f:
             d = json.load(f)
@@ -330,14 +328,18 @@ def remote_down(name, now=None):
 
 
 def mark_down(name, why, what=''):
-    """Skip host `name` for DOWN_MIN: REMOTE_DIR/<name>.down holds the latest reason, REMOTE_DIR/down.log keeps
+    """Record the host cooldown. REMOTE_DIR/<name>.down holds the latest reason, REMOTE_DIR/down.log keeps
     every one (remote-copy-back-truncated: the .down file alone lost all but the last)."""
     os.makedirs(REMOTE_DIR, exist_ok=True)
-    rec = {'until': time.time() + DOWN_MIN * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+    # A brief Wi-Fi outage should not sideline all four MacBook lanes for 15 minutes.
+    # Copy-back exceptions also map to rc 255, so check the original SSH error.
+    ssh_failure = ('exit 255' in why or 'SystemExit: 255)' in why or 'unreachable' in why)
+    minutes = 1 if name == 'macbook' and ssh_failure else DOWN_MIN
+    rec = {'until': time.time() + minutes * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
     with open(_down_file(name), 'w', encoding='utf-8') as f:
         json.dump(rec, f)
     append(os.path.join(REMOTE_DIR, 'down.log'), json.dumps(dict(rec, host=name, what=what, pid=os.getpid())) + '\n')
-    print(f'remote slots: {name} marked down for {DOWN_MIN} min: {why}', flush=True)
+    print(f'remote slots: {name} marked down for {minutes} min: {why}', flush=True)
     log(what or 'remote', 'remote-down', name, '0')
 
 
@@ -385,6 +387,10 @@ def stage_a(game, regions, local, reason=None, remote=True, attempt=None, clock=
     the local build judges (remote_local_ok). remote=False: local only (a small partial Stage A).
     attempt/clock: for the selftest."""
     global _remote_retry, _timer
+    if remote and attempt is None:
+        import diskspace
+        # Reserve the local copy-back before a remote lane can take the job.
+        diskspace.before_build(paths.DS1 if game == 'ds1' else paths.DS2, 'a')
     attempt = attempt or (lambda quiet: remote_stage_a(game, regions, reason=reason, quiet=quiet))
     if remote and attempt(False):
         return
@@ -490,9 +496,9 @@ def _check_host(name, h):
     """'' if host `name` can take a Stage A now, else why not (one ssh call: remote_build.py status)."""
     import remote_build
     try:
-        s = remote_build.call(name, h, 'status')
+        s = remote_build.call(name, h, 'status', {'maintain': True, 'min_free_gb': MIN_FREE_GB})
     except SystemExit as e:
-        return f'unreachable ({str(e)[-200:]})'
+        return f'status or Git maintenance failed ({str(e)[-200:]})'
     if not s.get('venv') or not s.get('extract'):
         return 'not set up (no venv or extract inputs: remote_build.py setup ' + name + ')'
     if s.get('free_gb', 0) < MIN_FREE_GB:
@@ -658,6 +664,16 @@ def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         REMOTE_DIR, LOG, TIMES = os.path.join(tmp, 'rs'), os.path.join(tmp, 'pool.log'), os.path.join(tmp, 't.jsonl')
         try:
+            from unittest.mock import patch
+            timeout = 'status or Git maintenance failed (macbook status: exit 255: Connection timed out)'
+            for host, failure, seconds in [('macbook', timeout, 60), ('lin', timeout, 900),
+                                           ('macbook', 'ssh or copy-back failed (exit 255)', 60),
+                                           ('macbook', 'ssh or copy-back failed (OSError: disk full)', 900),
+                                           ('macbook', '14 GB free, under 15', 900)]:
+                with patch('time.time', return_value=1000):
+                    mark_down(host, failure)
+                if remote_down(host, 999 + seconds) != failure or remote_down(host, 1000 + seconds):
+                    bad.append(f'{host} cooldown for {failure}')
             order = lambda env: [(n, t) for n, _, t in remote_hosts(env, cfg)]
             if order('') != [('mac', 'first'), ('lin', 'last')]:
                 bad.append(f'tiers {order("")}')

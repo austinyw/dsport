@@ -19,7 +19,34 @@ RIGHT = (6, 4, 6, 6, 6, 6, 0, 6, 0, 6)      # the facing each fan needs, 0x045f
 MASKS, MASKS_END = 0x02ad, 0x02df
 LATER, LATER_END = 0x0372, 0x0403
 BITS = ('var', 'gnum', 61)
-PICTURE = "a fan's picture: it neither faces its new way nor turns"
+FACES = {0: 1300, 2: 1301, 4: 1302, 6: 1304}
+
+
+def pictures(oid):
+    """Four stills and the only direction in which this fan can turn."""
+    for face in FACES:
+        yield f'Fan{oid}_{face}', face, False
+    yield f'Fan{oid}_spin', RIGHT[oid - FIRST], True
+
+
+def picture_blocks(area):
+    """Refresh on a change, even when another room's dialog started or stopped this fan.
+    Both the active animation flags and the last selection survive a save."""
+    names = {a['name'] for a in area.animations}
+    blocks = []
+    for oid in range(FIRST, LAST + 1):
+        choices = list(pictures(oid))
+        if choices[0][0] not in names:
+            continue
+        spinning = f'BitCheck("GN061","GLOBAL",{1 << (oid - FIRST)})'
+        for index, (name, face, moving) in enumerate(choices, 1):
+            test = spinning if moving else (
+                f'!{spinning}\n  Global("{C.field7_name(oid)}","GLOBAL",{face})')
+            show = ''.join(f'    AmbientActivate("{other}",{int(other == name)})\n' for other, _, _ in choices)
+            state = f'"FanPic{oid}","GLOBAL",{index}'
+            blocks.append(f'IF\n  {test}\n  !Global({state})\nTHEN\n  RESPONSE #100\n'
+                          f'{show}    SetGlobal({state})\n    Continue()\nEND\n\n')
+    return ''.join(blocks)
 
 
 def _used(env):
@@ -64,7 +91,7 @@ def step(b, chunk, ins, env, actions):
     if ins.name == 'REQUEST' and C.static(ins.args[0], env, chunk) in (5, 9):
         # The picture only: a TRANSFORM into the still fan 1300-1304 of the new facing, which the script at once gives
         # the fan's own id again, and the TOGGLE_STATE that sets it turning. gname[8] is that fan afterwards.
-        b.note(chunk, ins, PICTURE)
+        # The fan's room selects the picture from field 7 and gnum[61], including changes made from another room.
         env, who = dict(env), C.unwrap(ins.args[1])
         oid = C.name_value(C.static(who, env, chunk)) if who[0] == 'call' else C.obj_id(who, env, chunk)
         if C.static(ins.args[0], env, chunk) == 9 and oid:

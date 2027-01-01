@@ -63,6 +63,16 @@ def missile_name(oid):
     return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
 
 
+def guard_call_region(dlg, chunk, entry):
+    """City setup after the temple guard admits the party. The caller can
+    recall the guard or leave his room before his script gets a turn."""
+    if GAME == 'ds2' and dlg in ('G2070469', 'G2090001') and chunk == 210:
+        if entry in (0x06ce, 0x06f5):  # road patrol and GPL 211 meeting
+            return 0x3e
+        if entry in (0x0714, 0x0886, 0x08e0, 0x0923, 0x093c):
+            return 0x3d
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
@@ -103,7 +113,8 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 135: (144,), 150: (276,)}
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # DS2's: GPL 198@0x19c3 CLONEs a 124 into region 3E and names it 287, the messenger GPL 209@0x13d4 waits for.
-RENAMED_IDS_DS2 = frozenset({287})
+# GPL 89 singles out one kitchen slave for the soup run. Its NOORDERS belongs to 285 alone.
+RENAMED_IDS_DS2 = frozenset({285, 287})
 # DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
 # (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
 # lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
@@ -156,8 +167,14 @@ def away_name(oid):
 
 def away_guard(oid, handlers):
     """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
-    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
-    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
+    from translate import actions
+    # The rename protects the handoff before ActionOverride runs. Storage
+    # restores the CRE name, but preserves the copy's no-orders registration.
+    keys = [actions.own_key(ch, off) for ch, off, rng, *_ in handlers.get(('N', oid), ()) if rng == AWAY]
+    if not keys:
+        return []
+    return [f'!Name("{away_name(oid)}",Myself)',
+            *(f'!Global("{actions.own_var("N")}","LOCALS",{key})' for key in keys)]
 
 
 def resolve_aliases(acts):
@@ -314,6 +331,16 @@ def drop_idle_gathers(acts):
         if not (g and went.get('1') and went.get(g[1]) == went['1']):
             out.append(a)
     return out
+
+
+def drop_lost_walk(acts):
+    """A dialog's owner told to walk and removed in the same list does not walk. GOXY is an order and the script goes on
+    at once, so the TELEPORT away behind it finds him where he stands (GPL 73@0x02de, then 58@0x0013: Zorani 145 turns
+    into 470 on the spot). A MoveToPoint in his queue holds the rest until he arrives: 2.5 minutes, out of sight."""
+    if 'DestroySelf()' not in acts:
+        return acts
+    end = len(acts) - 1 - acts[::-1].index('DestroySelf()')
+    return [a for i, a in enumerate(acts) if i > end or not a.startswith('MoveToPoint(')]
 
 
 def order_actions(acts):
@@ -878,7 +905,7 @@ def _clobber_walk(x, env):
             if copy:
                 ref, near = copy, None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-            if near:
+            if near and not _own_chest_point(env, oid):
                 env[f'_reg{REG_OTHER}_near'] = near
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]) and not _sleeper_field(x[1], env):
             for k in REG_CLOBBERED_BY_CALLS:
@@ -891,7 +918,7 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions), 45 (on screen; GPL 8@0x03fd) and
+    """DS2 REQUEST 21 (the difficulty), 23/24/40 (conditions), 45 (animation running; GPL 8@0x03fd) and
     50 (is there CD speech: a constant; GPL 146@0x025f, then GETXY of the creature found before) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
@@ -924,6 +951,50 @@ MODE_SITES = {('ds1', 17, 0x09db),    # the hunter 160 or 260 at the end of his 
               ('ds1', 93, 0x1221),    # One-Eye, called into a fight, goes back to his post
               ('ds2', 7, 0x0075),     # the beaten captive 200 gives up
               ('ds2', 8, 0x03ca)}     # the Lord Warrior is gone: his guards attack
+
+# GPL reads with a spoken refusal (combat-mode-register-sites, "A line instead
+# of the talk or the use"). Other reads in the same chunk can be silent exits.
+MODE_REFUSALS = {
+    'ds1': {
+        (5, 0x03a6), (6, 0x001f), (15, 0x03ca), (17, 0x0853), (22, 0x00ce), (23, 0x0001),
+        (25, 0x0001), (27, 0x0001), (29, 0x0001), (30, 0x00ec), (31, 0x0001), (32, 0x0001),
+        (33, 0x0001), (33, 0x0059), (34, 0x0001), (35, 0x0001), (36, 0x0001), (49, 0x0026),
+        (49, 0x004a), (52, 0x1f8a), (64, 0x0001), (66, 0x007c), (66, 0x0c35), (71, 0x0054),
+        (72, 0x0005), (93, 0x0fb9), (94, 0x000c), (108, 0x0001), (108, 0x014e), (109, 0x0784),
+        (116, 0x0050), (117, 0x0013), (119, 0x0013), (120, 0x000a), (121, 0x0014), (123, 0x000e),
+        (124, 0x08e1), (124, 0x0ded), (126, 0x0001), (127, 0x0010), (128, 0x00e2), (128, 0x06f0),
+        (132, 0x0045), (135, 0x000b), (137, 0x0168), (137, 0x029b), (137, 0x0df0), (142, 0x0012),
+        (142, 0x10e7), (144, 0x0097), (144, 0x0c93), (151, 0x0001), (151, 0x019c), (153, 0x0063),
+        (157, 0x0001), (160, 0x00d9), (168, 0x0012), (170, 0x0001), (170, 0x0067), (177, 0x059a),
+        (187, 0x0198), (190, 0x0001), (192, 0x0001), (194, 0x00dc), (201, 0x0010), (205, 0x0724),
+        (208, 0x00cc), (211, 0x0001),
+    },
+    'ds2': {
+        (1, 0x00e8), (1, 0x04b6), (1, 0x0674), (2, 0x0001), (3, 0x0001), (6, 0x0001),
+        (9, 0x03be), (10, 0x0005), (16, 0x005b), (16, 0x0669), (16, 0x0b96), (18, 0x0002),
+        (20, 0x0001), (20, 0x012d), (20, 0x03d7), (26, 0x0002), (31, 0x0032), (34, 0x0004),
+        (35, 0x000a), (36, 0x0004), (37, 0x0004), (37, 0x0a77), (40, 0x01c4), (41, 0x0004),
+        (42, 0x0c57), (43, 0x001d), (43, 0x0834), (49, 0x0004), (51, 0x1712), (52, 0x09f6),
+        (54, 0x1a1f), (54, 0x1a4b), (56, 0x0065), (56, 0x00f0), (56, 0x0a98), (57, 0x000c),
+        (61, 0x0004), (64, 0x0004), (65, 0x0004), (68, 0x0008), (69, 0x001a), (71, 0x0004),
+        (73, 0x0004), (73, 0x06b9), (73, 0x0ac9), (78, 0x00f1), (79, 0x07aa), (79, 0x0ab5),
+        (79, 0x0ec7), (79, 0x129f), (80, 0x133e), (86, 0x0001), (86, 0x0fb4), (87, 0x0002),
+        (91, 0x0048), (91, 0x0248), (92, 0x014e), (93, 0x033e), (94, 0x01bc), (104, 0x00da),
+        (107, 0x0004), (112, 0x0016), (112, 0x0696), (112, 0x077f), (113, 0x0012), (118, 0x0004),
+        (120, 0x0004), (121, 0x0004), (122, 0x0004), (124, 0x0001), (124, 0x004a), (124, 0x02c1),
+        (125, 0x0001), (128, 0x0001), (131, 0x0001), (134, 0x0156), (136, 0x0004), (137, 0x05aa),
+        (140, 0x0030), (143, 0x00c7), (145, 0x029a), (146, 0x053b), (148, 0x0097), (148, 0x028f),
+        (148, 0x094c), (150, 0x0001), (155, 0x0051), (158, 0x0001), (159, 0x0001), (159, 0x0638),
+        (159, 0x0b85), (161, 0x0001), (161, 0x006f), (163, 0x05f5), (163, 0x0fa0), (175, 0x021a),
+        (184, 0x0001), (185, 0x0655), (188, 0x02ce), (200, 0x0e7f), (209, 0x0004), (226, 0x004e),
+        (227, 0x1644), (240, 0x0007), (243, 0x13ec), (247, 0x0004), (248, 0x0008), (250, 0x001e),
+        (251, 0x007c), (254, 0x0008), (257, 0x0004), (258, 0x0004), (268, 0x0ba6), (274, 0x018c),
+        (275, 0x0001), (276, 0x000a), (279, 0x0001), (283, 0x0001), (284, 0x000a), (285, 0x000a),
+        (297, 0x02f1), (300, 0x033d), (307, 0x005a), (313, 0x01e4), (313, 0x17c5), (323, 0x03c5),
+        (324, 0x01fe), (324, 0x0969), (325, 0x01f0), (328, 0x1ae4), (330, 0x0004), (330, 0x1b75),
+    },
+}
+
 REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
@@ -1424,6 +1495,11 @@ def static(e, env, chunk):
             except TypeError:
                 acc = int(acc == rhs) if op == '==' else int(acc != rhs) if op == '!=' else UNKNOWN
         return acc
+    # GPL 15's LOOK and GPL 1's nest reward call a talk with an info point as target.
+    # GET_FIELD returns 0x270f for a field absent from the record (DS2 ovr35+0x2327).
+    if GAME == 'ds2' and chunk == 24 and t == 'call' and e[1].name == 'REQUEST' and e[1].addr == 7 \
+            and env.get('_click_owner') in (2994, 3308):
+        return 9999
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         if is_used_id(e) and env and env.get('_click_gname7') \
@@ -2737,7 +2813,7 @@ def mirror_formula(a, b, op, n, env, los=False):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other, los)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, (env.get('_geom') or areaproj.SHARED).range_units() * cells, other, los)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -2945,6 +3021,12 @@ def talk_presence(ins, env):
     return ('const', True) if scenery_of(ref, env) or dialog_door(ref, env) else here_formula(ref)
 
 
+def _own_chest_point(env, oid):
+    # GPL 38's berry handler runs on three targets. Only 2202 runs on the single placed
+    # point itself: RANGE finds that point and gname[8] needs no nearest-copy selector.
+    return GAME == 'ds2' and oid == 2202 and env.get('_usewith_point') == oid
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -2961,6 +3043,9 @@ def range_formula(ins, op, n, env, chunk):
             and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
         return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     regs = [_reg_side(x) for x in ins.args[:2]] if ins.name == 'RANGE' else []
+    if regs and regs[0] == 5 and op == '<' and n == RANGE_ABSENT and \
+            _own_chest_point(env, obj_id(ins.args[1], env, chunk)):
+        return ('const', True)       # 38@0x051f: the clicked chest is here, but has no actor for InMyArea
     if script and (GAME, chunk, ins.addr) == ('ds1', 137, 0x0f8e) and env.get('_actor') in ('attacker', 'attacked') \
             and env.get(f'_reg{REG_OTHER1}') == 'Myself':
         # SET_OTHER(gname[7]) at 137@0x0f34, the only way here: gname[12] is the creature hit (kept by bafbuild.cut)
@@ -2979,6 +3064,10 @@ def range_formula(ins, op, n, env, chunk):
     if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
         return ('const', env['_actor_range'][2])      # a dialog: its script measured (bafbuild.know_actor_range)
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    if (GAME, chunk, ins.addr) == ('ds2', 8, 0x03bd) and op == '!=' and n == 999:
+        # TRANSFORM leaves the IE door in place. On the next idle pass its DS object is gone,
+        # so GPL 8@0x042f retires the handler and sends all the guards after the party.
+        return ('lit', 'Global("DS1343GONE","GLOBAL",0)')
     slab = next((s for s in map(slab_of, (a, b)) if s is not None), None)
     if slab is not None and op in _RANGE_OPS and n >= SLAB_FAR:
         # GPL 189@0x013e `RANGE(gname[5], NUMTONAME(lnum[0])) < 100`: is the stone there at all
@@ -3098,10 +3187,13 @@ def range_formula(ins, op, n, env, chunk):
             return here
         if op in ('==', '>=', '>'):
             return ('not', here)
-    unit = 4 if (not script and a in TALKER_SIDE and b == 'Myself') else 3
-    if a == '[PC]' and n == 1 and op in ('<=', '>'):
-        unit = 4        # an attacker beside it: a melee swing lands from a cell (48 px) north or south, 4 search-map units
+    broad = (not script and a in TALKER_SIDE and b == 'Myself') or (a == '[PC]' and n == 1 and op in ('<=', '>'))
+    unit = (env.get('_geom') or areaproj.SHARED).range_units(broad)
     near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
+    if GAME == 'ds2' and chunk == 39 and script and a == '"DS1600"':
+        # Dariya sees the pendant carried by the party (also tested by GPL 30@097c).
+        # There is no DS1600 actor. Measure to the carrier as for party sight.
+        near = lambda c: ('and', [('lit', 'PartyHasItem("DI01600")'), ('lit', f'Range(Player1,{unit * c})')])
     if op == '<':
         return near(n - 1) if n > 0 else ('const', False)
     if op == '<=':
@@ -3141,7 +3233,8 @@ def get_los_formula(ins, env, chunk):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
     copy = other_copy(ins, env)
     if copy:
-        return ('lit', f'Range({copy},{3 * r})')        # the object itself is only one in sight
+        unit = (env.get('_geom') or areaproj.SHARED).range_units()
+        return ('lit', f'Range({copy},{unit * r})')        # the object itself is only one in sight
     f = range_formula(ins, '<=', r, env, chunk)
     if '_owner' not in env and '_geom' not in env:
         # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
@@ -3222,9 +3315,16 @@ class WalkBoxes:
     each answer its own script. Where a test cuts a box in two, the run-time test stays, but open past the box's edge
     (in a box of cells 101-102, `x == 101` is x <= 101): one who has left the box counts as in its nearest cell
     (DS2 GPL 74@0x010c, the tents of D2RG3B). The plain run-time test stays for joined exit boxes that differ and for an
-    `==` test that none of the handler's boxes (`every`) holds: DS1 GPL 205@0x000e asks for row 55 between its boxes
-    in rows 54 and 56, and the guard's attack behind it is reached only by a walker already past the box."""
+    `==` test that none of the handler's boxes (`every`) holds, except for DS1's entry cell (Player1). DSUN.EXE
+    039D:0620 reads that cell from the same actor coordinates as the box check (GPL 205, row 55)."""
     WALKER = ('LastTrigger', 'Player1')              # the party moves as one figure
+
+    @classmethod
+    def walking(cls, env):
+        """A creature's box says nothing about Player1 or any other creature in the handler."""
+        if '_walk_creature' in env:
+            return env.get('getxy') == env['_walk_creature']
+        return env.get('getxy') in cls.WALKER
 
     def __init__(self, boxes, every=None):
         self.boxes, self.every, self.split = list(boxes), list(every or boxes), {}
@@ -3239,9 +3339,10 @@ class WalkBoxes:
             got.add(True if part in m else tuple(tuple(None if v == p else v for v, p in zip(x, part)) for x in m) or False)
         return got.pop() if len(got) == 1 else None
 
-    def test(self, dnf, op):
+    def test(self, dnf, op, walker):
         """The answer all boxes share to `cell[axis] op c` (bounds `dnf`; see `answer`), or None."""
-        if op in ('==', '!=') and len({self.answer(b, dnf) for b in self.every} - {op == '!='}) == 0:
+        if (walker in self.WALKER and not (GAME == 'ds1' and walker == 'Player1') and op in ('==', '!=') and
+                all(self.answer(b, dnf) == (op == '!=') for b in self.every)):
             return None
         got = tuple(self.answer(b, dnf) for b in self.boxes)
         if len(set(got)) == 1:
@@ -3429,8 +3530,8 @@ def _pos_cmp(l, op, r, env, chunk):
                 f = scenery_cell_formula(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env)
                 if f is not None:
                     return f
-            if isinstance(c, int) and env.get('_walk_box') and env.get('getxy') in WalkBoxes.WALKER:
-                hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o)
+            if isinstance(c, int) and env.get('_walk_box') and WalkBoxes.walking(env):
+                hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o, env['getxy'])
                 if hit is not None:
                     return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
@@ -3950,6 +4051,11 @@ def scratch_var(ref, env):
     if oid is None or f == 25 and any(abs(oid) in o.values() for o in FIELD25_CHUNKS.values()):
         return None
     key = (f'f{f}', abs(oid))
+    if GAME == 'ds2' and f == 7 and oid == 5870 and ref[1] == ('special', 0x28):
+        # GPL 319 calls the same routine with two different grates in OTHER.
+        # The second one's REQUEST 49 must not overwrite the first one's mark.
+        if env.get('_reg8') in ('"DS5870_2"', '"DS5870_4"'):
+            key = ('f7', env['_reg8'][3:-1])
     return scratch_name(key), key
 
 
@@ -4011,6 +4117,7 @@ NO_EFFECT_DS2 = {
                    'talk a click on the tapestry starts',
     (211, 0x0001): 'region 3E runs it on entry (MAS 62@0x037c): gname[6] is left from the region before, whose triggers are '
                    'gone',
+    (244, 0x07ea): 'the hit points are only written to the sleeping figure (0x0816), an item record without such a field',
 }
 
 
@@ -4241,7 +4348,8 @@ def _subst_rand(e, env, chunk):
 # DS2 rolls whose median no character reaches, though DSUN.EXE lets the strongest pass now and then: by GPL chunk, the
 # score of the best character there can be (a half-giant's STR, 20 + 4). 40@0x1910 `STR > 20 + RAND(10)`: only who snaps
 # Magnolia's chain hears "Too late! Here he comes." and meets Ptar with her free (task ds2-present-after-transform)
-BEST_SCORE_PASSES = {('ds2', 40): 24}
+# 38@0x0bdf: breaking door 3534 needs STR > 21 + RAND(10), median 26.
+BEST_SCORE_PASSES = {('ds2', 38): 24, ('ds2', 40): 24}
 
 
 def _ability_roll_cmp(l, op, r, env, chunk):
@@ -4303,7 +4411,7 @@ def skill_check_formula(ins, env, chunk):
     if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 24:
         return has_condition_formula(ins, env, chunk)
     if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 45:
-        return on_screen_formula(ins, env, chunk)
+        return animation_running_formula(ins, env, chunk)
     if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
         raise Untranslatable(f'condition on command {ins.name}')
     who = unwrap(ins.args[1])
@@ -4319,22 +4427,30 @@ def skill_check_formula(ins, env, chunk):
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
 
 
-def on_screen_formula(ins, env, chunk):
+def animation_running_formula(ins, env, chunk):
     """DS2 REQUEST(45, who, 0, 0): is the object's animation (or walk) running? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1
     when the object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte. Starting
     an SCMD sequence sets that bit (file 0x296e8), its stop record clears it (0x295ff, 0x29653).
     Scenery that asks about itself waits for the sequence that REQUEST 5 started. Those of the askers (the grates 3090
     and 3091 of GPL 9@0x00bc, the pedestal 3202 of GPL 101@0x0519) are one or two frames without a delay: over by the
     handler's next pass, so the answer is no.
-    A creature's own script still asks OnScreen, from when the bit was read as "drawn in the view"
-    (/tasks/ds2-request-45-animation-running.md)."""
+    The other scenery checks also follow toggles. The port applies those changes synchronously.
+    A walking actor stays busy until its move completes (see /tasks/ds2-request-45-animation-running.md)."""
+    if (chunk, ins.addr) == (8, 0x0400):
+        # Let the speech finish. By 3258's next idle pass the door's five undelayed frames
+        # are over, and the area script has the placement needed to make guard 418.
+        return ('const', DIALOG_CELLS is not None)
+    if chunk == 324:
+        # The inverse test: the crack must still be animating when 405 attacks. REQUEST 5
+        # has no timed sequence here, so take the attack on the first registered idle pass.
+        return ('const', True)
     owner = env.get('_owner')
-    if chunk in (9, 101) and DIALOG_CELLS is None and owner and not owner[1]:       # they ask gname[6] only
+    if chunk in (89, 265, 268, 287, 317) or (chunk in (9, 101) and owner and not owner[1]):
         return ('const', False)
     if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
             or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
-        raise Untranslatable('REQUEST 45 (on screen) of another object')
-    return ('lit', 'OnScreen(Myself)')
+        raise Untranslatable('REQUEST 45 animation of another object')
+    return negate(('lit', 'ActionListEmpty()'))
 
 
 def stat_roll_formula(ins, env, chunk):
@@ -4868,6 +4984,12 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    # Halla's talk selects her via SET_OTHER or a nearby lookup (240@20c3).
+    # Surrakina's (254) reads OTHER1 without setting it. Use the speaker there.
+    if GAME == 'ds2' and chunk in (240, 254) and l[1] == ('special', 0x20 + REG_OTHER1) \
+            and path == ('ds2', 77) and op == '==' and r == ('num', 7):
+        speaker = '"DS95"' if chunk == 240 else '"DS10"'
+        return ('lit', f'Specifics({speaker},7)')
     if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
         f = other1_formula(l, op, r, env, chunk)
         if f is not None:
@@ -6990,7 +7112,7 @@ def write_counts(ovr):
     rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       MAX       ITEMS']
     rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{AMOUNT_CAPS.get(f, "-"):<10}{",".join(f[0])}'
              for f in COUNT_AMOUNTS]
-    with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
+    with open(os.path.join(ovr, 'dscount.2da'), 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(rows) + '\n')
 
 

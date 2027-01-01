@@ -22,14 +22,14 @@ ART = os.path.join(ROOT, 'art', 'ui3d')
 KIT = os.path.join(ROOT, 'art', 'area3d', 'kit.blend')
 BLENDER = os.environ.get('BLENDER', r'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe')
 P = 3                         # render scale (dialogui.SCALE)
+BUTTONS = (5016, 19003)       # legacy stone faces, DS1 and DS2 (live buttons use ui_kit)
 # id: (kind, crop) per DS BMP. kind picks the kit material (ui_render.KINDS); crop is how the UI tools cut it:
 # ('rows', a, b) = dialogui.panel_art, 'bbox' = dialogui.bmp_art (opaque box), None = storeui._bmp (whole),
 # ('box', x0, y0, x1, y1) = a fixed cut (storeui's title bar).
 ITEMS = {
     3007: ('stone', ('rows', 0, 58)),     # DS1 dialog / UI-mix / store panel
     12003: ('stone', ('rows', 0, 58)),    # DS2's
-    5016: ('stone', None),                # DS1 stone button face (store, start menu, dialog continue)
-    19003: ('stone', None),               # DS2's
+    **{bmp: ('stone', None) for bmp in BUTTONS},
     13001: ('stone', None),               # the store window's frame
     15001: ('paper', 'bbox'),             # plain paper frame (DSPAP pieces)
     15000: ('paper', 'bbox'),             # paper with a rule and a button box (DSPAPI)
@@ -67,6 +67,14 @@ def swap(res, bmp, im):
     if r.size != (im.width * P, im.height * P):
         print(f'ui3d: {path} is {r.size}, not 3x {im.size}: DS art kept')
         return im
+    if bmp in BUTTONS:
+        # Keep the render inside the original one-pixel outline, including its rounded corners.
+        # Pad with transparency so the filter sees the straight sides at the image boundary too.
+        from PIL import ImageFilter, ImageOps
+        inside = ImageOps.expand(im.getchannel('A'), 1).filter(ImageFilter.MinFilter(3))
+        inside = inside.crop((1, 1, im.width + 1, im.height + 1))
+        r.paste(im.resize(r.size, Image.Resampling.NEAREST),
+                mask=ImageOps.invert(inside).resize(r.size, Image.Resampling.NEAREST))
     r.info.update(im.info)
     r.info['prescale'] = P
     field = os.path.join(ART, game_key(res), f'{bmp}F.jpg')

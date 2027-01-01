@@ -21,8 +21,8 @@ Control ids (Start.py): 0 START GAME, 5 CREATE CHARACTERS, 2 LOAD SAVED GAME (di
 1 EXIT TO DOS, 8 Options; picker 4 Next party, 6 Begin, 7 Back; labels 0x10000010 party name,
 0x10000011-14 members.
 
-Run: .venv/Scripts/python.exe tools/startui.py              (rewrites start.chu; rerun after layout changes)
-     .venv/Scripts/python.exe tools/startui.py <game> <out>  (the art only, as the build does)
+Run: python tools/startui.py              (rewrites start.chu; rerun after layout changes)
+     python tools/startui.py <game> <out>  (the art only, as the build does)
 """
 import os
 from gff import game_file

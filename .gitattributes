@@ -1,2 +1,7 @@
-# Markdown is stored and checked out with LF whatever an editor or script writes (okf-line-endings-lf)
+# Store and check out project text with LF regardless of editor or platform.
 *.md text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.ids text eol=lf
+*.2da text eol=lf
+*.ps1 text eol=lf

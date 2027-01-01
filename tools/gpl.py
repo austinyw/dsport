@@ -149,7 +149,15 @@ def _guards_keep_out(a, Instr):
     return [('bin', (('bin', (t[0], '&&', _flag(340, 0))), '||', ('bin', t[2:])))]
 
 
+def _value(n):
+    """`v = <expression>` as `v = n`: the statements that read v cannot tell the two apart."""
+    return lambda a, Instr: [a[0], ('num', n)]
+
+
 REWRITES = {('GPL ', 137): _GRATE,
+            # DS1 Fields of Draj: MAS 10 brings serf 259 to White Sands on gflag[260] alone.
+            # Keep that outer IF and drop RANGE < 14 so no second serf stays behind (as at 0x0fde).
+            ('GPL ', 60): [(0x0cd8, 'ACCUM', None, [('num', 1)])],
             ('GPL ', 110): [(0x1, 'ACCUM', None, _guards_keep_out)],
             ('GPL ', 62): [(0x13cd, 'ACCUM', [('bin', (_bit(128, '>'), '||', _bit(64, '>')))],
                             [('bin', (_bit(128, '>'), '||', ('bin', (('bin', (('var', 'gflag', 285), '==', ('num', 1))),
@@ -157,6 +165,13 @@ REWRITES = {('GPL ', 137): _GRATE,
             # DS2 GPL 129 (Acar's secrets, D2RG32): he asks "Is it worth 200$ to you?", turns away who has less
             # (0x16c0), and then ADDS the price; every other seller passes it times -1 (ds2-acar-price-pays-party)
             ('GPL ', 129): [(0x1732, 'CHANGE_MONEY', [('var', 'lbignum', 0)], [('bin', (('num', -1), '*', ('var', 'lbignum', 0)))])],
+            # DS2 GPL 35 (84 waits at the chest for the berries): `lnum[2] = RANGE(gname[6], name(-2202)) < 2` keeps a truth
+            # value, 0 or 1, and its two tests ask `< 2` and, behind an ELSE, `< 900`: "This box is empty!" comes at any
+            # distance (gap-assign-request-gname-range)
+            ('GPL ', 35): [(0x1565, 'SET', None, _value(1))],
+            # DS2 GPL 244 wakes still objects (6550, and 6454, 6095, 6097, 6098 in lnum[4]): GET_FIELD 13, the hit points, of
+            # an item record is 9999 (DSUN.EXE ovr35+0x2327), so `lnum[7] < 200 && lnum[7] > 10` never holds
+            ('GPL ', 244): [(0x017b, 'SET', None, _value(9999)), (0x0874, 'SET', None, _value(9999))],
             ('GPL ', 245): [(0x7ce, 'IF', [('num', 0x81f)], [('num', 0x81e)])],      # see ADDED
             # DS2 GPL 149 (the purse 900 laid down for the thief 60, D2RG32): "Hey, you filthy rat!" is for who takes it
             # while he is near. It hangs on LOOK, but both places that end it (GPL 147@0x01f4, GPL 133@0x0195) switch
@@ -188,6 +203,8 @@ OBJECTS = {
                    (0x059c, 'SET_OTHER', ('var', 'gname', 7), ('name', 1344))],
     # ... the spray bottle, the only item whose USE reaches it
     ('GPL ', 119): [(0x082e, 'REQUEST', ('var', 'gname', 7), ('name', 30053))],
+    # ... the chest that the RANGE at 0x1565 has just found (REWRITES drops that RANGE)
+    ('GPL ', 35): [(0x1574, 'SET_OTHER', ('var', 'gname', 8), ('name', 2202))],
     # ... the mound its loop's RANGE has just found (0x0157, 0x01fa)
     ('GPL ', 244): [(0x018a, 'SET', ('special', 40), ('obj', 6550))],
     # ... the opened chest 325@0x088c has just made "other"

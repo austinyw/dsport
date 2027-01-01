@@ -270,13 +270,16 @@ REPLY_TAIL_TRIAL = frozenset(
 # Conditions the game computes on a helper page that waits for the actions before them (DialogBuilder.computed): distances
 # and lines of sight between two others (task ds2-untranslated-cells-and-distances), and 244@0x0106, the test behind one.
 # Each site forks its dialog where one way was assumed, so a site is added only with a look at the sizes (left out for
-# that or another reason: 9@0x0331, 11@0x039a, 29@0x03a5, 96@0x05fc, 119@0x0657, 218@0x07ba, task
+# that or another reason: 9@0x0331, 11@0x039a, 96@0x05fc, 119@0x0657, task
 # ds2-conditions-behind-waiting-actions).
 WAIT_FOR = frozenset(('ds2', c, a) for c, sites in {
+    29: (0x03A5,), 218: (0x07BA,),
+    33: (0x17E2, 0x17FE, 0x181A, 0x1836),
     63: (0x03FF,),
     102: (0x0192,), 109: (0x00FA,),
     21: (0x02FE,), 30: (0x04E9,), 46: (0x00CD,), 47: (0x0010,), 99: (0x0079, 0x00BA), 164: (0x02AD,),
-    244: (0x00E4, 0x0106), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
+    244: (0x00E4, 0x0106, 0x095A), 297: (0x0045, 0x011B, 0x019E)}.items() for a in sites)
+TUNNEL_ROLL = ('ds2', 244, 0x095A)
 MAX_WAITS = 40              # such pages in one dialog
 
 # GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
@@ -338,6 +341,18 @@ ALWAYS_TRUE = {('ds1', 143, 0x15dc), ('ds2', 245, 0x06b8)}
 # A flag that a search over ranges of item ids set, run by a script after the talk: the page asks for the items itself,
 # which the party still has while it is open. DS2 GPL 12: did Kovar find equipment he can take (four calls of 0x065f)?
 TOOK_ITEMS = {('ds2', 12, 0x0615): (*range(603, 611), *range(810, 825))}
+
+
+# Calvin Rodo, yuan-ti GplRepairs.cs, WithoutLegcrusher 1-6 (MIT, tools/vendor/LICENSE.yuan-ti).
+WITHOUT_LEGCRUSHER = {
+    (136, 0x130): "Legcrusher! ... Legcrusher? Bah! Gladiators, get up here before I come down and drag you up!",
+    (141, 0x6b4): "Good thing you got here. With Legcrusher gone, I'd have had to come down and fetch you myself.",
+    (141, 0x70b): "I sent Legcrusher after you, and he never came back. I don't suppose you'd know why.",
+    (141, 0x766): "So Legcrusher found you. Then why didn't he come back with you?",
+    (141, 0xf29): "That was Legcrusher, the monster trainer. Nobody has seen him lately. "
+                  "He's not too bright, but he's good with monsters.",
+    (139, 0x218): "Kurzak's looking for you. You better go fight before he comes down here himself.",
+}
 
 
 class Alt:
@@ -457,6 +472,7 @@ class DialogBuilder:
         self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
+        self.shop_hours = {}
         self.run_memo = {}          # see _memo_run
         self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
@@ -849,6 +865,21 @@ class DialogBuilder:
             if n not in ('IF', 'WHILE'):
                 C.HERE[:] = chunk, addr
             root = self.depth == 0                        # no state yet: nothing to attach actions to
+            # TALKTO can enter the dialog directly, without a BCS handler to
+            # sample combat. Keep a script's answer when it supplied one.
+            if '_mode' not in env and (chunk, addr) in C.MODE_REFUSALS[C.GAME] and C.reads_mode(ins):
+                calm = ('lit', 'CombatCounter(0)')
+                return self.fork(chunk, stack, [
+                    (C.negate(calm), addr, {**env, '_mode': 1}, actions),
+                    (calm, addr, {**env, '_mode': 0}, actions)])
+            if (C.GAME, chunk, addr) == ('ds2', 30, 0x057c):
+                # The tunnel's move and the room's 6081 -> 81 mail are still queued.
+                # Let D20102 test for her, run her regular GPL 33 and then arm
+                # the sight handler (30@0591). Leave the earlier duplicate test alone.
+                sight = self.ctx.entity_handler('L', 81, 39, 200, 8, 'CREATE_INLOS_TRIGGER')
+                actions = actions + [f'SetGlobal("DSDARIYA","GLOBAL",{sight})']
+                addr = 0x059c
+                continue
             if (C.GAME, chunk, addr) in C.KNOWN_STRETCHES and C.known_routine(chunk, addr, env):
                 addr = C.KNOWN_STRETCHES[C.GAME, chunk, addr]; continue
             if onecall.starts(('GPL ', chunk), addr, self.ctx) and (alts := self.one_call(chunk, addr, stack, env, actions)):
@@ -892,8 +923,17 @@ class DialogBuilder:
                     actions.extend(cut[3])                 # the SETs between the pieces
                     env, addr = {**cut[2], 'prefix': env.get('prefix', ()) + cut[0]}, cut[1]; continue
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
-                return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
-                            self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
+                before = ([portrait_action(pic)] if pic else []) if root else actions
+                target = self.text_state(chunk, addr, stack, env, non_pic, carry=root)
+                if C.GAME == 'ds1' and (chunk, addr) in WITHOUT_LEGCRUSHER:
+                    # Same replies and effects, whether this is an opening SAY or Kurzak's menu answer.
+                    key = ('without_legcrusher', target)
+                    if key not in self.memo:
+                        other = self.new_state(key, WITHOUT_LEGCRUSHER[chunk, addr])
+                        self.states[other]['trans'] = copy.deepcopy(self.states[target]['trans'])
+                    dead = ('lit', 'Dead("DS326")')
+                    return [Alt(dead, before[:], self.memo[key]), Alt(('not', dead), before, target)]
+                return [Alt(('const', True), before, target)]
             if n == 'MENU':
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
                 if root and condstore.untold(ins, env, chunk, arithmetic_writes(non_pic)):
@@ -990,7 +1030,8 @@ class DialogBuilder:
                         # it forks every pass; a script runs it (bafbuild, from the dialog's host scripts)
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
-                if n == 'IF' and f[0] != 'const' and (end :=condstore.silent(self, chunk, k, tgt)):
+                register_if = n == 'IF' and addr in condstore.REGISTER_IFS.get((C.GAME, chunk), ())
+                if n == 'IF' and not register_if and f[0] != 'const' and (end := condstore.silent(self, chunk, k, tgt)):
                     if self.collapse or not self.fork_conds:
                         acts = condstore.region(self, chunk, addr, end, env, actions)
                         if acts is not None:                # an IF that only assigns constants: no fork
@@ -998,7 +1039,9 @@ class DialogBuilder:
                     else:
                         self.saw_conds = True
                 called = n == 'IF' and addr in condstore.CALLED_IFS.get((C.GAME, chunk), ())
-                forked = n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ())
+                forked = register_if or (n == 'IF' and addr in condstore.FORKED_IFS.get((C.GAME, chunk), ()))
+                if (C.GAME, chunk, addr) == ('ds2', 210, 0x0a3c) and self.name in ('G2070469', 'G2090001'):
+                    forked = True  # the speaker's script lacks the region for Prosser's CLONE
                 if (self.collapse or called) and not forked and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     flags = self.loop_tests(chunk, addr, stack) if written else set()
@@ -1063,7 +1106,8 @@ class DialogBuilder:
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
-                acts, why = stores.shop_action(ins, self.ctx, self.name, env)
+                oid = stores.merchant(ins.args[0], self.ctx, self.name, env)
+                acts, why = stores.open_shop(oid, self.ctx)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
                 after = ch.ins[k + 1] if k + 1 < len(ch.ins) else None
@@ -1074,6 +1118,9 @@ class DialogBuilder:
                         self.note(chunk, after, why)
                     actions = actions + away
                 from translate import fields
+                closed = stores.closed_hours(oid)
+                if closed != ('const', False):
+                    self.shop_hours[acts[0]] = closed
                 return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
@@ -1097,7 +1144,8 @@ class DialogBuilder:
                     addr = nxt_case; continue
                 test = C.case_test(cexpr, ins.args[0], env, chunk)
                 env2 = dict(env); env2[key] = (cexpr, True)
-                if self.collapse and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
+                if self.collapse and (C.GAME, chunk, ins.addr) != TUNNEL_ROLL and self.has_random(
+                        self.cond_of(test, env, chunk, ins, quiet=True)):
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
                     self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
                     env = env2; addr = nxt; continue
@@ -1570,6 +1618,8 @@ class DialogBuilder:
         """`actions`: what the transition the condition goes on does before it (before_steps). An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
         out of range or the target is dead): assuming that true would drop the whole handler."""
         took = TOOK_ITEMS.get((C.GAME, chunk, ins.addr))
+        if (C.GAME, chunk, ins.addr) == ('ds2', 29, 0x0479):
+            return ('lit', 'GlobalLT("DSPTARX","GLOBAL",21)')
         if took:
             return C.simplify(('or', [('lit', f'PartyHasItem("{C.item_res(o)}")') for o in took if C.item_res(o)]))
         try:
@@ -1577,21 +1627,48 @@ class DialogBuilder:
             steps = f[0] != 'const' and pending_steps(actions)
             return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
+            if C.GAME == 'ds2' and self.name in ('G2070469', 'G2090001'):
+                # Only the x <= 44 arm of 218@07ba calls 210@0402. No party
+                # movement intervenes before the second check (x < 45).
+                if (chunk, ins.addr) == (210, 0x0445):
+                    return ('const', True)
+                if (chunk, ins.addr) == (210, 0x0a3c):
+                    return ('lit', 'Global("GF459","GLOBAL",0)')
             if (C.GAME, chunk, ins.addr) in ALWAYS_TRUE:
                 return ('const', True)
             if not quiet:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
 
+    def travel_after_stage(self, alt, travel):
+        """Dariya's stage helper sets up her menu. Its instant writes must also precede the fade.
+        The same helper may be entered without travelling, so give the tunnel its own exits."""
+        dst = alt.target
+        if not isinstance(dst, int) or self.states[dst]['text'] != HELPER:
+            return Alt(alt.cond, alt.actions + [BREAK] + travel, dst, alt.label)
+        key = ('travel', dst, tuple(travel))
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, HELPER)
+            self.states[idx]['trans'] = [dict(t, actions=t['actions'] + [BREAK] + travel)
+                                         for t in self.states[dst]['trans']]
+        return Alt(alt.cond, alt.actions, idx, alt.label)
+
     def computed(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env):
         """A condition no trigger expresses, computed at run time (translate/runtime.py): the call goes into the
         transition's actions, and a page of its own (dsrc.HELPER) tests the result, as after an arithmetic write
         (`branch`). None: a trigger does it, or it can't be computed."""
-        try:
-            C.formula(cond_e, env, chunk)
+        # Collapsed tries can express the first case as RandomNum(8,1).
+        # That would roll independently of GN124 and collapse the next case.
+        # Compute the comparison against the saved roll even in those tries.
+        if (C.GAME, chunk, ins.addr) == ('ds2', 29, 0x0479):
             return None
-        except C.Untranslatable:
-            pass
+        if not (self.collapse and (C.GAME, chunk, ins.addr) == TUNNEL_ROLL):
+            try:
+                C.formula(cond_e, env, chunk)
+                return None
+            except C.Untranslatable:
+                pass
         got = R.test(cond_e, env, chunk, ins.addr, self.ctx, self.chunk(chunk).ins)
         acts = None if got is None else R.before_page(actions, got[0], got[2])
         if got is not None and acts is None and (first := counts_first(actions, got[2])) is not None:
@@ -1603,7 +1680,26 @@ class DialogBuilder:
         waits = acts is None and got is not None and (C.GAME, chunk, ins.addr) in WAIT_FOR and immediate(got[0])
         if acts is None and not waits:
             return None
-        key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+        # A journey can outlast the helper's timer. Roll and compare before it starts.
+        early_roll = False
+        if waits and (C.GAME, chunk, ins.addr) == TUNNEL_ROLL:
+            first = counts_first(actions, got[2], got[2])
+            if first is not None:
+                acts = R.before_page(first, got[0], got[2])
+                waits = acts is None
+                early_roll = not waits
+        # Dariya restores four bits from the same copy. Keep the journey pending
+        # until all four comparisons have run, so none queues behind the fade.
+        travel = []
+        if chunk == 33 and (C.GAME, chunk, ins.addr) in WAIT_FOR and got is not None:
+            first = counts_first(actions, got[2], got[2] | {'GF095', 'GF096', 'GF100'})
+            if first and BREAK in first:
+                head = first[:first.index(BREAK)]
+                if immediate(head + got[0]):
+                    travel = first[len(head) + 1:]
+                    acts, waits = head + got[0], False
+                    self.exact.add(self.depth)
+        key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply(), tuple(travel), early_roll)
         idx = self.memo.get(key)
         if idx is None:
             idx = self.new_state(key, HELPER)
@@ -1611,10 +1707,19 @@ class DialogBuilder:
             try:
                 f = got[1]
                 t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
+                if early_roll:
+                    # The later cases can test the roll itself on this page.
+                    e_env.pop(('gnum', 124), None)
+                    C.forget(e_env, ('gnum', 124))
                 C.learn_region(cond_e, t_env, True); C.learn_region(cond_e, e_env, False)
+                # The last branch writes GF101 and the conversation stage. Commit
+                # those instant writes before starting the trip to the next page.
+                finish = travel and ins.addr == 0x1836
                 alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target, a.label)
                         for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
-                        for a in self.run(chunk, at, stack, en, [])]
+                        for a in self.run(chunk, at, stack, en, [] if finish else travel)]
+                if finish:
+                    alts = [self.travel_after_stage(a, travel) for a in alts]
                 self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
             finally:
                 self.depth -= 1
@@ -1655,7 +1760,10 @@ class DialogBuilder:
         # GPL 159@0131 and @0182 test the new total in the same run. A trigger
         # on the adding transition would test the old total. Resume the IF
         # after the write, keeping the queued action order intact.
-        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions) - condstore.marked(env, chunk)):
+        # 218@097a can mark Prosser gone on the way in. Let those writes
+        # finish before asking whether to create him in the temple.
+        prosser = actions and (C.GAME, chunk, ins.addr) == ('ds2', 210, 0x0a3c) and self.name in ('G2070469', 'G2090001')
+        if prosser or any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions) - condstore.marked(env, chunk)):
             key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
             idx = self.memo.get(key)
             if idx is None:
@@ -2262,16 +2370,24 @@ class DialogBuilder:
 
     def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
-        opends asset-bindings §3). It stays until the next SHOW_PIC. GemRB draws the
+        opends asset-bindings §3). CLEAR_PIC empties that slot until the next SHOW_PIC. GemRB draws the
         owner's own portrait: the action changes it on the way to the next page, and translate/dlgportraits.py
         drops the changes that change nothing once each speaker's own portrait is known."""
-        if ins.name == 'SHOW_PIC':
+        if ins.name == 'CLEAR_PIC':
+            v = 0
+            # Include even clear-only dialogs in the portrait pass (a script can supply
+            # their opening face). Give 0 no votes for the speaker's own portrait.
+            self.pics.setdefault(0, 0)
+        elif ins.name == 'SHOW_PIC':
             v = C.static(ins.args[0], env, chunk)
-            if isinstance(v, int) and v > 0:
-                self.pics[v] = self.pics.get(v, 0) + 1
-                if self.pic_actions:
-                    actions[:] = [a for a in actions if portrait_of(a) is None]
-                    actions.append(portrait_action(v))
+            if not isinstance(v, int) or v <= 0:
+                return
+            self.pics[v] = self.pics.get(v, 0) + 1
+        else:
+            return
+        if self.pic_actions:
+            actions[:] = [a for a in actions if portrait_of(a) is None]
+            actions.append(portrait_action(v))
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
@@ -3074,7 +3190,8 @@ class DialogBuilder:
         if C.GAME == 'ds2' and chunk == patrol.TALK_131:
             # its gnum[31] / gnum[12] in the ATTACK handler it calls (core.static); widen keeps `_owner...` keys
             env = {**env, '_owner_group': tuple(patrol.group_ids(C.GAME, ('GPL ', patrol.ATTACKED), 131).items())}
-        if fresh and self.cells:
+        if fresh and (self.cells or (C.GAME, chunk, addr) == ('ds2', 209, 1)):
+            # The guard's collapsed talk still needs the event cell for runtime.test at 018c.
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
@@ -3090,6 +3207,10 @@ class DialogBuilder:
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
         if C.GAME == 'ds2':
             self.max_actions = CHUNK_MAX_ACTIONS.get(chunk, MAX_ACTIONS)
+            if self.name == 'S02765C8':
+                # Ptar's field 25 branches push this caller past 600k. The next try
+                # assumes the tests of GF095 and GN003 at 46@0181 and @01e0.
+                self.max_actions = 1000000
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
@@ -3166,6 +3287,7 @@ class DialogBuilder:
         if resets:
             self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
+        stores.limit_hours(self)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         self.blank_pages()

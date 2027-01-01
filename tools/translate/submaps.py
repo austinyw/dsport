@@ -35,6 +35,16 @@ CHUNK_ARG = {'CALL_GLOBAL': 1, 'CREATE_NOORDERS_TRIGGER': 1, 'CREATE_INLOS_TRIGG
 BLOCK_END = {'LOCAL_RET', 'END_FUNCTION', 'RETURN', 'JUMP', 'IFCOMPARE', 'COMPARE', 'CMPEND'}
 
 
+def clear_for_travel(tests):
+    """Before a whole-party LeaveAreaLUA, discard queued orders (as in rgn2area.way_script).
+    Continue keeps Entered live for the move. Repeat only stable tests, never e.g. a random roll.
+    Clearing also ends stealth, so leave hidden and idle party members alone."""
+    guard = ''.join(f'  {t}\n' for t in tests)
+    return ''.join(f'IF\n{guard}  InMyArea(Player{k})\n  !ObjectActionListEmpty(Player{k})\n'
+                   f'  !ModalStateObject(Player{k},3)\nTHEN\n  RESPONSE #100\n'
+                   f'    ClearActions(Player{k})\n    Continue()\nEND\n\n' for k in range(1, 7))
+
+
 def _lit(e):
     return e[1] if e and e[0] == 'num' else None
 

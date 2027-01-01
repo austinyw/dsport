@@ -14,13 +14,12 @@ the party moved away.
 DS2's scheduled NPCs (translate/schedule.py) get it too: they come in and leave by the same gate, so one on its way out
 met those on their way in and stood there until the next hour's order (task ds2-schedule-clock-rate).
 
-So does a creature that walks off between two repeats of its talk (bafbuild.WALKS_BETWEEN_TALKS): with the party close
-around it GemRB found no path, it never left and the talk came again for ever (task ds2-leader-takes-one-giant-fails).
+The same applies to GOXY after a talk. With the party close around the speaker GemRB can find no path,
+and walk_blocks has already cleared the order. For DS2's giant leader this also repeated the talk forever.
 """
 import re
 
-from translate import schedule
-from translate.bafbuild import WALK_TIMER
+from translate import core, schedule
 
 IE_NPCBUMP = 190
 MOD_ABSOLUTE = 1
@@ -55,9 +54,11 @@ def walks_schedule(lines, oid):
     return any(f'"{schedule.leave_var(oid)}"' in line for line in lines)
 
 
-def walks_between_talks(lines):
-    """Is this the script of a creature whose talk repeats while it walks off (bafbuild.walk_blocks sets the timer)?"""
-    return any(f'SetGlobalTimer("{WALK_TIMER}",' in line for line in lines)
+def walks_after_talk(points):
+    """The PARTY_POINT and GOXY cases of bafbuild.walk_blocks, including computed destinations."""
+    return any(x != core.TRANSFORM_X and (x, y) not in (core.FLEE_POINT, core.GO_POINT)
+               and not isinstance(y, tuple)  # FETCH
+               for x, y in points)
 
 
 def let_bump(cre):

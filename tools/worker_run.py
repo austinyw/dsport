@@ -133,6 +133,9 @@ def gone(path):
 def take(claim, path=None):
     """CLAIM passes to run PATH (None: an interactive session). Counts a worker that died on it."""
     old = claim.pop('run', None)
+    if old and not path:
+        # Human intervention invalidates any earlier supervisor continuation.
+        claim['epoch'] = time.time_ns()
     if old and old != path:
         if gone(old) and not _read(old).get('limited'):
             claim['interrupts'] = claim.get('interrupts', 0) + 1

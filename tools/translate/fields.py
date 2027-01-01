@@ -13,7 +13,7 @@ An object that only the engine's own words name (LastTrigger, Myself of a shared
 import operator
 import re
 
-import doors, objid
+import areaproj, doors, objid
 from translate import core as C
 from translate import loops
 
@@ -188,6 +188,10 @@ def read(enc, e):
         if not ref:
             raise _no('facing of no creature')
         enc.reads.add('@')
+        if C.GAME == 'ds1' and C.WALKER_FACING and not C.CLICK_FACING and ref == 'LastTrigger':
+            area = C.REGION_AREAS.get(getattr(enc.ctx, 'region', None))
+            if areaproj.is_iso(area):
+                return f'walkface({doer(enc, ref)})'
         return f'face({doer(enc, ref)})'
     if path in CLASS_CODES:
         raise _no('class code (its element is not kept)')          # only class_test asks it
@@ -232,6 +236,10 @@ def carrier(enc, e):
     from translate import actions as A
     if A._is_party(e, enc.env, enc.chunk):
         return 'party'
+    return _actor(enc, e)
+
+
+def _actor(enc, e):
     ref = ref_of(enc, e)
     if ref is None:
         n = C.unwrap(e)
@@ -462,9 +470,8 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
         oid = env.get('_click_host')                       # a dialog the click on it started
     if not isinstance(oid, int) or not C.MINDS or abs(oid) in C.MINDS or ctx.placed_actor(oid):
         return None
-    times = [ctx.times_placed(r, oid) for r in getattr(ctx, 'areas', None) or ()]
+    n_here = ctx.max_times_placed(oid)
     enc = R._Encoder(env, chunk, ctx)
-    n_here = max(times, default=0)
     text = f'spot({oid})' if n_here == 1 else (f'laid({oid},' if n_here else 'feet(') + f'{enc.point("Player1")})'
     if n_here > 1 and env.get('_click_at') and oid == env.get('_click_host'):
         text = f'g({env["_click_at"]})'                    # the clicked copy told where it stands (bafbuild.start_dialog)
@@ -473,8 +480,22 @@ def lay_on_scenery(item_id, n, to, env, chunk, ctx):
 
 
 def damage_actions(ins, env, chunk, ctx):
-    from translate import runtime as R
-    return _run(ctx, env, chunk, lambda enc: f'dmg({carrier(enc, ins.args[0])},{R._coord(enc, ins.args[1])})')
+    from translate import actions as A, runtime as R
+    target, amount = ins.args[:2]
+
+    def damage(enc):
+        # Only explicit PARTY hits everyone. gname[5] acts for the shared pack alone.
+        if C.static(target, env, chunk) == A.PARTY:
+            who = 'party'
+        elif C.GAME == 'ds2' and chunk == 9 and ref_of(enc, target) == 'LastTrigger':
+            # The grate's move boxes start on Entered(Player1). LastTrigger can
+            # change on resume, and a PC has no scenery/creature id in stat 179.
+            who = 'Player1'
+        else:
+            who = _actor(enc, target)
+        return f'dmg({who},{R._coord(enc, amount)})'
+
+    return _run(ctx, env, chunk, damage)
 
 
 def target(enc, base):
