@@ -152,7 +152,8 @@ class World:
         self.close = set()                                # and who of them within a range of it, not only in its area
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
-        self.done, self.noted, self.boxed = {}, 0, 0       # dialog: rewrites to use again; problems noted; boxes watched
+        self.box_numbers = collections.defaultdict(dict)  # (region, name) -> rectangle -> first-use number
+        self.done, self.noted = {}, 0                     # dialog: rewrites to use again; problems noted
         self._rooms = {}                                  # (r, cell x, cell y) -> submaps.room_at (place)
         self._homes()
         self._contexts()
@@ -943,13 +944,16 @@ class World:
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
-        box = '' if what[0] != '[' else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and x[1][0] == "[").index(what)}'
+        box = ''
+        if what[0] == '[':
+            # Readers are emitted before the complete set of boxes is known.
+            numbers = self.box_numbers[r, name]
+            box = f'_{numbers.setdefault(what, len(numbers))}'
         return f'DS{what if not box else "IN"}{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{name}{box}'
 
     def state(self, r, p, name, what, yes):
         """Is `name` there (AT: alive in the area, AC: active, S<n>: in state n, else in that box)? Before the first
         visit: as placed, in no state."""
-        self.boxed += what[0] == '[' and (name, what) not in self.watch[r]
         self.watch[r].add((name, what))
         self.refs[r] += 1
         now = what[0] != 'S' and base(name) in self.placed[r, p]
@@ -1155,15 +1159,15 @@ class World:
         def once(key, work):
             """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
             thousands in one, and siblings share theirs), and what one leaves behind it leaves once, but for the count of
-            references. Another dialog's counts too unless it noted a problem, which names its dialog. A rewrite reads
-            nothing of the others but the boxes watched so far (flag)."""
+            references. Another dialog's counts too unless it noted a problem, which names its dialog.
+            Later box registrations leave the cached flag names valid."""
             for k in (key, (name, key)):
-                if k in self.done and self.done[k][2] == self.boxed:
+                if k in self.done:
                     self.refs.update(self.done[k][1])
                     return self.done[k][0]
             before, noted = self.refs.copy(), self.noted
             got = work()
-            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before, self.boxed
+            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before
             return got
 
         def state(m):                                      # which state the talk starts in
@@ -1999,6 +2003,22 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # DS9 in room 2 asks about two street rectangles in reverse lexical order.
+    gates = ('[120.2280.312.2472]', '[1032.2184.1224.2376]')
+    tests = [f'Exists("DS8"{box})' for box in gates]
+    # Reuse the first option after the second box has been registered, as cached dialogs do.
+    options = ''.join(f'  IF ~{test}~ THEN EXIT\n' for test in [*tests, tests[0]])
+    dialog = 'BEGIN ~X~\n\nIF ~True()~ THEN BEGIN s0\n  SAY @1\n' + options + 'END\n'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0020001': dialog}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    reader = files['G0020001']
+    assert re.findall(r'DSIN42M_DS8_(\d+)', reader) == ['0', '1', '0'], reader
+    writers = scripts[0x42, MAIN]['D2RG42'].split('END\n')
+    for i, test in enumerate(tests):
+        for condition, value in ((test, 1), ('!' + test, 2)):
+            write = f'SetGlobal("DSIN42M_DS8_{i}","GLOBAL",{value})'
+            assert any(f'  {condition}\n' in b and write in b for b in writers), (condition, writers)
     # an invisible sensor's script is rewritten for where it stands. Whom it calls out of a room comes: the room makes
     # him global, and he is made here when the party has not been in that room (DS2 3533, who sees the shirt)
     sensor = 'IF\n  InMyArea("DS9")\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[960.960])\n    ActionOverride("DS9",MoveToObject(Player1))\nEND\n'
