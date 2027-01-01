@@ -2063,6 +2063,8 @@ class InitBuilder:
         if keep_owner and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
             locs += tuple((k, env[k]) for k in (f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}') if k in env)   # SET_OTHER(gname[7])
         locs += self.sleeper(key, addr, env)
+        if '_alarm_other' in env:
+            locs += (('_alarm_other', env['_alarm_other']),)
         locs += self.cell_object(key, addr, stack, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         if env.get('_rt'):
@@ -2790,6 +2792,17 @@ class InitBuilder:
                     path, env = ways[-1][0], self.with_value(env, k, ways[-1][1])
                     continue
             if n == 'ACCUM':
+                if (self.ctx.game, key) == ('ds1', ('GPL ', 137)) and addr in (0x0f4c, 0x0f6d):
+                    ways = C.alarm_sight(ch, k, env, lambda e, test: self.cond(e, env, key, test, actions))
+                    if ways is None:
+                        return self.cut(key, addr, stack, env, path, actions, 'fresh values')
+                    for target, found, f in ways:
+                        self.run(key, target, stack, found, C.simplify(('and', [path, f])), actions, depth + 1)
+                    return
+                if key == ('GPL ', 137) and addr == 0x10b0 and '_alarm_other' in env:
+                    env['accum'] = ('num', int(env.pop('_alarm_other') == 37))
+                    env['accum_at'] = addr; env.pop('accumv', None); addr = nxt
+                    continue
                 if (cells := self.cell_choices(key, ins, env)) and \
                         (path := self.fork_cells(cells, key, addr, stack, env, path, actions, depth)) is None:
                     return
