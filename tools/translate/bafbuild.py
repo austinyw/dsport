@@ -615,6 +615,10 @@ class InitBuilder:
                                       for f, v in env[f'{self.EITHER}{ks[0]}']]))
 
     def cond(self, e, env, key, ins, actions):
+        if self.dying and '_alarm_far' in env and key == ('GPL ', 137) and ins is not None and ins.addr == 0x0f98:
+            # STATUS(OTHER1) > 2 is true in this pass. The saved Myself
+            # would otherwise be treated as a living dialog participant.
+            return ('const', env['_alarm_far'])
         done = self.computed_result(env, key, ins)
         if C.GAME == 'ds1' and key == ('GPL ', 17) and ins is not None and ins.addr == 0x0253:
             # Lever 2243 (also pulled by 108). A converted wyvern can be
@@ -1994,6 +1998,15 @@ class InitBuilder:
         self.flush(env, actions)
         actions.extend(R.save_cells(env, self.ctx))
         for dying, path, actions in self.dying_cut(path, actions):
+            # DS90 needs a fresh pass to search its own kind. Other victims
+            # can run out of branch budget at the following distance test.
+            if dying and not self.dying and (self.ctx.game, key) == ('ds1', ('GPL ', 137)) \
+                    and addr in (0x0f6d, 0x0f7f) and env.get('_reg12') == 'Myself':
+                far = C.alarm_far(env)
+                for value, test in ((True, far), (False, C.negate(far))):
+                    branch = C.simplify(('and', [path, test]))
+                    self.cut_to(key, addr, stack, {**env, '_alarm_far': value}, branch, list(actions), why, dying)
+                continue
             if self.cut_to(key, addr, stack, env, path, actions, why, dying) is SAME_UNIT:
                 return SAME_UNIT
 
@@ -2061,6 +2074,8 @@ class InitBuilder:
         keep_owner = ((self.ctx.game, key[1]) == ('ds1', 137) and 0x0f37 <= addr < 0x0fa5
                       or (self.ctx.game, key) == ('ds2', ('GPL ', 188)) and 0x050e <= addr < 0x05ae)
         if keep_owner and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
+            if '_alarm_far' in env:
+                locs += (('_alarm_far', env['_alarm_far']),)
             locs += tuple((k, env[k]) for k in (f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}') if k in env)   # SET_OTHER(gname[7])
         locs += self.sleeper(key, addr, env)
         if '_alarm_other' in env:
