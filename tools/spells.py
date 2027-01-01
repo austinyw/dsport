@@ -311,8 +311,8 @@ def missile_spls():
     return made
 
 
-def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
-    """One header for opcode 326 on an actor or a scripted projectile at a point."""
+def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST, hit_range=None):
+    """One header for opcode 326, a scripted projectile or a close-range hit response."""
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
@@ -321,11 +321,13 @@ def sub_spl(name_ref, effects, level, projectile=1, kind=PRIEST):
     struct.pack_into('<H', hdr, 0x38, 1)
     ext = bytearray(0x28)
     ext[0], ext[0x0c], ext[0x0d] = 1, 3, 1                          # standard, a dead actor, 1 target
+    if hit_range is not None:
+        ext[0x0c] = 1  # living actor, checked against LastHitter by opcode 232
     if projectile != 1:
         hdr[0x27] = MISSILE_SECTYPE
         ext[0x0c], ext[0x0d] = 4, 0
     struct.pack_into('<H', ext, 0x02, 2)
-    struct.pack_into('<HHH', ext, 0x0e, 100 if projectile != 1 else 1, 1, 0)
+    struct.pack_into('<HHH', ext, 0x0e, hit_range or (100 if projectile != 1 else 1), 1, 0)
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
     struct.pack_into('<H', ext, 0x26, projectile)
     struct.pack_into('<IHIHH', hdr, 0x64, 0x72, 1, 0x72 + 0x28, 0, 0)
@@ -614,8 +616,8 @@ DS2_SPELLS = {
     34: ('Minute Meteors', WIZARD, 3, 840, True, lambda L: [dmg(L, 4, kind='fire')]),
     37: ('Slow', WIZARD, 3, 200, True, lambda L: [cond(40, (3 + L) * ROUND)]),          # slow, area 160
     40: ('Charm Monster', WIZARD, 4, 180, False, lambda L: [cond(5, FIGHT)]),
-    43: ('Fire Shield', WIZARD, 4, -1, True,   # DS1 halves fire and cold; DS2's melee return (file 0x5D1DC) not ported
-         lambda L: [buff(30, (2 + L) * ROUND, p1=50), buff(28, (2 + L) * ROUND, p1=50)]),
+    43: ('Fire Shield', WIZARD, 4, -1, True,
+         lambda L: SPELLS[45][5](L) + [dict(buff(232, (2 + L) * ROUND, p1=1), res='DSFIRE43')]),
     44: ('Ice Storm', WIZARD, 4, 0, False, same(46)),
     54: ('Pebble to Boulder', WIZARD, 4, 50, False, same(54)),
     59: ('Cone of Cold', WIZARD, 5, 0, True, same(59)),
@@ -979,7 +981,8 @@ SPELLS.update({
     34: ("Melf's Minute Meteors", WIZARD, 3, 840, True, DS2_SPELLS[34][5]),        # Ld4 fire
     39: ('Spirit Armor', WIZARD, 3, -1, True,    # AC 4 and +3 saves (CombatRules), 2 rounds a level
          lambda L: [buff(0, 2 * L * ROUND, p1=4, p2=16)] + [buff(op, 2 * L * ROUND, p1=3) for op in range(33, 38)]),
-    45: ('Fire Shield', WIZARD, 4, -1, True, DS2_SPELLS[43][5]),                   # halves fire and cold
+    45: ('Fire Shield', WIZARD, 4, -1, True,
+         lambda L: [buff(30, (2 + L) * ROUND, p1=50), buff(28, (2 + L) * ROUND, p1=50)]),
     48: ('Minor Globe of Invulnerability', WIZARD, 4, -1, True,   # spells of level 1-3, 1+L rounds
          lambda L: [buff(102, (1 + L) * ROUND, p1=lv) for lv in range(1, 4)]),
     51: ('Rainbow Pattern', WIZARD, 4, 40, False, lambda L: [cond(175, 2 * ROUND)]),  # Paralyzed 1d3 rounds, area 120
@@ -1708,6 +1711,9 @@ def describe(sid, game='ds1'):
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
     if game == 'ds2' and sid in DS2_BOOK_STUBS:
         what = "This spell has no effect yet."
+    if game == 'ds2' and sid == 43:
+        what = ("For 2 rounds plus 1 round per level, you take half damage from fire and cold. "
+                "Nearby attackers take 1d8 fire damage when they hit you.")
     return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. {what}"
 
 
@@ -1715,6 +1721,10 @@ def write(ovr, strref, game='ds1'):
     """the game's spell files into `ovr`: DS1's (SPELLS) or DS2's (DS2_SPELLS, keyed by DS2 SPIN id)."""
     table = GAMES[game][0]
     if game == 'ds2':
+        # DS2.EXE 0x5D1D1 returns the hit as fire. HitBy supplies no amount or
+        # weapon class, so use a sword-sized roll and restrict it to close hits.
+        with open(os.path.join(ovr, 'DSFIRE43.SPL'), 'wb') as f:
+            f.write(sub_spl(-1, [dmg(1, 8, kind='fire')], 4, kind=WIZARD, hit_range=4))
         with open(os.path.join(ovr, 'dspriest.2da'), 'w', encoding='utf-8', newline='\r\n') as f:
             f.write('2DA V1.0\n0\n         LEVEL MASK\n')
             for sid, mask in DS2_PRIEST_BOOK.items():
