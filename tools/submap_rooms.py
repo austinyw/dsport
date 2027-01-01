@@ -1513,6 +1513,9 @@ class World:
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
                 if self.game == 'ds2' and n == 'DS285' and 0x3a in regions:
+                    # GPL 89's first soup order aims at the middle place
+                    # setting (84,75). Stop in the north aisle on its column.
+                    t = t.replace('MoveToPoint([2136.552])', 'MoveToPoint([2136.408])')
                     # 0.9.6 stores the original CRE name (DS254) but keeps the
                     # SPECIFICS script. A reloaded runner can miss the room's
                     # named DestroySelf. Check the same recall before resuming.
