@@ -714,7 +714,9 @@ def _RedrawAlloc():
 		_RedrawProficiencies()
 	elif mode == "thief_skills":
 		_RedrawThiefSkills()
-	elif mode == "powers":
+	elif mode in ("powers", "spells"):
+		if mode == "spells":
+			A["draft"]["update_limits"](A["items"])
 		_RedrawPowers()
 
 
@@ -746,10 +748,10 @@ def AllocDonePressed():
 		if (draft.get("skills") or {}) != skills:
 			draft["skills"] = skills
 			changed = True
-	elif mode == "powers":
-		powers = [it["key"] for it in A["items"] if it["val"] > it["min"]]
-		if (draft.get("powers") or []) != powers:
-			draft["powers"] = powers
+	elif mode in ("powers", "spells"):
+		picks = [it["key"] for it in A["items"] if it["val"] > it["min"]]
+		if (draft.get(mode) or []) != picks:
+			draft[mode] = picks
 			changed = True
 	cb = A["on_done"]
 	_CloseAlloc()
@@ -759,7 +761,7 @@ def AllocDonePressed():
 
 def ResetAlloc():
 	"""Clear all allocated points back into the pool (proficiencies / thief skills / level-up powers)."""
-	if A["mode"] not in ("proficiencies", "thief_skills", "powers"):
+	if A["mode"] not in ("proficiencies", "thief_skills", "powers", "spells"):
 		return
 	for it in A["items"]:
 		it["val"] = it["min"]   # a level-up's rows start at the PC's current values
