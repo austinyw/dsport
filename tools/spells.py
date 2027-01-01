@@ -1307,7 +1307,7 @@ PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(28
 #            DS1 monsters copy LOCALS DSPSR before casting (dscombat.psi_blocks). An unset roll (0) counts as 19.
 #   PSI_LAND (SCRIPTINGSTATE21) on the caster: the land chance - 1, written by the bridge: the target's branch on
 #            D casts DSPDB<D>, whose original-caster (target 9) 326s branch on R and cast DSPDL<chance - 1> there.
-#   PSI_HIT  (SCRIPTINGSTATE22) on the target: 1 for a round, the attack mark DSPsionics.py charges a mode for.
+#   PSI_HIT  (SCRIPTINGSTATE22) on the target: +1 per attack until DSPsionics consumes it or a round passes.
 # Last, GemRB's stat-based chance (probability low byte 100: 0..the caster's stat, EffectQueue first apply) casts
 # the power's effects DSPS<id>H on the target with that chance; those keep DS's save. One 0-99 roll per queue
 # (AddAllEffects), applied in order, so each step sees the stats the one before set. The chance is in whole
@@ -1330,10 +1330,14 @@ def _state(stat, value, secs=ROUND):
     return dict(op=282, p1=value, p2=stat - SCRIPTING_STATE1, timing=0, dur=secs, save=None)
 
 
+def _psi_attack_mark():
+    return buff(318, ROUND, 1, PSI_HIT)
+
+
 def psi_defence_fx(sid, hit=None):
     """the outer SPL's effects of psionic attack sid: mark, D for a non-party target, the bridge, the hit (the SPL
     `hit` holding the attack's own effects; DSPS<sid>H for a psionic power)."""
-    return ([_state(PSI_HIT, 1, ROUND), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
+    return ([_psi_attack_mark(), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
             + [apply_if(SPLPROT_DEF_EQ, d, f'DSPDB{d:02d}') for d in range(1, PSI_DMAX + 1)]
             + [dict(apply_if(SPLPROT_ANY, 0, hit or f'DSPS{sid}H'), prob=(PSI_LAND, 100))])
 
@@ -1797,7 +1801,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
             own = psi_defence_fx(sid)
         elif game == 'mons' and sid in MONS_PSI:
             # Even stat chance 0 lets roll 0 through. A resisted Blast only marks the defence payment.
-            own = [_state(PSI_HIT, 1)] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
+            own = [_psi_attack_mark()] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
             own = effects(lv)
         if detonate:
@@ -2532,14 +2536,14 @@ def selftest():
     check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death (its hit SPL DSPS170H)',
           [(e['op'], e['p1'], e['p2'], e['save']) for e in subs['DSPS170H']] == [(17, 20, 2, 'poison')])
     _k, _l, heads = parse(spl(164, 1, 2, 'psi'))
-    fx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    fx = [e for e in heads[0][2] if e['op'] in (318, 326)]
     check('Ego Whip: the defence chain (mark, hub on D 0, bridges D 1..40, the hit at the caster-stat chance)',
-          [(e['op'], e['p2'], e['res']) for e in fx[:3]] == [(282, PSI_HIT - SCRIPTING_STATE1, ''),
+          [(e['op'], e['p2'], e['res']) for e in fx[:3]] == [(318, PSI_HIT, ''),
                                                             (326, SPLPROT_DEF_EQ, 'DSPDEF'), (326, SPLPROT_DEF_EQ, 'DSPDB01')]
           and len(fx) == 3 + PSI_DMAX and fx[-1]['res'] == 'DSPS164H'
           and struct.unpack_from('<BB', feature(psi_defence_fx(164)[-1], 1), 0x12) == (PSI_LAND, 100))
     _k, _l, heads = parse(spl(300, 1, 2, 'mons', 'ds2'))
-    mfx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    mfx = [e for e in heads[0][2] if e['op'] in (318, 326)]
     check('DS2 Psionic Blast (DSMN300): the same defence chain, its hit DSMN300H (Paralyzed, not on the outer SPL)',
           [(e['op'], e['p2'], e['res']) for e in mfx] == [(e['op'], e['p2'], e['res']) for e in fx[:-1]]
           + [(326, SPLPROT_ANY, 'DSMN300H')] and not any(e['op'] == 175 for e in heads[0][2]))
