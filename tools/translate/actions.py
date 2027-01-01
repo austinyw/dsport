@@ -3435,6 +3435,9 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
+    # GPL 5@007d stamps the caller while the alarm still has its DS<n> name peeled.
+    if (C.GAME, chunk, abs(n), ref[1]) == ('ds2', 5, 188, ('special', 0x26)) and own and own[1]:
+        who = 'Myself'
     return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
 
 

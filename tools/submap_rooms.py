@@ -1286,7 +1286,15 @@ class World:
         for n in sorted(gone):
             k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
             out += [self.uncount(n, v, 0, f'  GlobalsGT("{k}","{seen}")\n') for v in self.counts(n)]    # no Die() pass
-            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+            remove = [f'ActionOverride("{n}",DestroySelf())']
+            if (self.game, r, n) == ('ds2', 0x45, 'DS556'):
+                # GPL 327@0239/0245 recalls both 556 and 565, so every original
+                # name goes, whatever GPL 324 stamped. GPL 325 makes four more
+                # with the first of GPL 326's six names.
+                from translate import instances
+                remove = instances._peel(556, 5)
+                remove.extend(f'ActionOverride("DS556_{i}",DestroySelf())' for i in range(2, 7))
+            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', *remove])
         for acts, k in mail:
             if early(acts):
                 continue
