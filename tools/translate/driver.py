@@ -598,6 +598,34 @@ def _reached(b, roots):
     return seen
 
 
+def _grate_fields(states, ctx):
+    """GPL 313 USE. GetStat(Myself,179) identifies 5870 but loses its placement.
+    Keep the original expression for the first grate and co-speaker 5869.
+    Only field 7 of the speaker changes, never OTHER after 5869 transforms."""
+    copies = {f'Name("DS5870_{k}",Myself)': f'F7_5870_{k}' for k in range(2, 7)}
+    for state in states:
+        exits = []
+        for t in state['trans']:
+            exprs = {}
+            for i, action in enumerate(t['actions']):
+                if m := re.fullmatch(r'SetToken\("DSOP",(@\d+)\)', action):
+                    expr = ctx.string_text(m[1]) or ''
+                    if 'f(7,id(0))' in expr or 'put(7,id(0),' in expr:
+                        exprs[i] = expr
+            if not exprs:
+                exits.append(t)
+                continue
+            tail = '\n' + t['trigger'] if t['trigger'] else ''
+            for test, var in copies.items():
+                actions = t['actions'].copy()
+                for i, expr in exprs.items():
+                    code = expr.replace('f(7,id(0))', f'g({var})').replace('put(7,id(0),', f'let({var},')
+                    actions[i] = f'SetToken("DSOP",{ctx.string_ref(code)})'
+                exits.append(dict(t, trigger=test + tail, actions=actions))
+            exits.append(dict(t, trigger='\n'.join('!' + test for test in copies) + tail))
+        state['trans'] = exits
+
+
 def dialog_source(b: DialogBuilder, todo_lines=()):
     """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
     root_of, late, why = {}, [], {}
@@ -647,6 +675,8 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    if C.GAME == 'ds2' and b.name == 'G3130243':
+        _grate_fields(out, b.ctx)
     if C.GAME == 'ds1' and b.name == 'S0170660':
         _bottle_wind(out)
     if C.GAME == 'ds1' and b.name == 'S06238BE':
