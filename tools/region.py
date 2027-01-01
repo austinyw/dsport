@@ -43,6 +43,14 @@ class Game:
                 out[int(u[3:-4], 16)] = os.path.join(self.root, f)
         return out
 
+    def inline_palette(self, rid):
+        """Read a DS2 donor region's PAL without loading its maps or objects."""
+        return _inline_palette(GFF(self.region_files()[rid]))
+
+
+def _inline_palette(gff):
+    return dsimg.palette(gff.get('PAL ', next(iter(gff.types['PAL ']))))
+
 
 class Region:
     def __init__(self, game: Game, rid: int):
@@ -61,7 +69,7 @@ class Region:
         et = self.gff.get('ETAB', next(iter(t['ETAB']))) if 'ETAB' in t else b''
         self.etab = [struct.unpack_from('<hhbBh', et, i) for i in range(0, len(et) - 7, 8)]
         if 'PAL ' in t:            # DS2: inline palette
-            self.pal = dsimg.palette(self.gff.get('PAL ', next(iter(t['PAL ']))))
+            self.pal = _inline_palette(self.gff)
         else:                      # DS1: GPLDATA PAL <region id>; test region 255 uses PAL 1
             gp = game.gpldata.types['PAL ']
             self.pal = dsimg.palette(game.gpldata.get('PAL ', rid if rid in gp else 1))
