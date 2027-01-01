@@ -34,7 +34,7 @@ What it cannot write stays in `problems` and keeps the room closed: `python tool
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
 import collections, functools, glob, itertools, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import doors, paths, readahead
+import crossregion, doors, paths, readahead
 from plain import dsrc
 from translate import submaps
 from walkers import IE_NPCBUMP
@@ -1655,7 +1655,7 @@ def guard_areas(areas, src):
             f.write(deserted(area.name) + text)
 
 
-def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
+def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms', partial=False):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
@@ -1671,7 +1671,14 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                            readahead.texts(sorted(glob.glob(os.path.join(src, d, '*' + ext))), newline=None)}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
+    # translate_game has already written (or carried forward) the facts in src.
+    facts = crossregion.load(src) if game == 'ds2' else None
+    if partial and facts:
+        crossregion.preload_rooms(world, facts)
     files, scripts = world.run()
+    if facts and not partial:
+        facts.update(crossregion.collect_rooms(world))
+        crossregion.write(src, facts)
     woken = woken_names(world, files, scripts)
     for area, kind, name, i in edge_objects(world):
         print(f'  warning: {area}: {kind} {name} stands just outside open room {i}, where nobody gets (submaps.EDGE)')

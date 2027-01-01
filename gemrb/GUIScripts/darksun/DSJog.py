@@ -10,9 +10,8 @@
 # game never stacks it. The walk cycle is not re-strided for the faster move (follow-up jog-stride-match).
 #
 # Combat turns the mode itself off (task jog-off-in-combat, user 2026-12-24): move orders walk, the button says WALK,
-# and jog comes back after the fight if it was on before. R or the button in combat only flips what comes back. A PC
-# already on a RunToPoint keeps the jog stance, at walk speed, until that order ends: Python can neither read nor
-# change its destination.
+# and jog comes back after the fight if it was on before. R or the button in combat only flips what comes back.
+# An earlier RunToPoint or a double click can still request RUN on each step. Correct it before drawing.
 #
 # A PC sent to attack walks (task attack-neutral-large-creature-stalls): GemRB 0.9.5 stops a walker 6 steps before
 # an actor in its way and drops the Attack if that is short of weapon range. 6 jog steps (60 px) stop it at up to
@@ -29,6 +28,7 @@ MOD_PERCENT = 2
 FX_PERM_AFTER_BONUSES = 9
 
 _installed = False
+_pending = False    # one post-movement event outstanding, including while paused
 _resume = None      # in combat: is jog turned on again after it? None: out of combat
 _has = {}           # PC slot -> the percent it carries (0: none)
 _attackers = set()  # PC slots aimed at a target (attack cursor) and not idle since
@@ -48,12 +48,36 @@ def _set_mode(run):
 	DSMenuButtons.UpdateRun()
 
 
+def _walk_stance():
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		if GemRB.EvaluateString("AnimState(Player%d,15)" % pc, True):
+			GemRB.ApplyEffect(pc, "AnimationStateChange", 0, 10)
+
+
+def _after_step():
+	global _pending
+	_pending = False
+	if _resume is not None:
+		_walk_stance()
+
+
+def _arm_walk():
+	# Game::UpdateScripts calls the event after all maps step, then clears its single slot.
+	# Re-arm from the frame timer, never from the event itself. A kept death event has priority.
+	global _pending
+	if _resume is not None and not _pending:
+		_pending = True
+		GemRB.SetTimedEvent(_after_step, 0)
+
+
 def _combat_mode():
 	"""The party walks in combat; after it, jog comes back if it was on before (or R asked for it meanwhile)."""
 	global _resume
 	if InCombat():
 		if _resume is None:
 			_resume = bool(GemRB.GetVar("Always Run"))
+			_walk_stance()
+			_arm_walk()
 		_set_mode(0)
 	elif _resume is not None:
 		if _resume:
@@ -115,7 +139,8 @@ def Tick():
 
 
 def Install():
-	global _installed, _resume
+	global _installed, _resume, _pending
+	_pending = False
 	_resume = None      # EnterGame has just turned jog on; a game loaded in combat walks from the next tick
 	# a saved game keeps the effect (timing 9): forget what we applied, the next tick removes and re-applies per slot
 	_has.clear()
@@ -123,3 +148,4 @@ def Install():
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS, -1)
+		GemRB.SetTimer(_arm_walk, 0, -1)
