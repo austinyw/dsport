@@ -1416,16 +1416,17 @@ def HookDialogStarted():
 def HelperRoot():
 	"""A dialog starts: is its first page a helper page (IsHelper)? The engine passes it before the next Tick, and what
 	it did may have changed the root conditions, so they are asked now, right after the engine asked them."""
-	S.pop("helper_root", None)
+	S["helper_roots"] = {}
 	steps, i = S["sc"].get("steps", []), S.get("step", -1)
 	cur = steps[i] if 0 <= i < len(steps) else {}
 	if S.get("talk_wait"):
-		name = StepDialog(cur)
-		d = Dlg(name)
-		if d and any(d["states"][lb].get("helper") for lb in d["roots"]):
-			lb = Root(d)
-			if IsHelper(name, lb):
-				S["helper_root"] = lb
+		# The numbered log marker is written after this callback. Keep roots by candidate.
+		for name in DialogNames(cur):
+			d = Dlg(name)
+			if d and any(d["states"][lb].get("helper") for lb in d["roots"]):
+				lb = Root(d)
+				if IsHelper(name, lb):
+					S["helper_roots"][name] = lb
 
 
 def TrackDialogOpen():
@@ -1566,9 +1567,23 @@ def Options(dname, label):
 	return opts, cont
 
 
-def StepDialog(cur):
-	"""A dialog step's "or" may name what another build calls the same dialog: the first one this build has."""
-	return next((n for n in [cur.get("dlg"), *cur.get("or", ())] if n and Dlg(n)), cur.get("dlg"))
+def DialogNames(cur):
+	return [n.upper() for n in [cur.get("dlg"), *cur.get("or", ())] if n]
+
+
+def OpenDialogName(no):
+	"""Use check_step_dialogs' resource and marker pair before indexing any replies.
+	The DT trace can arrive a choice later, after two identical openings diverge."""
+	sc = S["sc"]
+	with open(os.path.join(DIR, "run.log"), encoding="utf-8", errors="replace") as f:
+		log = re.sub(sc["ansi_pattern"], "", f.read())
+	last = None
+	for resource, marker in re.findall(sc["dialog_pattern"], log, re.I):
+		if resource:
+			last = resource.upper()
+		elif int(marker) == no:
+			return last
+	return None
 
 
 def Root(d):
@@ -1625,8 +1640,7 @@ def Choose(ti):
 	# dialog. Flush first: a queued transition whose write already landed is matched before the reset,
 	# and one still queued writes after it (its actions run with this choice).
 	CheckEffects()
-	for name in {S["dlg"], *S.get("alts", ())}:
-		GemRB.SetGlobal("DT" + name, "GLOBAL", 0)
+	GemRB.SetGlobal("DT" + S["dlg"], "GLOBAL", 0)
 	GemRB.SetVar("DialogChoose", ti)
 	S["pending"] = (S["dlg"], S["state"], ti)
 	if t["next"] is None:
@@ -1655,17 +1669,9 @@ def CheckEffects(final=False):
 	# the newest queued transition the trace variable shows; actions run in order, so every
 	# earlier one has run too (ending a dialog flushes the last two in the same tick)
 	hit = None
-	alts = S.get("alts", ())   # a dialog step's "or": the first trace tells which of the dialogs is open
 	for j, (seq, dlg, want) in enumerate(q):
-		got = next((n for n in (alts if dlg in alts else (dlg,)) if GemRB.GetGameVar("DT" + n) == want), None)
-		if got:
+		if GemRB.GetGameVar("DT" + dlg) == want:
 			hit = j
-			if dlg in alts:
-				S["alts"] = alts = ()
-				if got != dlg:
-					Emit("note", msg="the open dialog is %s, not %s" % (got, dlg))
-					S["dlg"] = got if S["dlg"] == dlg else S["dlg"]
-					q[:] = [(s, got if d == dlg else d, w) for s, d, w in q]
 	if hit is None:
 		if final:
 			for seq, dlg, want in q:
@@ -1925,18 +1931,22 @@ def _Tick():
 			if not InDialog():
 				S["prev_open"] = False
 		elif InDialog():
+			import DSDialogUI
+			no = DSDialogUI.dialog_no
+			names = DialogNames(cur)
+			name = OpenDialogName(no) if cur.get("or") else cur.get("dlg")
+			if not name and cur.get("or") and now < S["deadline"]:
+				return  # the marker hasn't reached the run log yet
 			S["talk_wait"] = False
-			name = StepDialog(cur)
-			d = Dlg(name)
+			Emit("step_dialog", step=S["step"], no=no, want=names)
+			d = Dlg(name) if name and name.upper() in names else None
 			if not d:
+				S["dlg"], S["state"] = None, None
 				Emit("dialog_unknown", dlg=name)
 			else:
 				S["dlg"] = name.upper()
-				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
-				import DSDialogUI
-				S["dialog_no"] = DSDialogUI.dialog_no
-				Emit("step_dialog", step=S["step"], no=S["dialog_no"], want=list(S["alts"] or (S["dlg"],)))   # checked by harness.py
-				S["state"] = S.pop("helper_root", None) or Root(d)
+				S["dialog_no"] = no
+				S["state"] = S.get("helper_roots", {}).get(S["dlg"]) or Root(d)
 				if IsHelper(S["dlg"], S["state"]):
 					S["page_wait"] = now + 3.0
 				else:
