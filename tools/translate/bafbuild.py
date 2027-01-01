@@ -2949,6 +2949,8 @@ class InitBuilder:
                                                       env):
                 addr = nxt; continue
             if n == 'CALL_LOCAL':
+                if renameloop.chain_first(cid, addr):
+                    addr = nxt; continue
                 from translate import runtime
                 got = runtime.pick_routine(gplir.addr_of(ins.args[0]), env, cid, self.ctx)
                 if got is not None:                       # a search loop that Python runs (runtime.PICKERS)
