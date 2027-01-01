@@ -101,10 +101,17 @@ def shortage(needs, reserved=None):
     for path, gb in needs:
         p = _parent(path)
         drive = _drive(p)
-        first, total = drives.get(drive, (p, (reserved or {}).get(drive, 0)))
+        first, total = drives.get(drive, (p, 0))
         drives[drive] = (first, total + gb)
-    return '; '.join(f'{have:.1f} GB free, {gb + MARGIN:.1f} GB needed on the drive of {p}'
-                     for p, gb in drives.values() if (have := free(p)) < gb + MARGIN)
+    errors = []
+    for drive, (p, gb) in drives.items():
+        held = (reserved or {}).get(drive, 0)
+        total = held + gb + MARGIN
+        have = free(p)
+        if have < total:
+            errors.append(f'{have:.1f} GB free, {total:.1f} GB needed on the drive of {p} '
+                          f'({held:.1f} reserved + {gb:.1f} requested + {MARGIN:.1f} margin)')
+    return '; '.join(errors)
 
 
 def _live(row):
@@ -118,12 +125,48 @@ def _live(row):
     return 'session' in rec or not worker_run.dead(rec.get('supervisor', (0, None)))
 
 
+def _remaining(row):
+    """Credit only stamped worker outputs already reflected in free space.
+
+    Keep the original needs for older processes. claim() records the work root
+    first and the build root second for each game, including in existing ledgers.
+    Cache measurements by build stamp so admissions don't repeatedly walk every
+    worker's files. A partial build earns only the bytes it actually wrote.
+    """
+    seen = set()
+    for game, root, gb in row['needs']:
+        if not game or 'lock' in row:
+            yield game, root, gb
+            continue
+        lay = paths.DS1 if game == 'ds1' else paths.DS2
+        folder = os.path.join(root, game)
+        if game not in seen:
+            seen.add(game)
+            stamp = os.path.join(folder, os.path.basename(lay.stamp_a))
+            dirs = [os.path.join(folder, 'src')]
+        else:
+            stamp = os.path.join(root, os.path.basename(lay.stamp_b))
+            dirs = [os.path.join(folder, d) for d in GAME_DIRS]
+        cache = row.setdefault('measured', {})
+        try:
+            modified = os.stat(stamp).st_mtime_ns
+        except OSError:
+            cache.pop(stamp, None)
+        else:
+            present = [d for d in dirs if os.path.isdir(d)]
+            version = [modified, present]
+            if stamp not in cache or cache[stamp][0] != version:
+                cache[stamp] = [version, sum(size(d) for d in present)]
+            gb = max(0, gb - cache[stamp][1])
+        yield game, root, gb
+
+
 def _reserved(rows):
     """A worker already budgeted for its builds. Count the larger of queued and
     active bytes per checkout, game and drive. Independent builds add up."""
     groups = {}
     for row in rows:
-        for game, path, gb in row['needs']:
+        for game, path, gb in _remaining(row):
             key = row['wt'], game, _drive(path)
             pair = groups.setdefault(key, [0, 0])
             pair['lock' in row] += gb
@@ -158,7 +201,7 @@ def admit(wt, needs, *, run=None, lock=None, stages=None):
         # A build spends its checkout's allowance. Its sibling gate build still
         # counts, but seeds and completed stages are already in the free reading.
         reserved = _reserved(r for r in rows if r['wt'] != wt or 'lock' in r)
-        short = shortage([(p, gb) for _, p, gb in needs], reserved)
+        short = shortage([(p, gb) for _, p, gb in _remaining(row)], reserved)
         if not short and (lock or run):
             with open(ledger + '.tmp', 'w', encoding='utf-8') as f:
                 json.dump(rows + [row], f)
@@ -287,6 +330,31 @@ def _reservation_checks(tmp, ok):
         claim(wt, run)
         worker_run.discard(run)
         ok('discarded worker releases capacity', not claim(tmp))
+        # Reproduce a live worker with a seed and a partial game. Its files
+        # already reduced free space, and only the remaining growth competes.
+        worker_run.begin(run)
+        claim(wt, run)
+        src = os.path.join(wt, 'work', 'ds1')
+        out = os.path.join(wt, 'build')
+        os.makedirs(os.path.join(src, 'src'))
+        os.makedirs(os.path.join(out, 'ds1', 'override'))
+        seed = os.path.join(src, os.path.basename(paths.DS1.stamp_a))
+        built = os.path.join(out, os.path.basename(paths.DS1.stamp_b))
+        for stamp in (seed, built):
+            with open(stamp, 'w') as f:
+                f.write('{}')
+        with patch.object(me, 'size', lambda p: 1.7 if p.endswith('src') else 0.8), \
+                patch.object(me, 'free', lambda p: 10.5):
+            ok('credit seed and partial output on admission', not claim(tmp))
+            with patch.object(me, 'free', lambda p: 4.5):
+                ok('resume uses remaining growth', not claim(wt, run))
+            with buildlock.held(wt):
+                admit(wt, [('ds1', wt, 1.7)], lock=buildlock.current_build(), stages='a')
+                with patch.object(me, 'size', side_effect=AssertionError('rescanned unchanged outputs')):
+                    ok('active rebuild peak still counts', '4.4 reserved' in claim(tmp))
+            os.remove(built)
+            ok('removed stamp restores game allowance', '4.3 reserved' in claim(tmp))
+        worker_run.discard(run)
         worker_run.begin(run)
         claim(wt, run)
         with patch.object(worker_run, 'dead', return_value=True):
