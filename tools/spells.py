@@ -640,9 +640,13 @@ def ds2_conjure(L):
 def ds2_subs():
     """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
     out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
+    out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
+    out['D2FRIGHT'] = [cond(24, 3 * ROUND)]
+    out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
         out[f'DSVAMP{k}'] = [on_caster(buff(18, HOUR, p1=k))]
     for L in range(1, MAX_LEVEL + 1):
+        out[f'D2CRMB{L}'] = [dmg(L, 6)]
         for k, oid in enumerate(DS2_ELEMENTALS, 1):
             out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
         for ally, by in ((True, 1), (False, -1)):
@@ -682,9 +686,6 @@ DS2_SPHERES = bytes.fromhex("""
     200a052008200104 0208200402202001 25202020
 """)
 DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
-# Page entries whose effects still need translation (ds2-priest-higher-effects).
-DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 194, 198, 202, 206, 207, 210,
-                  213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 226, 227, 228}
 DS2_SPELLS = {
     # Charged items. DS2 SPIN 85 has 2d8+1 fire damage even on a successful save vs death.
     73: ('Disintegrate', WIZARD, 6, 0, True, lambda L: [dmg(0, 0, 10000, save='spells', half=False)]),
@@ -831,33 +832,60 @@ DS2_SPELLS = {
     229: ('Symbol of Hopelessness', PRIEST, 7, 28, False, lambda L: no_attacks(45 * ROUND, 'spells')),  # 3d4 turns
     230: ('Symbol of Pain', PRIEST, 7, -2, False, lambda L: [cond(74, 66 * ROUND)]),   # condition 10 Blind, 2d10 turns
     231: ('Symbol of Persuasion', PRIEST, 7, -2, False, lambda L: [cond(5, 15 * ROUND)]),   # Charmed 1d4 turns
-    # Remaining level 4-7 priest pages. Casting effects belong to ds2-priest-higher-effects.
-    177: ('Lungs of Water', PRIEST, 4, 60, False, NONE),
-    178: ('Magma Blade', PRIEST, 4, -1, False, NONE),
-    182: ('Quench Fire', PRIEST, 4, 120, False, NONE),
-    185: ('Protection from Weather', PRIEST, 4, -2, False, NONE),
-    186: ('Intensification of Weather', PRIEST, 4, -2, False, NONE),
-    188: ('Soothe', PRIEST, 4, -2, False, NONE),
-    194: ('Crumble', PRIEST, 5, 0, False, NONE),
-    202: ('Rainbow', PRIEST, 5, -1, False, NONE),
-    206: ('Sandstorm', PRIEST, 5, 180, False, NONE),
-    207: ('Spike Stones', PRIEST, 5, 90, False, NONE),
-    210: ('Fire Seeds', PRIEST, 6, 480, False, NONE),
-    213: ('Heartseeker', PRIEST, 6, -2, False, NONE),
-    214: ('Sunstroke', PRIEST, 6, 0, False, NONE),
-    215: ('Wall of Thorns', PRIEST, 6, 240, False, NONE),
-    216: ('Waters of Life', PRIEST, 6, 0, False, NONE),
-    217: ('Confusion', PRIEST, 7, 240, False, NONE),
-    218: ('Conjure Greater Air Elemental', PRIEST, 7, 90, False, NONE),
-    219: ('Conjure Greater Fire Elemental', PRIEST, 7, 90, False, NONE),
-    220: ('Conjure Greater Earth Elemental', PRIEST, 7, 90, False, NONE),
-    221: ('Conjure Greater Water Elemental', PRIEST, 7, 90, False, NONE),
-    222: ('Creeping Doom', PRIEST, 7, 960, False, NONE),
-    224: ('Glass Storm', PRIEST, 7, 120, False, NONE),
-    225: ('Restore', PRIEST, 7, -2, False, NONE),
-    226: ('Energy Drain', PRIEST, 7, -2, False, NONE),
-    227: ('Scirocco', PRIEST, 7, 1, False, NONE),
-    228: ('Sunray', PRIEST, 7, 0, False, NONE),
+    # Higher priest pages. DS2 SPIN and template approximations in creature-spell-sets.md.
+    177: ('Lungs of Water', PRIEST, 4, 60, False,
+          lambda L: [cond(10, 4 * ROUND, p1=-4)]),
+    178: ('Magma Blade', PRIEST, 4, -1, False,
+          lambda L: conjured('DI06979', FIGHT // ROUND)),
+    182: ('Quench Fire', PRIEST, 4, 120, True,
+          lambda L: [buff(30, L * ROUND, p1=100)]),
+    185: ('Protection from Weather', PRIEST, 4, -2, True,
+          lambda L: [buff(37, 6 * L * TURN, p1=6)]),
+    186: ('Intensification of Weather', PRIEST, 4, -2, True,
+          lambda L: [cond(37, 6 * L * TURN, p1=-20)]),
+    188: ('Soothe', PRIEST, 4, -2, False,
+          lambda L: [hp(0, 0, 1), buff(54, ROUND, p1=-1)]),
+    194: ('Crumble', PRIEST, 5, 0, True,
+          lambda L: [apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, f'D2CRMB{L}')]),
+    202: ('Rainbow', PRIEST, 5, -1, False,
+          lambda L: conjured('DI06981', L)),
+    206: ('Sandstorm', PRIEST, 5, 180, True,
+          lambda L: [dict(dmg(2, 6, kind='crushing', save='spells'), sb=5)]),
+    207: ('Spike Stones', PRIEST, 5, 90, True,
+          lambda L: [dmg(1, 4, kind='slashing')]),
+    210: ('Fire Seeds', PRIEST, 6, 480, False,
+          lambda L: [dmg(2, 8, kind='fire', save='spells') for _ in range(4)]),
+    213: ('Heartseeker', PRIEST, 6, -2, False,
+          lambda L: [dict(buff(122, 0, p1=1, timing=1), res='DI06982')]),
+    214: ('Sunstroke', PRIEST, 6, 0, True,
+          lambda L: [cond(175, 4 * ROUND)] + [
+              dmg(1, 4, save='spells', half=False, timing=4, delay=r * ROUND) for r in range(1, 5)]),
+    215: ('Wall of Thorns', PRIEST, 6, 240, True,
+          lambda L: [dmg(8, 1, kind='slashing')]),
+    216: ('Waters of Life', PRIEST, 6, 0, False,
+          lambda L: PSIONICS[157][5](L)),
+    217: ('Confusion', PRIEST, 7, 240, True,
+          lambda L: [buff(128, L * TURN)]),
+    218: ('Conjure Greater Air Elemental', PRIEST, 7, 90, True,
+          lambda L: [summon_fx(DS2_SUMMONS[190], L * TURN)]),
+    219: ('Conjure Greater Fire Elemental', PRIEST, 7, 90, True,
+          lambda L: [summon_fx(DS2_SUMMONS[191], L * TURN)]),
+    220: ('Conjure Greater Earth Elemental', PRIEST, 7, 90, True,
+          lambda L: [summon_fx(DS2_SUMMONS[192], L * TURN)]),
+    221: ('Conjure Greater Water Elemental', PRIEST, 7, 90, True,
+          lambda L: [summon_fx(DS2_SUMMONS[193], L * TURN)]),
+    222: ('Creeping Doom', PRIEST, 7, 960, True,
+          lambda L: [dmg(0, 0, 1000, 'slashing')]),
+    224: ('Glass Storm', PRIEST, 7, 120, True,
+          lambda L: [dmg(2, 8, kind='slashing'), buff(74, L * ROUND)]),
+    225: ('Restore', PRIEST, 7, -2, False,
+          lambda L: [buff(224, 0, timing=1), buff(11, 0, timing=1)]),
+    226: ('Energy Drain', PRIEST, 7, -2, False,
+          lambda L: [buff(216, 0, p1=1, timing=1)]),
+    227: ('Scirocco', PRIEST, 7, 1, True,
+          lambda L: [dmg(2, 10, kind='fire')]),
+    228: ('Sunray', PRIEST, 7, 0, True,
+          lambda L: [cond(74, 7 * ROUND), apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, 'D2SUNRAY')]),
 }
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
 DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
@@ -973,7 +1001,10 @@ DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('
             # the level 2-4 priest spells (exe templates 68, 69, 71, 72, 32, 74, 33; 160 and 187 have none). Plant
             # Growth's square is 160 a level between the two points the player picks, centred here on one point
             136: ('B', 20), 138: ('E', 40), 146: ('B', 120), 155: ('B', (0, 160)), 156: ('O', 240), 160: ('A', 80),
-            162: ('W', (0, 40)), 174: ('E', 120), 187: ('E', (0, 120))}
+            162: ('W', (0, 40)), 174: ('E', 120), 187: ('E', (0, 120)),
+            182: ('B', 48), 188: ('O', 20), 206: ('B', 120), 207: ('W', (0, 40)), 210: ('B', 20),
+            215: ('W', (40, 40)), 217: ('B', (160, 2)), 222: ('B', 80), 224: ('B', 120),
+            227: ('B', (1, 10)), 228: ('B', 40)}
 # DS2 walls, chain and cloud (tasks ds2-spell-walls, ds2-area-template-trace): DS2.EXE's own area templates
 # (DS2_AOE_TABLE, ds2_template_shape). 'W' is a box centred on the point, the size its extent across the caster's
 # facing, DS2_WALL_THICKNESS its extent along it. A wall (target 2: Prismatic Wall 101, Firestorm 223) is as long
@@ -984,12 +1015,15 @@ DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('
 # Chain Lightning 70 (template 45) is Cone of Cold's cone (5, 2).
 DS2_WALL_THICKNESS = {12: 28, 101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
 AREA[12] = DS2_AREA[12] = ('W', (80, 40))
-DS2_SQUARES = {27, 30, 37, 41, 57, 116, 117, 138, 151, 155}   # template width:length 2:2
+DS2_WALL_THICKNESS.update({207: 60, 215: 40})
+DS2_SQUARES = {27, 30, 37, 41, 57, 116, 117, 138, 151, 155, 206, 217}   # template width:length 2:2
 TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
 # (dice averaged). GemRB: a burst explodes again every round (Delay, explosion count), a wall re-hits each of
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
 DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
+DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lambda L: 10 * L,
+                    222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
 DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
 DS2_SELF_AREA = {187}   # range 0: an area around the caster
@@ -1440,10 +1474,12 @@ DS2_IMPORT = {
     66: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: [summon_fx(DS2_SUMMONS[66], (1 + L) * ROUND)]),
     67: ('Wall of Force', WIZARD, 5, 90, True, NONE),
     68: ('Wall of Stone', WIZARD, 5, 0, True, NONE),
-    166: ('Abjure', PRIEST, 4, 30, False, NONE),
+    166: ('Abjure', PRIEST, 4, 30, False,
+          lambda L: [apply_if(68, 0, 'D2ABJURE')]),
     167: ('Blood Flow', PRIEST, 4, -2, False, same(109)),
     168: ('Cloak of Bravery', PRIEST, 4, -2, False, ITEM_SPELLS['ds2'][168][1]),
-    169: ('Cloak of Fear', PRIEST, 4, -2, False, NONE),
+    169: ('Cloak of Fear', PRIEST, 4, -2, False,
+          lambda L: [dict(buff(232, FIGHT, p1=1), res='D2FRIGHT')]),
     175: ('Focus Heat', PRIEST, 4, 180, True, lambda L: [dmg(2, 6, L, 'fire', 'spells')]),
     176: ('Free Action', PRIEST, 4, -2, True, ITEM_SPELLS['ds2'][176][1]),
     179: ('Neutralize Poison', PRIEST, 4, -2, False, ITEM_SPELLS['ds2'][179][1]),
@@ -1456,8 +1492,10 @@ DS2_IMPORT = {
     192: ('Conjure Earth Elemental', PRIEST, 5, 960, True, lambda L: [summon_fx(DS2_SUMMONS[192], (10 + L) * ROUND)]),
     193: ('Conjure Water Elemental', PRIEST, 5, 240, True, lambda L: [summon_fx(DS2_SUMMONS[193], L * TURN)]),
     196: ('Cause Critical Wounds', PRIEST, 5, -2, False, lambda L: [dmg(3, 9)]),
-    197: ('Deflection', PRIEST, 5, -1, True, lambda L: [buff(83, (10 + L) * ROUND, p2=WEAPON_PRO[1])]),
-    198: ('Dispel Evil', PRIEST, 5, -2, True, NONE),
+    197: ('Deflection', PRIEST, 5, -1, True,
+          lambda L: [buff(83, (10 + L) * ROUND, p2=WEAPON_PRO[1])]),
+    198: ('Dispel Evil', PRIEST, 5, -2, True,
+          lambda L: [buff(0, L * ROUND, p1=7)]),
     200: ('Insect Plague', PRIEST, 5, 1440, True, lambda L: [buff(24, ROUND)]),
     201: ('Iron Skin', PRIEST, 5, -2, False, ITEM_SPELLS['ds2'][201][1]),
     203: ('Quicksand', PRIEST, 5, 180, True, lambda L: stuck(ROUND)),
@@ -1830,6 +1868,12 @@ def describe(sid, game='ds1'):
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
     if game == 'ds2' and GAMES[game][0][sid][5] is NONE:
         what = "This spell has no effect yet."
+    if game == 'ds2' and sid == 166:
+        what = "Dismisses a summoned creature."
+    if game == 'ds2' and sid == 169:
+        what = "Attackers who hit the recipient must save against spells or panic for 3 rounds."
+    if game == 'ds2' and sid == 198:
+        what = "Improves Armor Class by 7 for 1 round per level."
     if game == 'ds2' and sid == 43:
         what = ("For 2 rounds plus 1 round per level, you take half damage from fire and cold. "
                 "Nearby attackers take 1d8 fire damage when they hit you.")
@@ -1878,7 +1922,8 @@ def write(ovr, strref, game='ds1'):
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
     elif game == 'ds2':
         for name, fx in {**cond_spls(), **ds2_subs(), **request_subs()}.items():
-            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
+            reach = 100 if name == 'D2FRIGHT' else None
+            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1, hit_range=reach))
         for name, b in missile_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(b)
     raise_id = 136 if game == 'ds1' else 204
@@ -2232,14 +2277,14 @@ def selftest_ds2():
     if len(sh2) != MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
                                         [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
-    # Imports and priest pages with unported handlers.
+    # Imports with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
-    if stubs != {6, 7, 16, 47, 56, 61, 67, 68} | DS2_BOOK_STUBS:
+    if stubs != {6, 7, 16, 47, 56, 61, 67, 68}:
         bad.append(f'ds2 spells with no effect: {stubs}')
-    subs = {**cond_spls(), **ds2_subs(), **psi_subs()}
+    subs = {**cond_spls(), **ds2_subs(), **psi_subs(), **raise_spls(204)}
     if 60 in DS2_AREA or 60 not in DS2_SELF:
         bad.append('ds2 Conjure Elemental must cast once on self, not on occupants of a point')
-    for sid in DS2_PARTY_BOOK:
+    for sid in DS2_PARTY_BOOK | DS2_PRIEST_BOOK.keys():
         for L in (1, 9):
             lost = {e['res'] for e in DS2_SPELLS[sid][5](L) if e['op'] == 326} - set(subs)
             if lost:
