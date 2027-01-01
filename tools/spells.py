@@ -1727,26 +1727,47 @@ def pro(shape, size, rounds=0, thick=0, angle=CONE_WIDTH, *, game='ds1'):
 
 
 # DSUN.EXE 751E3 skips the sound too if the cast object is -1 (Fireball).
-DS1_CAST = {9: (8007, 77)}
+DS1_CAST = {
+    1: (8301, 78), 8: (8304, 80), 9: (8007, 77), 12: (8304, 77), 19: (8000, 80),
+    23: (8303, 77), 25: (8304, 77), 27: (8004, 79), 29: (8005, 81), 32: (8304, 80),
+    33: (8006, 81), 34: (8008, 78), 39: (8301, 78), 42: (8306, 82), 45: (8209, 83),
+    46: (8304, 77), 48: (8003, 81), 51: (8304, 77), 64: (8304, 83), 66: (8309, 82),
+    67: (8309, 79), 70: (8304, 82), 71: (8304, 80), 74: (8309, 81), 78: (8304, 82),
+    79: (8304, 77), 80: (8002, 79), 87: (8304, 82), 132: (8008, 82), 136: (8012, 82),
+    137: (8012, 84), 139: (8003, 77), 140: (8003, 77), 141: (8009, 82), 142: (8001, 77),
+    143: (8303, 83), 144: (8301, 79), 145: (8201, 82), 146: (8301, 83), 149: (8307, 83),
+    150: (8301, 78), 151: (8002, 81), 152: (8307, 79), 153: (8301, 77), 154: (8307, 81),
+    155: (8301, 83), 156: (8308, 82), 159: (8304, 82), 160: (8304, 84), 161: (8011, 83),
+    162: (8301, 84), 163: (8418, 77), 164: (8004, 80), 165: (8010, 83), 166: (8305, 84),
+    167: (8309, 80), 168: (8301, 82), 169: (8307, 79), 170: (8010, 77), 171: (8305, 81),
+    172: (8300, 84),
+}
 # Private PRO rows after the weapon row. 7530C indexes the three-byte table before the powers.
-DS1_FLIGHT = {9: ('D1FL009', 8109, 71), 28: ('D1FL028', 8105, 73)}
+DS1_FLIGHT = {
+    9: ('D1FL009', 8109, 71), 28: ('D1FL028', 8105, 73), 8: ('D1FL008', 8102, 74),
+    19: ('D1FL019', 8100, 73), 29: ('D1FL029', 8106, 73), 33: ('D1FL033', 8108, 73),
+    34: ('D1FL034', 8110, 72), 54: ('D1FL054', 8111, 71), 76: ('D1FL076', 8103, 71),
+    137: ('D1FL137', 8115, 71), 139: ('D1FL139', 8103, 72), 140: ('D1FL140', 8115, 72),
+    141: ('D1FL141', 8112, 71), 142: ('D1FL142', 8102, 71), 161: ('D1FL161', 8114, 71),
+    164: ('D1FL164', 8104, 71), 165: ('D1FL165', 8104, 74), 170: ('D1FL170', 8113, 73),
+}
 
 
 def flight_pro(sid):
-    name, _, sound = DS1_FLIGHT[sid]
+    name, oid, sound = DS1_FLIGHT[sid]
     # Keep the area and target filters of the original burst, without changing other spells sharing it.
     b = bytearray(pro(*pro_key(sid, 1)[1:]) if sid in GAMES['ds1'][1] else weapon_pro())
     struct.pack_into('<H', b, 0x0a, 20)
     struct.pack_into('8s', b, 0x10, f'D1S{sound:03d}'.encode())
     struct.pack_into('8s', b, 0x104, name.encode())
-    b[0x133] = 9   # Aim
+    b[0x133] = 1 if oid == 8111 else 9   # growing boulder has no facing
     return bytes(b)
 
 
 def projectile_value(sid, level, game='ds1', build=None):
     """the SPL extended header's projectile field: projectl.ids value + 1 (1 = none), in the projectl.ids of
     the game being built (`build`, by default `game`)."""
-    if game == 'ds1' and sid in DS1_FLIGHT:
+    if (game == 'ds1' or game == 'psi' and build != 'ds2') and sid in DS1_FLIGHT:
         return WEAPON_PRO[1] + 2 + list(DS1_FLIGHT).index(sid)
     if sid not in GAMES[game][1]:
         return 1
@@ -1837,8 +1858,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        if detonate:
-            projectile = 1
+        if shrapnel:
+            # Only the primary actor receives the missile. Its secondary burst stays instant.
+            projectile = pro_value(projectiles().index(pro_key(sid, lv, game))) + 1
         elif game == 'ds2' and at and sid in FIREBALL_MISSILES:
             projectile = missile_ids()[8105] + 1
         else:
@@ -1848,7 +1870,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         feats += b''.join(fx)
         nfeat += len(fx)
     cast = []
-    if game == 'ds1' and sid in DS1_CAST:
+    if build == 'ds1' and not shrapnel and sid in DS1_CAST:
         oid, sound = DS1_CAST[sid]
         for op, res in [(215, hit_fx_name(oid)), (174, f'D1S{sound:03d}')]:
             cast.append(feature(dict(op=op, tgt=1, p1=0, p2=0, timing=1, dur=0, res=res), level))
@@ -2504,7 +2526,7 @@ def selftest():
           and DS2_IMPORT[i][5](ITEM_LEVEL) == ITEM_SPELLS['ds2'][i][1](ITEM_LEVEL)
           for i in DS2_IMPORT.keys() & ITEM_SPELLS['ds2'].keys()))
     kind, level, heads = parse(spl(139, 1, 2, 'psi'))
-    check('DS1 Detonate marks just the primary actor', heads[0][3:5] == (1, 1) and
+    check('DS1 Detonate marks just the primary actor', heads[0][3:5] == (1, projectile_value(139, 1)) and
           [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(146, 1, 'DSSHRAP'), (82, 3, 'DSDETON')])
     kind, level, heads = parse(spl(139, 1, 2, 'psi', shrapnel=True))
     check('Detonate: innate, 1d10 crushing burst of 40 at range 135, DS1 hit effects',
@@ -2609,12 +2631,13 @@ def selftest():
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
-        for sid, (_, oid, sound) in DS1_FLIGHT.items():
+        for sid in HIT_FX:
             rec = POWER_TABLE + 32 * (sid - 1)
             cast, snd, thrown = struct.unpack_from('<hBB', exe, rec + 13)
+            flight = None if thrown == 255 else (
+                f'D1FL{sid:03d}', struct.unpack_from('<H', exe, 0x41f40 + 3 * thrown)[0], exe[rec + 19])
             check(f'{sid} cast and flight match DSUN.EXE',
-                  DS1_CAST.get(sid) == (None if cast == -1 else (cast, snd)) and
-                  struct.unpack_from('<H', exe, 0x41f40 + 3 * thrown)[0] == oid and exe[rec + 19] == sound)
+                  DS1_CAST.get(sid) == (None if cast == -1 else (cast, snd)) and DS1_FLIGHT.get(sid) == flight)
         check('ITEM_HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == v for sid, v in ITEM_HIT_FX.items()))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
