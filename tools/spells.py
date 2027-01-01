@@ -1215,6 +1215,9 @@ def psi_subs():
     out['DSP148G'] = [on_caster(e) for e in DISEASE_FX]
     # Removing a recipient's Borrowed bonus must leave their own Lent penalty in place.
     out['DSPS158B'] = [buff(44, HOUR, p1=3)]
+    # DSPsionics replaces a party borrower's initial bonus with a source unique to the lender.
+    for loan in range(1, 7):
+        out[f'DS158L{loan}'] = [buff(44, HOUR, p1=3)]
     out[DISEASE_SPL] = DISEASE_FX
     out.update(psi_defence_subs())
     return out
