@@ -5181,7 +5181,8 @@ def scenery_ids(ctx, rid):
 
 
 def bottle_wind(ctx):
-    """S0170660 requests the wind at the nearest 1106 (GPL 17@04b0)."""
+    """Play the wind and remove that copy of 1106 (GPL 17@04b0, 04be)."""
+    import doors
     area = ctx.areas[0x1d]
     geom = areaproj.of(area, ctx.scale)
     cells = placed_cells(area, 1106)
@@ -5200,7 +5201,9 @@ def bottle_wind(ctx):
     for cell, bounds in boxes.items():
         near = C.in_boxes('Player1', bounds.values(), geom)
         _, x, y = ctx.point(0x1d, *cell)
-        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])']))
+        picture = doors.picture_name(1106, cells.index(cell))
+        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])',
+                             f'AmbientActivate("{picture}",0)']))
     return blocks_baf(paths, ['Global("DS1WIND","GLOBAL",1)'], tail=['SetGlobal("DS1WIND","GLOBAL",0)'])
 
 
