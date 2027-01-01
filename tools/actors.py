@@ -693,15 +693,8 @@ class ActorBuilder:
             self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} {CREATURE_TYPE:<10} {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
-    def build(self, oid, pal=None, cycles=None):
-        """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
-        cycles: that region's palette-cycling ranges (area.cycles; None: the game's boot ranges)."""
-        if oid in self.done:
-            return self.done[oid]
-        pal = self.pal if pal is None else pal
-        if cycles is None:
-            cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
-        self.done_pal[oid] = (pal, list(cycles))
+    def animation(self, oid, pal, cycles, anim_id, prefix, *, variant=False):
+        """Write the BAMs and avatar row without allocating another CRE or changing its toggle target."""
         o = self.g.objex
         figure = self.art.get(oid)
         art = self.clone_templates.get(oid, oid) if figure is None else sprites.PC_FIGURE_OJFF + figure
@@ -712,9 +705,6 @@ class ActorBuilder:
         bmp, _scmd = struct.unpack_from('<HH', oj, 12)
         scmd = sprites.creature_scmd(o, art, self.g.ds2)
         chunk = o.get('BMP ', bmp)
-        n = len(self.done)
-        anim_id = ANIM_BASE + n
-        prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E (creatures G2)
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
             bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
@@ -726,7 +716,7 @@ class ActorBuilder:
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
             bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
-            if oid not in self.invisible:
+            if not variant:
                 self.statics[oid] = (anim_id, (xo, yo))
         atype = 3
         if bam is None:
@@ -735,6 +725,20 @@ class ActorBuilder:
             for suf in ('G1', 'G1E'):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
+
+    def build(self, oid, pal=None, cycles=None):
+        """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
+        cycles: that region's palette-cycling ranges (area.cycles; None: the game's boot ranges)."""
+        if oid in self.done:
+            return self.done[oid]
+        pal = self.pal if pal is None else pal
+        if cycles is None:
+            cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
+        self.done_pal[oid] = (pal, list(cycles))
+        n = len(self.done)
+        anim_id = ANIM_BASE + n
+        self.animation(oid, pal, cycles, anim_id, f'D{n:04X}')
+        figure = self.art.get(oid)
         if figure is not None:                       # the party's own animation: its speed (moverate.2da) and cadence
             anim_id = rules.PC_ANIM_BASE + figure
         m = self.monsters.get(oid, {})

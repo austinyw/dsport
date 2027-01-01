@@ -616,6 +616,19 @@ class InitBuilder:
 
     def cond(self, e, env, key, ins, actions):
         done = self.computed_result(env, key, ins)
+        if C.GAME == 'ds1' and key == ('GPL ', 17) and ins is not None and ins.addr == 0x0253:
+            # Lever 2243 (also pulled by 108). A converted wyvern can be
+            # the only living 160. Test the count saved before the cut.
+            if done is not None:
+                return ('or', [done, C.here_formula('"DS160"')])
+            if self.side_ret is not None:
+                raise _SideAbort
+            self.flush(env, actions)
+            actions.extend(renameloop.wyvern_alarm(self.ctx))
+            target = R.test_name(17, ins.addr)
+            actions.extend([f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'])
+            env['_rt'] = (key, ins.addr)
+            return None
         if done is not None:
             return done
         try:
@@ -1075,6 +1088,18 @@ class InitBuilder:
             from translate import driver
             self._mas_talkers = {o for o, _c, _a in driver.talk_triggers(self.ctx.g, self.rid)}
         return self._mas_talkers
+
+    def redials(self, oid, ins, env, cid):
+        """A handler's CREATE_TALKTO_TRIGGER for a placed object must be written: its ARE dialog need not be this one,
+        because the game's scripts give it several (DS2 GPL 288@0x0063: the miners 274 to 276 once their gate opened).
+        DS2 only: DS1's (GPL 19@0x0e04, 0x159c, 0x1604) are task ds1-talk-by-branch."""
+        from translate import driver
+        o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
+        if self.ctx.game != 'ds2' or oid not in self.mas_talkers() or not isinstance(o, int) or not isinstance(c, int) \
+                or len(driver.talk_choices(self.ctx.g, oid)) < 2:
+            return False
+        self.ctx.later_dialogs.setdefault(oid, set()).add(C.dlg_name(c, o))
+        return True
 
     def flush(self, env, actions):
         t = C.join_text([env.pop('text', '')])
@@ -2924,6 +2949,8 @@ class InitBuilder:
                                                       env):
                 addr = nxt; continue
             if n == 'CALL_LOCAL':
+                if renameloop.chain_first(cid, addr):
+                    addr = nxt; continue
                 from translate import runtime
                 got = runtime.pick_routine(gplir.addr_of(ins.args[0]), env, cid, self.ctx)
                 if got is not None:                       # a search loop that Python runs (runtime.PICKERS)
@@ -3132,7 +3159,8 @@ class InitBuilder:
                 who = ins.args[2]
                 if who[0] == 'name' and who[1] in self.placed and not (
                         key[0] != 'MAS ' and not self.handler and who[1] not in self.mas_talkers()):
-                    addr = nxt; continue              # the ARE actor's dialog field already has it
+                    if not (self.handler and self.redials(who[1], ins, env, cid)):
+                        addr = nxt; continue          # the ARE actor's dialog field already has it
                 if not self.handler:
                     o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
                     talk_cre = getattr(self.ctx, 'talk_cre', {})
@@ -3448,6 +3476,11 @@ class InitBuilder:
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
+            if (C.GAME, cid, ins.addr) == ('ds1', 17, 0x0350):
+                # The alias fans the 03fb orders out to all copies. Stamp the
+                # numbered ones too and end the walk or RANGE finds DS260 forever.
+                actions.extend(A._stamp(160, f'"{name}"') for name in renameloop.WYVERNS[1:])
+                actions.append('SetGlobal("L017F00","GLOBAL",0)')
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
@@ -5064,7 +5097,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
                 trigs = [C.to_triggers(('and', gate + [c])) for c in conds]
             trigs = ['\n    '.join(t.split('\r\n')) for t in trigs]
             pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
-            dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())
+            dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set()) \
+                | ctx.later_dialogs.get(oid, set())
             dialogs = sorted(d for d in dialogs if os.path.exists(os.path.join(ddir, d + '.d')))
             # one insert per file: names differing only in case are one file on Windows (main-rebuild-race)
             dialogs = sorted({d.upper(): d for d in dialogs}.values())
@@ -5664,6 +5698,28 @@ def follow_solid(oid, fw):
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
 
 
+def replacement_escort(registration):
+    """Region 44 followers share the patrol registration but never advance its counter."""
+    return f'''
+IF
+  AreaCheck("D2RG44")
+  {registration}
+  !Name("DS407",Myself)
+  !Global("OR407","GLOBAL",18)
+  InMyArea("DS407")
+  !StateCheck("DS407",2048)
+  !Range("DS407",{FOLLOW_RANGE})
+  OR(2)
+  ActionListEmpty()
+  Global("FW407","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FW407","LOCALS",1)
+{follow_ghost(1)}    MoveToObjectFollow("DS407") // range target
+END
+'''
+
+
 def follow_blocks(ctx, oid):
     """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
     and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
@@ -5779,12 +5835,14 @@ def copy_talks(ctx, regions, placed_in):
     """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
     have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
     handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
-    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions."""
+    placed ones get the ARE actor's dialog), or whose handler a flag chooses (driver.branch_talks: the ARE has the one
+    of a new game). The last registration in a MAS wins, as in driver.translate_regions."""
     from translate import driver
     cre = getattr(ctx, 'talk_cre', {})
     return {(rid, oid): (ch, off) for rid in regions
+            for branch in [driver.branch_talks(ctx.g, rid, ctx.game)]
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if (oid in ctx.templates if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
+            if (oid in ctx.templates or oid in branch if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
 
 
 def region_area_names(ctx, rid):
@@ -5803,19 +5861,26 @@ def copy_talk_blocks(ctx, oid, talks):
     Where the region also places the object, its placed actors run the block too (they have the dialog already, from
     the ARE). It then waits for an empty action list: a block that fires clears the queue, and the area script may
     have just given a placed actor an order there (D1RG0B: DestroySelf for 111, 115 and 197). They pass it in their
-    first idle script round, so it does not undo a dialog that a talk gives them later (SetDialog)."""
+    first idle script round, so it does not undo a dialog that a talk gives them later (SetDialog).
+    A handler that a flag chooses (driver.branch_talks) has a block per branch with the flag's test and a mark of its
+    own, so every actor takes the other dialog once when the flag changes, in whichever room it stands."""
+    from translate import driver
     v, out = f'TT{oid}', ''
-    for rid, d in talks:
+    branches = {rid: driver.branch_talks(ctx.g, rid, ctx.game).get(oid) for rid, _d in talks}
+    for rid, d, test, mark in [x for rid, d in talks for x in (
+            [(rid, C.dlg_name(ch, off), f'  {t}\n', rid + 256 * n) for n, (ch, off, t, _) in enumerate(branches[rid])]
+            if branches[rid] else [(rid, d, '', rid)])]:
         placed = any(act.get('oid') == oid for act in ctx.areas[rid].actors)
         names = region_area_names(ctx, rid)
         area = ''.join(f'  AreaCheck("{n}")\n' for n in names)
         if len(names) > 1:
             area = f'  OR({len(names)})\n' + area
         out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which '
-                + ('places it and also gets created copies' if placed else 'does not place it') + '\n'
-                f'IF\n{area}  !Global("{v}","LOCALS",{rid})\n'
+                + ('gives it one of two talks by a flag' if test else
+                   'places it and also gets created copies' if placed else 'does not place it') + '\n'
+                f'IF\n{area}{test}  !Global("{v}","LOCALS",{mark})\n'
                 + ('  ActionListEmpty()\n' if placed else '') +
-                f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{mark})\n    SetDialog("{d}")\n'
                 '    Continue()\nEND\n')
     return out
 
@@ -6957,6 +7022,12 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + C.renamed_guard(oid) + away
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
+                    if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
+                        # 123@02e9 stamps DS407 as the replacement for DS406.
+                        # Only that copy patrols. The others retain 126@0262's
+                        # FOLLOW, now targeting the living leader by its old name.
+                        guard = guard + ['Name("DS407",Myself)']
+                        add(blocks, hkey, (-0.45, replacement_escort(var)))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
