@@ -6966,6 +6966,9 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 geom = areaproj.of(a, ctx.scale) if a is not None and hasattr(a, 'crop') else areaproj.SHARED
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight, geom)
+                if (C.GAME, letter, oid, ch, off) == ('ds1', 'N', 147, 200, 1):
+                    # The cliff exit cancels only the spiders renamed to 53.
+                    guard = guard + ['OR(2)', 'Global("DSSTOP53","GLOBAL",0)', '!CheckStat(Myself,53,179)']
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
