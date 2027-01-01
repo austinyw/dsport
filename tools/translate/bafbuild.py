@@ -6738,6 +6738,18 @@ def translate_inits(ctx, regions, src_dir):
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
                                      arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
+                    if (rid, ch, off, corpse) == (0x43, 5, 0x01b7, '"DS401"'):
+                        # TN3258's patrol shares one script name. GETXY(gname[6]) must use the
+                        # dying Feyr itself, even when a later spawn is alive across the map.
+                        # Keep the area handler's bookkeeping once per death (including forwarded
+                        # numbered deaths). lostpass also replays this block at a missed corpse.
+                        drop = 'CreateCreatureObjectOffset("D1I03017","DS401",[0.0])'
+                        if drop in text:
+                            text = text.replace(f'    {drop}\n', '')
+                            own = drop.replace('"DS401"', 'Myself')
+                            add(blocks, ('actor', owner), (-8,
+                                f'IF\n  Die()\n  Global("DS_AREA","GLOBAL",{1000 + rid})\n  {var}\n'
+                                f'THEN\n  RESPONSE #100\n    {own}\n    Continue()\nEND\n'))
                     add(blocks, ('area', rid), (0.5, text))
                     for t in h.todo:
                         add(todo, rid, (where, t))
