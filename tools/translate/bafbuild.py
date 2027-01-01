@@ -5817,17 +5817,21 @@ def copy_talk_blocks(ctx, oid, talks):
     return out
 
 
-def allegiance_blocks(ctx, oid):
+def allegiance_blocks(ctx, oid, *, converted=False):
     """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
     every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
     noting it in its own AL<oid> (LOCALS). A copy made after the change gets it too."""
     from translate.actions import allegiance_var, faction_var
     v, fv = allegiance_var(oid), faction_var(oid)
+    guard = ''
+    if converted:
+        import objid
+        guard = f'  CheckStat(Myself,{oid},{objid.STAT})\n'
     out = ''
     entries = ctx.allegiances.get(oid, ())
     for ea in sorted(e for e in entries if isinstance(e, int)):
         out += (f'\n// SET_ALLEGIANCE of object {oid} reaches all its copies\n'
-                f'IF\n  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
+                f'IF\n{guard}  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{ea})\n    ChangeEnemyAlly(Myself,{ea})\nEND\n')
     for s in sorted(e[1] for e in entries if isinstance(e, tuple)):     # ('mark', s): DS2 faction (ds2_set_allegiance)
         out += (f'\n// DS2 SET_ALLEGIANCE faction mark of object {oid} reaches all its copies\n'
@@ -7053,6 +7057,10 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    # GPL 203@01b7 gives 147s id 53. Keep their numbered names for movement,
+    # but let each converted spider hear later hive orders (GPL 200@0840).
+    if ctx.game == 'ds1' and 0x1e in regions and 53 in ctx.allegiances:
+        blocks.setdefault(('actor', 147), []).append((-3, allegiance_blocks(ctx, 53, converted=True)))
     if ctx.game == 'ds1' and A.TAUNT_REGION in regions:
         blocks.setdefault(('area', A.TAUNT_REGION), []).append((-2, A.arena_taunts(ctx)))
     talks = collections.defaultdict(list)
