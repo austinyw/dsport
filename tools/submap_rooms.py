@@ -1999,14 +1999,19 @@ def selftest():
     # DS9 in room 2 asks about two street rectangles in reverse lexical order.
     gates = ('[120.2280.312.2472]', '[1032.2184.1224.2376]')
     tests = [f'Exists("DS8"{box})' for box in gates]
-    w = World({0x42: area}, {'D2RG42': init}, {'G0020001': talk % ('\n'.join(tests), '')}, {(0x42, 2)})
+    # Reuse the first option after the second box has been registered, as cached dialogs do.
+    options = ''.join(f'  IF ~{test}~ THEN EXIT\n' for test in [*tests, tests[0]])
+    dialog = 'BEGIN ~X~\n\nIF ~True()~ THEN BEGIN s0\n  SAY @1\n' + options + 'END\n'
+    w = World({0x42: area}, {'D2RG42': init}, {'G0020001': dialog}, {(0x42, 2)})
     files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
     reader = files['G0020001']
-    assert re.findall(r'DSIN42M_DS8_\d+', reader) == ['DSIN42M_DS8_0', 'DSIN42M_DS8_1'], reader
+    assert re.findall(r'DSIN42M_DS8_(\d+)', reader) == ['0', '1', '0'], reader
     writers = scripts[0x42, MAIN]['D2RG42'].split('END\n')
     for i, test in enumerate(tests):
-        flag = f'Global("DSIN42M_DS8_{i}","GLOBAL",1)'
-        assert any(f'  {test}\n' in b and 'Set' + flag in b for b in writers), (test, writers)
+        for condition, value in ((test, 1), ('!' + test, 2)):
+            write = f'SetGlobal("DSIN42M_DS8_{i}","GLOBAL",{value})'
+            assert any(f'  {condition}\n' in b and write in b for b in writers), (condition, writers)
     # an invisible sensor's script is rewritten for where it stands. Whom it calls out of a room comes: the room makes
     # him global, and he is made here when the party has not been in that room (DS2 3533, who sees the shirt)
     sensor = 'IF\n  InMyArea("DS9")\nTHEN\n  RESPONSE #100\n    MoveGlobal("D2RG42","DS9",[960.960])\n    ActionOverride("DS9",MoveToObject(Player1))\nEND\n'
