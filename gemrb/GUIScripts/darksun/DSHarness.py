@@ -940,6 +940,8 @@ def Aim(cur, now):
 	# up to one window size. Farther is a view that edge-scrolled to the area's edge, not a leave point.
 	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" and cur.get("aim") != "view" else [0, 0]
 	extra = {"leave": lv} if any(lv) and abs(lv[0]) < w and abs(lv[1]) < h else {}
+	if cur.get("double"):
+		extra["clicks"] = 2
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
 	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
