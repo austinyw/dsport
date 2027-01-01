@@ -17,17 +17,18 @@ import region
 import sprites
 
 MAGENTA = (252, 0, 252)                                # an unfilled slot of a DS2 palette
-CREATE = re.compile(r'CreateCreature\w*\("D1C(\d{5})"')
+CREATE = re.compile(r'CreateCreature\w*\("(?:D1C|DBT)(\d{5})"')  # REQUEST 14 copies use the same sprite
 DLG_REGION = re.compile(r'\(region ([0-9A-F]+)\)')     # a .d file's first line (driver)
 SCRIPT = re.compile(r'D[12]RG([0-9A-F]{2})|(?:DS|W)(\d+)$')
 
 
-def spawn_regions(src, homes):
+def spawn_regions(src, homes, hosts=None):
     """{oid: {region id}}: the regions whose scripts and dialogs in Stage A folder `src` create the object.
     homes: {oid: {region id}}, the regions that place an object: its own script (DS<oid>) or item dialog (W<oid>)
     runs there. An area script or a dialog names its region, so an object's script counts only for the objects none
     of those create (Yuan-ti 433 stand in 36 and 37, but the bowl 3530 they make belongs to 37's dialogs). An object
-    made by a created object's script takes that one's regions."""
+    made by a created object's script takes that one's regions. Optional hosts collects even the indirect
+    creation paths ignored when choosing a single default palette."""
     out, hosted = {}, []                               # hosted: (host oid, oids its script creates)
     paths = sorted(glob.glob(os.path.join(src, 'baf', '*.baf')) + glob.glob(os.path.join(src, 'dlg', '*.d')))
     for path, text in readahead.texts(paths, newline=None):
@@ -37,6 +38,9 @@ def spawn_regions(src, homes):
         m = SCRIPT.match(os.path.splitext(os.path.basename(path))[0])
         if m and m[2]:
             hosted.append((int(m[2]), made))
+            if hosts is not None:
+                for oid in made:
+                    hosts.setdefault(oid, set()).add(int(m[2]))
             continue
         rids = [m[1]] if m else DLG_REGION.findall(text.split('\n', 1)[0])
         for oid in made:
@@ -53,6 +57,46 @@ def spawn_regions(src, homes):
                     have |= rids
                     grew = True
     return {oid: rids for oid, rids in out.items() if rids}
+
+
+# Stable slots for saves, independent of the regions in a partial build and the normal 0x7000 CRE sequence.
+# These script-only sprites use indices whose colours differ between their creating regions.
+DS1_TINTS = {119: 0x6800, 150: 0x6840, 168: 0x6880, 172: 0x68C0, 179: 0x6900, 214: 0x6940}
+
+
+def ds1_tints(ctx, ab, pals, homes, hosts, obj_scripts, src):
+    """Select the regional BAM in the actor itself. Dialogs, area scripts and shared creature scripts
+    all create the original CRE, including when several copies with the same script name are alive."""
+    from translate import actions, bafbuild
+
+    for oid, base in DS1_TINTS.items():
+        if oid not in ab.done:
+            continue
+        regions = set(ctx.spawn_regions.get(oid, ()))
+        for host in hosts.get(oid, ()):
+            regions.update(homes.get(host, ()))
+            regions.update(ctx.spawn_regions.get(host, ()))
+        blocks = []
+        for rid in sorted(regions.intersection(ctx.areas)):
+            pal, cycles = pals.pick(oid, [rid])
+            if (pal, cycles) == ab.done_pal[oid]:
+                continue
+            assert 0 <= rid < 64
+            anim = base + rid
+            ab.animation(oid, pal, cycles, anim, f'P{anim:04X}', variant=True)
+            names = bafbuild.region_area_names(ctx, rid)
+            checks = f'  OR({len(names)})\n' if len(names) > 1 else ''
+            checks += ''.join(f'  AreaCheck("{name}")\n' for name in names)
+            blocks.append(f'IF\n{checks}  !CheckStat(Myself,{anim},{actions.ANIMATION_ID_STAT})\n'
+                          f'THEN\n  RESPONSE #100\n    Polymorph({anim})\n    Continue()\nEND\n\n')
+        if blocks:
+            name = obj_scripts.setdefault(oid, f'DS{oid}')
+            path = os.path.join(src, 'baf', name + '.baf')
+            if os.path.isfile(path):
+                with open(path, encoding='utf-8') as f:
+                    blocks.append(f.read())
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.writelines(blocks)
 
 
 class Palettes:
