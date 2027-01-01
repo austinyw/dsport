@@ -5742,24 +5742,41 @@ def follow_solid(oid, fw):
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
 
 
-def replacement_escort(registration):
+def replacement_selection(text, names):
+    """GPL 123@02d9 asks whether any escort survives. Bind the stamp to the
+    first match. Each response consumes the same DS406 death counter."""
+    def expand(match):
+        block = match[0]
+        absent = '  OR(2)\n  !InMyArea("DS407")\n  StateCheck("DS407",2048)\n'
+        if 'InMyArea("DS407")' in block:
+            def copies(part):
+                return ''.join(part.replace('"DS407"', f'"{name}"') for name in names)
+            if absent in block:
+                return block.replace(absent, copies(absent))
+            return copies(block)
+        return block
+    return _BLOCK.sub(expand, text)
+
+
+def replacement_escort(registration, leader):
     """Region 44 followers share the patrol registration but never advance its counter."""
     return f'''
 IF
   AreaCheck("D2RG44")
   {registration}
-  !Name("DS407",Myself)
+  !CheckStat(Myself,406,{objid.STAT})
   !Global("OR407","GLOBAL",18)
-  InMyArea("DS407")
-  !StateCheck("DS407",2048)
-  !Range("DS407",{FOLLOW_RANGE})
+  InMyArea("{leader}")
+  CheckStat("{leader}",406,{objid.STAT})
+  !StateCheck("{leader}",2048)
+  !Range("{leader}",{FOLLOW_RANGE})
   OR(2)
   ActionListEmpty()
   Global("FW407","LOCALS",1)
 THEN
   RESPONSE #100
     SetGlobal("FW407","LOCALS",1)
-{follow_ghost(1)}    MoveToObjectFollow("DS407") // range target
+{follow_ghost(1)}    MoveToObjectFollow("{leader}") // range target
 END
 '''
 
@@ -6865,6 +6882,8 @@ def translate_inits(ctx, regions, src_dir):
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
                                      arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
+                    if (C.GAME, rid, ch, off, corpse) == ('ds2', 0x44, 123, 0x02a9, '"DS406"'):
+                        text = replacement_selection(text, death_names(a, 407))
                     if (rid, ch, off, corpse) == (0x43, 5, 0x01b7, '"DS401"'):
                         # TN3258's patrol shares one script name. GETXY(gname[6]) must use the
                         # dying Feyr itself, even when a later spawn is alive across the map.
@@ -7084,11 +7103,12 @@ def translate_inits(ctx, regions, src_dir):
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
                     if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
-                        # 123@02e9 stamps DS407 as the replacement for DS406.
+                        # 123@02e9 stamps one surviving 407 as the replacement for DS406.
                         # Only that copy patrols. The others retain 126@0262's
                         # FOLLOW, now targeting the living leader by its old name.
-                        guard = guard + ['Name("DS407",Myself)']
-                        add(blocks, hkey, (-0.45, replacement_escort(var)))
+                        guard = guard + [f'CheckStat(Myself,406,{objid.STAT})']
+                        for leader in death_names(a, 407):
+                            add(blocks, hkey, (-0.45, replacement_escort(var, leader)))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
