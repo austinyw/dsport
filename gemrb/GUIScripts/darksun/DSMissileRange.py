@@ -6,7 +6,7 @@
 # short range: 10 yards (daggers, darts, nets) or 0 (the staff sling has none, so every shot of it is a medium one).
 # As DSRearAttack.py, this timer only reads and applies or removes an effect, so no order of the player is lost.
 import GemRB
-import DSGameTimer
+import DSTimers
 
 TICK_MS = 500
 SOURCE = "DSRANGE"
@@ -88,4 +88,4 @@ def Install():
 	_load()
 	if not _installed:
 		_installed = True
-		DSGameTimer.Install(Tick, TICK_MS)
+		DSTimers.Repeat(Tick, TICK_MS)

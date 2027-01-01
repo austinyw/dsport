@@ -41,8 +41,6 @@ def SetTalkRange():
 		GemRB.SetPlayerStat(pc, IE_DIALOGRANGE, TALK_RANGE)
 
 def EnterGame():
-	import DSGameTimer
-	DSGameTimer.active = True
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
 	# game over only when the whole party is dead (mode 2): DS1 and DS2 have no protagonist, the player picks

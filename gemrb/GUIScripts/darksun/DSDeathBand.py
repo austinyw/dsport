@@ -24,7 +24,7 @@
 #     They lower the virtual HP at once: 1 - ko - dmg <= -10 kills. They don't restart the bleed's round.
 #   - Direct Kill() / fx_death bypasses IE_MINHITPOINTS and still kills immediately (ds2_pc_death).
 import GemRB
-import DSGameTimer
+import DSTimers
 import DSSlots
 from ie_stats import IE_HITPOINTS, IE_MINHITPOINTS, IE_STATE_ID, STATE_DEAD, STATE_HELPLESS
 
@@ -204,4 +204,4 @@ def Install():
 	Tick(entering=True)
 	if not _installed:
 		_installed = True
-		DSGameTimer.Install(Tick, TICK_MS)
+		DSTimers.Repeat(Tick, TICK_MS)

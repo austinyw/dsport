@@ -11,7 +11,7 @@
 # (dsbreak.2da: 20 x sides^dice, the chance of a maximum-damage hit times 1 in 20). A broken weapon becomes the
 # game's Broken Weapon (dsbreak.2da BROKEN) in the same slot, and the message log says so (MESSAGE).
 import GemRB
-import DSGameTimer
+import DSTimers
 from ie_slots import SLOT_SHIELD, SLOT_WEAPON
 from ie_restype import RES_2DA
 
@@ -170,4 +170,4 @@ def Install():
 			_detonate = {t.GetRowName(i).upper(): (int(t.GetValue(i, 0)), int(t.GetValue(i, 1)))
 			             for i in range(t.GetRowCount())}
 		_installed = True
-		DSGameTimer.Install(Tick, TICK_MS)
+		DSTimers.Repeat(Tick, TICK_MS)

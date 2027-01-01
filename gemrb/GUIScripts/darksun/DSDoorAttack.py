@@ -14,7 +14,7 @@
 # The replacement stands in the PC's own queue, in front of the BashDoor, so another order given in the same pause
 # clears it. The leaf's actor carries it out: only somebody else can clear a PC's queue and then add to it.
 import GemRB
-import DSGameTimer
+import DSTimers
 from GUIDefines import GTV_INT, GTV_STR, TARGET_MODE_ATTACK
 
 HOLD_TICKS = 4      # the held order, until the next frame
@@ -132,4 +132,4 @@ def Install():
 	Clear()
 	if not _installed:
 		_installed = True
-		DSGameTimer.Install(Tick, 0)
+		DSTimers.Repeat(Tick, 0)
