@@ -471,6 +471,7 @@ def StartMenu():
 	menu after a "to_menu" step: run the scenario's return_steps instead (e.g. load the save); the in-game
 	steps resume after the to_menu step once a game is entered again (Start)."""
 	if S.get("phase") == "to_menu":
+		S.pop("sentinel_btn", None)  # QuitGame destroyed the pressed window and its button
 		S.update(menu_key="return_steps", in_game=False, menu_idx=-1, wait_until=0, phase="menu",
 		         press_wait=None, ack_need=0)
 		Emit("menu", steps="return_steps")
@@ -723,6 +724,7 @@ def _SentinelPressed(*_):
 
 def Start():
 	if S.get("resume_step") is not None:
+		S.pop("sentinel_btn", None)  # EnterGame destroyed the load window and its button
 		# a game entered from the return_steps (a loaded save): continue the in-game steps after to_menu,
 		# without the scenario's start setup (pre_globals, travel, items) that would overwrite the save
 		S.update(in_game=True, step=S.pop("resume_step"), phase="resume", wait_until=0)

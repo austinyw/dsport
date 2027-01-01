@@ -265,8 +265,8 @@ def _picture_art(area, f, x, y, hx, hy, mirror, foreground):
 
 def picture_ids(game, rid):
     """Scenery a script can hide, drawn separately from the map."""
-    if not game.ds2 and rid == 0x1D:
-        return {1106}  # GPL 17@04be, wind bottle
+    if not game.ds2 and rid in (0x1C, 0x1D):
+        return {1106}  # wind bottle, GPL 17@05f6 and 04be
     ids = D.PICTURES.get(rid, set()) if game.ds2 else set()
     if game.ds2 and rid == 0x38:
         from translate import fans
