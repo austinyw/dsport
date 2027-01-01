@@ -2842,6 +2842,12 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'WHILE' and (C.GAME, cid, addr) == ('ds1', 203, 0x01aa):
+                    # Keep the dialog cut. DS40 runs the walk once the dialog releases the actors.
+                    self.flush(env, actions)
+                    actions.extend(renameloop.spiders(ch, env, self.ctx))
+                    addr = tgt
+                    continue
                 if n == 'WHILE' and (got := renameloop.translate(ch, k, env, cid, self.ctx)) is not None:
                     self.flush(env, actions); actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and self.rename_loop(ch, nxt):

@@ -156,6 +156,32 @@ def alarm(ch, k, env, chunk, ctx):
 WYVERNS = ['DS260'] + [f'DS260_{n}' for n in range(2, 7)]
 
 
+def spiders(ch, env, ctx):
+    """GPL 203@01aa. Capture all five placements before any of them starts moving."""
+    from actors import instance_name
+    from translate import actions as A
+    enc = R._Encoder(env, 203, ctx)
+    copies = []
+    for i in range(1, 6):
+        name = instance_name(147, i)
+        slot = enc.point(f'"{name}"')
+        copies.append(f'o({slot},{name})')
+    queen = enc.point('"DS40"')
+    walk = f'do(spiders(35,of({queen}),of({",".join(copies)}),{enc.geometry()}))'
+    C.set_register(env, C.REG_OTHER, '"DS147"', 147)
+    triggers = []
+    for addr in (0x01d5, 0x01dc):
+        acts, why = A.map_action(ch.ins[ch.index(addr)], env, 203, ctx)
+        assert not why, why
+        triggers.extend(acts)
+    C.set_register(env, C.REG_OTHER, None)
+    near = ['ChangeEnemyAlly([@],29)', *A.flee_actions('[@]')]
+    far = ['ActionOverride([@],DestroySelf())']
+    orders = R._call(enc, '|'.join([walk, '#1', *near, '#2', *far, '#3', C.order_set(147, 'FLEE'), *triggers]), ctx)
+    # Every pick gets the id. Keep this in BAF for instance expansion and objid.write's spell scan.
+    return orders + [A._stamp(53, '"DS147"')]
+
+
 def wyvern_alarm(ctx):
     """GPL 17@0246. Count living converts and send them the 03fb orders.
     The ordinary branch still handles the original 160 and the shared globals."""

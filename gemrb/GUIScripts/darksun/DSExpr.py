@@ -517,6 +517,24 @@ def _chain(cond, r, me, copies, same, *geometry):
 	return len(_each_names)
 
 
+def _spiders(r, queen, copies, *geometry):
+	"""GPL 203 seeds gname[8] with the closest 147, then measures from the previous pick."""
+	start = _objects(queen, *geometry)
+	left = [(c[1][1], at[0][0]) for c in copies[1] for at in [_objects(("of", [c]), *geometry)]
+			if at and not _is('CheckStat("%s",53,179)' % c[1][1])]
+	if not start or not left:
+		return 0
+	here = min(left, key=lambda x: _distance(start[0][0], x[1]))[1]
+	while left:
+		name, cell = min(left, key=lambda x: _distance(here, x[1]))
+		left.remove((name, cell))
+		group = 1 if _distance(here, cell) < r else 2
+		_queue.extend(a.replace("[@]", '"%s"' % name) for a in _groups[group])
+		here = cell
+	_queue.extend(_groups[3])  # shared order and trigger registrations, once after the initial flight
+	return 0
+
+
 def _alarm(r, me, copies, *geometry):
 	"""The living `copies` (as in _each, by id) that the alarm of `me` reaches: the nearest of the first id within less
 	than r cells of `me`, the next one within r cells of that one, and so on; then the next id, from the last one
@@ -1350,6 +1368,7 @@ FUNCS = {
 	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name, "total": _total, "member": _member,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
+	"spiders": _spiders,
 	"do": _do, "when": _when, "loop": _loop, "acts": _acts, "clone": _clone, "lay": _lay, "stand": _stand,
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
