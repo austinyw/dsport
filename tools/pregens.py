@@ -376,6 +376,8 @@ def make_base_cre(template):
     """Clean empty PC template (DSBASE.CRE) for custom chargen: protagon without the demo ruby, kit 0."""
     b = bytearray(template)
     clear_slots(b)
+    # GAMImporter writes the custom name only for an invalid long strref.
+    struct.pack_into('<ii', b, 0x08, -1, -1)                # long and short names
     struct.pack_into('<I', b, 0x10, 0)                      # IE_MC_FLAGS
     struct.pack_into('<II', b, 0x14, 0, 0)                  # XPVALUE, XP
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
