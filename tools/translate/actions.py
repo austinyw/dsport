@@ -501,7 +501,13 @@ def ds2_missile(ins, env, chunk, ctx):
         aimed, harm = True, wall
     if harm:
         blast = [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{harm}",[@]))']
-        acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
+        if aimed and sid in spells.FIREBALL_MISSILES and src == MISSILE_POINT + 'S' and tgt == MISSILE_POINT:
+            # Two DSExpr calls prepend the shot ahead of its caster. Submit both
+            # points together so _execute can reverse the whole pair (GPL 176).
+            create = helper[0].replace('[@]', '[@DSMISSS]')
+            acts += _at(tgt, [create, *blast], ctx)
+        else:
+            acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
     if not acts:
         return [], f'MISSILE of spell {b % 1000}: ' + (
             'no effect objects' if not (cast or missile) else 'at an unknown object' if at_object else 'no target cell')
