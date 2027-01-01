@@ -48,8 +48,13 @@ def _at(g, tag, num, addr):
 
 @functools.lru_cache(maxsize=2)
 def _boxes(g, game):
-    """{region: [(box, address, chunk, who)]} of SITES."""
+    """{region: [(box, address, chunk, who)]} of SITES and conditional init registrations."""
     out = {}
+    if game == 'ds1':
+        # MAS26 calls GPL 28@0260 before the caravan boxes. EXIT_GPL there ends
+        # the init, so only paths reaching the CREATEs may arm these handlers.
+        out[26] = [_move(_at(g, 'MAS ', 26, addr))
+                   for addr in (0x158, 0x167, 0x176, 0x185, 0x194, 0x1A3, 0x1B2)]
     for (chunk, addr), regions in sorted(SITES.get(game, {}).items()):
         for r in regions:
             out.setdefault(r, []).append(_move(_at(g, 'GPL ', chunk, addr)))
@@ -64,6 +69,8 @@ def boxes(g, game, region):
 def clear_of(g, game, region, x, y):
     """The cell where the party's other members arrive when Player1 arrives at x, y: two cells further from a
     latched box that x, y touches from outside, else x, y itself."""
+    if game == 'ds1':  # init-only boxes need no displacement for later registration
+        return x, y
     for (bx, by, w, h), _off, _ch, _who in boxes(g, game, region):
         dx = (x == bx + w) - (x == bx - 1)
         dy = (y == by + h) - (y == by - 1)
