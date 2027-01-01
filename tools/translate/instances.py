@@ -58,7 +58,7 @@ RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{
 
 
 def expand_line(line, counts):
-    if line.endswith((CULLED, ' // range target')) or OWN_CELL.match(line):
+    if line.endswith((CULLED, ' // range target', ' // current copy')) or OWN_CELL.match(line):
         return [line]
     for new, pat in RENAME_COPIES:
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
@@ -232,6 +232,33 @@ def _impossible_hunt(part):
     return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
 
 
+_FLAG_RESET_PAIR = re.compile(
+    r'(?m)^    SetGlobal\("(L\d{3}F\d{2})","GLOBAL",0\)\n(?=    SetGlobal\("\1","GLOBAL",1\)$)')
+
+
+def _tyr_followers(part):
+    """The Tyr init, move trigger and patrol leaders can issue FOLLOW before
+    GPL 305 creates DS365's group. Their tests are stable across Continue.
+    Keep the globals unconditional and leave stops after same-pass creates
+    inline, since Exists would run before the queued creates."""
+    if part[0] != 'block':
+        yield part
+        return
+    kind, trig, resp, acts, end = part
+    if '  Global("GF690","GLOBAL",0)' not in trig or any('CreateCreature("D1C00514"' in a for a in acts):
+        yield part
+        return
+    remaining = []
+    for line in acts:
+        m = re.fullmatch(r'\s*ActionOverride\("(DS514|DS504|DS509)",StopMoving\(\)\)', line)
+        if m:
+            guarded = trig[:-1] + [f'  Exists("{m.group(1)}")', trig[-1]]
+            yield kind, guarded, resp, [line, '    Continue()'], end
+        else:
+            remaining.append(line)
+    yield kind, trig, resp, remaining, end
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -273,6 +300,8 @@ def _factor_baf(text, counts, stem):
         parts = [p for p in parts if not _impossible_hunt(p)]
     if stem in ONE_PASS_AREAS:
         parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
+    if core.GAME == 'ds2' and stem in ('D2RG34', 'D2RG3400', 'DS365', 'DS366', 'DS496', 'DS501', 'DS502', 'DS503'):
+        parts = [q for part in parts for q in _tyr_followers(part)]
     if stem == 'D2RG01':
         # GPL 48 also stores a returning encounter copy. After the DestroySelf
         # removals split off, its two orders share a Continue block of their own.
@@ -422,7 +451,10 @@ def _factor_baf(text, counts, stem):
             for vi in sorted(masks):
                 out.append(f'    SetGlobal("{var_prefix}{vi}","{scope}",{masks[vi]})')
         out.append(end_line)
-    return '\n'.join(out)
+    text = '\n'.join(out)
+    # DS2 camp fight-over: factoring out the attack makes two writes adjacent
+    # after bafbuild.drop_dead_sets. Keep both until the atom masks are fixed.
+    return _FLAG_RESET_PAIR.sub('', text) if core.GAME == 'ds2' else text
 
 
 SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
@@ -744,15 +776,8 @@ def copies_made(text, tested=frozenset()):
 
 
 def area_facts(src, areas):
-    """{area: (tested, made)} for the area's own and region scripts. tested: objects a trigger names in those
-    scripts or in any other script (creature scripts run in every area). A renamed copy is out of reach of such
-    a trigger: DS's InMyArea(obj) or StateCheck(obj, dead) looks at every object of that name, GemRB's at the
-    one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
-    first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
-    orders in every script of the area reach the copies another of its scripts creates. A creature's loop that
-    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies). Nor
-    is a creature's test that only asks whether the object is here and alive, before orders to it (here_only: DS200
-    hides the slavers 205 if they are there, and the camp's three lost their names and two of them their attack)."""
+    """{area: (formerly blocked by triggers, most copies made)}. Creature scripts can run in any area.
+    Compare the old naming rule with unrestricted naming here, before action expansion and submap splitting."""
     per_area, other = collections.defaultdict(list), set()
     for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
         stem = os.path.splitext(os.path.basename(p))[0].upper()
@@ -766,11 +791,16 @@ def area_facts(src, areas):
     out = {}
     for area in areas:
         tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))
-        made = {}
+        made, blocked = {}, set()
         for x in per_area[area]:
-            for oid, c in copies_made(x, tested).items():
+            copies = copies_made(x)
+            if tested.intersection(copies):
+                blocked.update({o for o, n in copies.items() if n and o in tested} - renamed_oids(x, tested))
+            for oid, c in copies.items():
                 made[oid] = max(made.get(oid, 0), c)
-        out[area] = (tested, made)
+        if blocked:
+            print(f'  created copies tested in {area}: {sorted(blocked)}')
+        out[area] = (blocked, made)
     return out
 
 
@@ -796,14 +826,14 @@ def name_created_copies(text, counts, kind, placed=None, tested=frozenset()):
     after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
     area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
     copy). The instance expansion then repeats each order for all names, with `counts` from local_counts. Which
-    oids are renamed: renamed_oids (ordered after the creates in the list, or anywhere in the script when no
-    trigger tests the object); renamed copies' deaths are forwarded (forward_copy_deaths).
+    oids are renamed: renamed_oids (ordered after the creates in the list, or anywhere in the script).
+    copy_tests extends their triggers and forward_copy_deaths forwards their deaths.
     Creates inside an ActionOverride run on another queue, after the list, and are left alone (tasks
     ds2-createcreature-copy-names, ds2-rg33-camp-copy-orders)."""
     if kind != 'baf' or placed is None or 'CreateCreature' not in text:
         # a dialog's area (its placements) is unknown: a name could clash with a placed copy
         return DO_LIST.sub(_immune_reply, text) if ds2req.DEF17 in text else text
-    ordered = renamed_oids(text, tested)     # a trigger on the object would see only the first copy
+    ordered = renamed_oids(text, tested)
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
         s = line.strip()
@@ -917,22 +947,72 @@ def walker_copies(text, stem, placed, made):
     return ''.join(x if x.endswith('\n') else x + '\n' for x in out), walkers
 
 
+def hitter_copies(text, counts):
+    """Remember which corpse handed off the resume point. A location alone cannot target
+    GetStat, ForceAIScript or Attack. lostpass also translates Name for its stand-in."""
+    def expand(m):
+        block = m[0]
+        mark = re.search(r'(Note|Dying)Hitter\((\d+),(\w+)\)', block)
+        if not mark:
+            return block
+        mode, oid, pc = mark.groups()
+        count = counts.get(int(oid), 1)
+        if count == 1:
+            return block.replace(f'    {mark[0]}\n', '') if mode == 'Note' else block.replace(mark[0], f'LastHitter("DS{oid}")')
+        out = []
+        for k in range(1, count + 1):
+            name = f'"{_name(oid, k)}"'
+            which = f'Global("{pc}K","GLOBAL",{k})'
+            guard, value = (f'Name({name},Myself)', 'Set' + which) if mode == 'Note' else (which, f'LastHitter({name})')
+            out.append(block.replace('IF\n', f'IF\n  {guard}\n', 1).replace(mark[0], value))
+        return '\n\n'.join(out)
+
+    return LOOP_BLOCK.sub(expand, text)
+
+
+def _grate_attack(text, actor):
+    """GPL 313@0988. Only the attacked grate can resume the roll. On death
+    its area inherits that copy's pending work, including its picture target.
+    lostpass converts the dying actor's Name test to the corpse index."""
+    def split(m):
+        block = m[0]
+        if '"PA5870_1' not in block and '"F7_5870"' not in block:
+            return block
+        blocks = []
+        for k in range(1, 7):
+            name = _name(5870, k)
+            copy = block.replace('PA5870_1', f'PA5870_1C{k}').replace('F7_5870', 'F7_' + name[2:])
+            if actor:
+                copy = copy.replace('IF\n', f'IF\n  Name("{name}",Myself)\n', 1)
+            else:
+                # Already targeted, like the RANGE in GPL 319 (expand_line).
+                copy = copy.replace('ChangeStat("DS5870",205,-32768,1)',
+                                    f'ChangeStat("{name}",205,-32768,1) // range target')
+            blocks.append(copy)
+        return '\n\n'.join(blocks)
+    return LOOP_BLOCK.sub(split, text)
+
+
 def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None):
-    """facts: the script's area's (tested, made) from area_facts; without them this text's own. names: oid -> the
+    """facts: the script's area's (blocked, made) from area_facts; without them this text's own. names: oid -> the
     most instance names an area has of it, for visit_copies (None: not in this game)."""
+    if core.GAME == 'ds2' and kind == 'baf' and stem in ('DS5870', 'D2RG34', 'D23401'):
+        text = _grate_attack(text, stem == 'DS5870')
     if kind == 'baf' and placed is not None:
-        tested, made = facts or (frozenset(), copies_made(text))
+        _, made = facts or (frozenset(), copies_made(text))
         here = local_counts(counts, placed, made)
         if WALKER_PART.search(text):
             text, walkers = walker_copies(text, stem, placed, made)
             here = {o: c for o, c in here.items() if o not in walkers}
     else:
-        tested, here = frozenset(), counts
+        here = counts
         loops = replace_loops(text) if kind == 'baf' and names else {}
         if loops:
             text = visit_copies(text, loops, names)
             here = {o: c for o, c in counts.items() if o not in loops}      # its orders are to the copy at hand
-    text = name_created_copies(text, here, kind, placed, tested)
+    if 'DyingHitter(' in text or 'NoteHitter(' in text:
+        text = hitter_copies(text, counts)
+    text = name_created_copies(text, here, kind, placed)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(ring_walks(text), counts, stem) if kind == 'baf' else text
 
@@ -1267,6 +1347,104 @@ def add_id_blocks(src, oids):
     return added
 
 
+def copy_tests(text, copies):
+    """Extend tests on newly numbered objects. A BAF condition is a conjunction of OR clauses.
+    Keep tests of the same actor together, even when distributed over several clauses."""
+    def variants(cond, acts, oid):
+        obj = f'"DS{oid}"'
+        names = [f'"{_name(oid, k)}"' for k in range(1, copies[oid] + 1)]
+        follow = f'MoveToObjectFollow({obj})'
+        lines = iter(cond.splitlines())
+        clauses, tests, required = [], [], set()
+        # Mark only the predicates that need the same witness. In a mixed condition an
+        # independently expanded OR or negative clause must retain every name.
+        target = '"@copy@"'
+        simple = ('Exists(', 'Name(', 'AttackedBy(')
+        if f'See({obj})' not in cond:
+            simple += ('Range(',)
+        for line in lines:
+            m = re.fullmatch(r'\s*OR\((\d+)\)', line)
+            group = [next(lines) for _ in range(int(m[1]))] if m else [line]
+            hits = [x.strip() for x in group if obj in x]
+            if not hits:
+                clauses.append(group)
+                continue
+            # None matches: require the entire negative alternative for every copy.
+            if all(x.startswith(('!', 'StateCheck(')) and not x.startswith('!StateCheck(') for x in hits):
+                for name in names:
+                    clauses.append([x.replace(obj, name) for x in group])
+            elif all(x.startswith(simple) for x in hits):
+                clauses.append([x.replace(obj, name) for x in group for name in (names if obj in x else [obj])])
+            else:
+                tests.extend(x for x in hits if x not in tests)
+                if not m:
+                    required.update(hits)
+                clauses.append([x.replace(obj, target) for x in group])
+        body = ''.join((f'  OR({len(c)})\n' if len(c) > 1 else '') + '\n'.join(c) + '\n' for c in clauses)
+        if not tests:
+            yield body, acts
+            return
+        if follow in acts:
+            tests.append(f'!StateCheck({obj},2048)')
+            required.add(tests[-1])
+            body += f'  !StateCheck({target},2048)\n'
+        # Select the first matching actor. Leave the final alternative unguarded so a disjunction
+        # with another condition can still succeed when no copy exists.
+        prior = ''
+        for name in names:
+            guard = '' if name == names[-1] else ''.join(
+                f'  {t.replace(obj, name)}\n' for t in tests if t not in required)
+            # The follower and location lookup take this one target. Orders to the group
+            # keep the base name for expand_line, including orders in another block.
+            actions = acts.replace(follow, follow.replace(obj, name) + ' // range target')
+            actions = actions.replace(f',"",{obj})', f',"",{name})')
+            yield prior + guard + body.replace(target, name), actions
+            prior += (f'  OR({len(tests)})\n' if len(tests) > 1 else '') + ''.join(
+                '  ' + (t[1:] if t.startswith('!') else '!' + t).replace(obj, name) + '\n' for t in tests)
+
+    def block(m):
+        cond, acts = m.groups()
+        ids = sorted({int(o) for o in TRIGGER_OBJ.findall(cond)} & copies.keys())
+        if not ids:
+            return m[0]
+        blocks = [(cond, acts)]
+        for oid in ids:
+            blocks = [v for c, a in blocks for v in variants(c, a, oid)]
+        return '\n'.join(f'IF\n{c}THEN\n{a}END\n' for c, a in blocks)
+    return re.sub(r'^IF\n(.*?)^THEN\n(.*?)^END\n', block, text, flags=re.S | re.M)
+
+
+def drummer_speaker_creates(text):
+    """Run the speaker's TRANSFORM inline in G0590001's attack response. Its own override
+    would queue behind the whole response, including the orders for DS248.
+    Match exact placements after mark_speakers has generalized id tests.
+    """
+    create = re.compile(r'ActionOverride\("(DS32[2-5](?:_\d+)?)",'
+                        r'(CreateCreatureObjectOffset\("D1C00248",Myself,\[0\.0\]\))\)')
+
+    def split(match):
+        conditions, actions = match.groups()
+        # Only s1 orders an attack. The surrender response (s6) also waits
+        # for replacements but sends them to their saved locations.
+        if 'SmallWait(2)' not in actions or 'ActionOverride("DS248",Attack(Player1))' not in actions:
+            return match[0]
+        variants, excluded = [], []
+        for m in create.finditer(actions):
+            test = f'Name("{m[1]}",Myself)'
+            # Leave the other overrides intact. Only present actors create.
+            direct = actions.replace(m[0], m[2])
+            variants.append(f'  IF ~{test}\n{conditions}~ THEN DO ~{direct}~ EXIT')
+            excluded.append('!' + test)
+        if not variants:
+            return match[0]
+        # A speaker outside this set still runs the original response.
+        guard = '\n'.join(excluded)
+        variants.append(f'  IF ~{guard}\n{conditions}~ THEN DO ~{actions}~ EXIT')
+        return '\n'.join(variants)
+
+    return re.sub(r'^  IF ~([^~]*)~ THEN DO ~([^~]*)~ EXIT', split, text, flags=re.M)
+
+
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
     copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
@@ -1276,13 +1454,30 @@ def _expand_chunk(args):
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
+    shared = {o: names(o) for o in set().union(*(b for b, _ in facts.values()))}
+    creature_counts = dict(counts)
+    for o, n in shared.items():
+        creature_counts[o] = max(n, counts.get(o, 1))
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
-        n = expand_text(pass_copies(t, names) if core.OBJECT_PASS in t else t, counts, kind, stem=stem,
+        scope = script_area(stem, facts) if kind == 'baf' else None
+        active = shared
+        if scope is not None:
+            placed = script_area(stem, areas)
+            active = {o: placed[o] + scope[1][o] for o in scope[0]}
+        original = t
+        if kind == 'baf' and active:
+            parts, start = [], 0
+            for m in PASS_BLOCKS.finditer(t):
+                parts.extend((copy_tests(t[start:m.start()], active), m[0]))
+                start = m.end()
+            t = ''.join(parts) + copy_tests(t[start:], active)
+        orders = creature_counts if scope is None and kind == 'baf' else counts
+        n = expand_text(pass_copies(t, names) if core.OBJECT_PASS in t else t, orders, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
-                        facts=script_area(stem, facts) if kind == 'baf' else None, names=names)
+                        facts=scope, names=names)
         if CULLED in n:
             here = counts
             if kind == 'baf' and script_area(stem, areas) is not None:
@@ -1291,11 +1486,21 @@ def _expand_chunk(args):
             sweeps |= more
         if kind == 'd':
             n, ids = mark_speakers(n, marks)
+            if core.GAME == 'ds1' and stem == 'G0590001':
+                n = drummer_speaker_creates(n)
             marked |= ids
+            if stem == 'G2160001' and 'D1RG0E' in areas:
+                # Keep the positive placement test for dlgportraits. A guide
+                # still occupies a 129 slot but answers as 141 until he returns.
+                import objid
+                mark = 'Global("DSOID","LOCALS",129)'
+                current = f'CheckStat(Myself,129,{objid.STAT})'
+                n = n.replace('!' + mark, '!' + current).replace(mark, mark + '\n    ' + current)
+                n = n.replace('Name("DS141",Myself)', f'CheckStat(Myself,141,{objid.STAT})')
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
-        if n != t:
-            added += n.count('\n') - t.count('\n')
+        if n != original:
+            added += n.count('\n') - original.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
         reads.update(COUNT_READ.findall(n))
