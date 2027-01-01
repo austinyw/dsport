@@ -1629,7 +1629,7 @@ ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
 
 
 def copy_death_actions(text, names):
-    """Give a renamed creature its own single-block 2976 corpse action and inactive sync.
+    """Give a renamed creature its own 2976 corpse action and inactive sync.
     Credit shared DH counters when forwarding so the base does not repeat the action."""
     copies = collections.defaultdict(list)
     for oid, name in sorted(names):
@@ -1644,7 +1644,8 @@ def copy_death_actions(text, names):
         # GPL 322@0085 GETXY(gname[6]), GOXY(..., name(-501)): only this
         # walk is known to target the corpse rather than a fixed object.
         corpse_walk = dh == 'DH322_1_367' and 'ActionOverride("DS501",MoveToObject("DS367"))' in actions
-        if not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
+        miner = dh == 'DH272_37_264' and 'CreateCreatureObjectOffset("D1C00526","DS264",' in actions
+        if not miner and not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
             continue
         if oid not in copies or 'SetGlobal("PU2976_' in actions:
             continue
@@ -1658,10 +1659,23 @@ def copy_death_actions(text, names):
             return block[0]
         oid, dh = int(match[1]), match[2]
         base = f'DS{oid}'
-        blocks = [block[0]]
+        original = block[0]
+        if dh == 'DH272_37_264':
+            # GPL 272@0032 saves the dead miner's position before the first
+            # narration. Leave DH pending until its dialog releases the common
+            # CLONE/HUNT tail (@00a2), so both paths use the same corpse.
+            if 'SetGlobal("GF620","GLOBAL",1)' in original:
+                original = original.replace(f'IncrementGlobal("{dh}","GLOBAL",1)',
+                                            'SetGlobal("DSMINERWAIT","GLOBAL",1)')
+            elif '!Global("GF620","GLOBAL",0)' in original:
+                # lostpass may have temporarily named this corpse DSLOST.
+                # Wait for its stand-in to restore the name before using it.
+                original = original.replace('\nTHEN', '\n  Global("DSMINERWAIT","GLOBAL",0)'
+                                            '\n  Global("DSLOST","MYAREA",0)\nTHEN')
+        blocks = [original]
         for name in copies[oid]:
             suffix = name[len(base):]
-            copy = block[0].replace(f'{base}"', f'{name}"').replace(f'{dh}"', f'{dh}{suffix}"')
+            copy = original.replace(f'{base}"', f'{name}"').replace(f'{dh}"', f'{dh}{suffix}"')
             blocks.append(re.sub(rf'("PU2976_\d+_{oid})"', rf'\1{suffix}"', copy))
         return '\n\n'.join(blocks)
 
