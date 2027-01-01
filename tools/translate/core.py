@@ -357,6 +357,13 @@ def order_actions(acts):
         stays = 'DestroySelf()' not in a or \
             m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
         (first if stays else last).append(a)
+    # Fields of Draj (GPL 60). Stop the following serf and remove him while
+    # the party is still in the area. White Sands creates its own DS259.
+    if GAME == 'ds1' and any(a.startswith('ActionOverride(Player1,LeaveAreaLUA("D1RG0A",') for a in first):
+        for a in last:
+            if a.removesuffix(CULLED) == 'ActionOverride("DS259",DestroySelf())':
+                last.remove(a)
+                return ['ClearActions("DS259")', a] + first + last
     return first + last
 
 
