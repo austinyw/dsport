@@ -793,11 +793,15 @@ def _put(f, oid, v):
 	return v
 
 
-def _face(who):
+def _face(who, iso=False):
 	"""DS facing (0-7 clockwise from north) of an object, as core.ds2_facing_of."""
 	name = _names(who)[0]
 	for o in range(16):
 		if _is("IsRotation(%s,%d)" % (name, o)):
+			if iso:
+				# Invert areaproj.vec on each IE heading (X,Y), then round
+				# (X + 2Y, 2Y - X) to the nearest clockwise DS octant.
+				return (3, 3, 4, 4, 5, 6, 6, 7, 7, 7, 0, 0, 1, 2, 2, 3)[o]
 			d = (o - 8) % 16
 			lo, hi = d // 2, (d // 2 + 1) % 8
 			return lo if d % 2 == 0 or lo % 2 == 0 else hi
@@ -1352,6 +1356,7 @@ FUNCS = {
 	"g": Global,
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
+	"walkface": lambda who: _face(who, True),
 	"has": _has, "worn": _worn, "items": _items, "sold": _sold, "things": _things, "thing": _of_thing, "award": _award, "skill": _skill, "side": _side, "state": _state, "stock": _stock, "strip": _strip, "let": _let,
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage, "hold": _hold, "snap": _snap,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
