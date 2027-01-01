@@ -1624,8 +1624,8 @@ RENAMED = re.compile(r'SetScriptName\("DS\d+(?:_\d+)?","(DS(\d+)_\d+)"\)')
 
 
 DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)')
-# Only item proxies. A body container or a new enemy can use the same offset action.
-ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
+# Item proxies and GPL 80's Body (GETXY(gname[6])). Other creature spawns can be enemies.
+DEATH_DROP = re.compile(r'CreateCreatureObjectOffset\("D1(?:I\d+|C05152)","DS(\d+)",\[')
 
 
 def copy_death_actions(text, names):
@@ -1645,7 +1645,7 @@ def copy_death_actions(text, names):
         # walk is known to target the corpse rather than a fixed object.
         corpse_walk = dh == 'DH322_1_367' and 'ActionOverride("DS501",MoveToObject("DS367"))' in actions
         miner = dh == 'DH272_37_264' and 'CreateCreatureObjectOffset("D1C00526","DS264",' in actions
-        if not miner and not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
+        if not miner and not corpse_walk and match[1] not in DEATH_DROP.findall(actions):
             continue
         if oid not in copies or 'SetGlobal("PU2976_' in actions:
             continue
