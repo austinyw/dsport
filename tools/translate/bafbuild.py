@@ -2127,7 +2127,7 @@ class InitBuilder:
         """Task ds2-bcs-size-remaining: at a split, the path's actions so far become one prefix (a placeholder),
         instead of being copied into every block below the split (D2RG3E's init: 46 of a unit's 27 + side
         blocks repeated the same ActionOverride/Activate lines). `resolve_prefixes` decides after the walk.
-        DestroySelf lines stay with the path: order_actions puts them last in its block either way."""
+        DestroySelf lines normally stay with the path. A removal before a replacement must travel with it."""
         if not self.side_ifs or self.side_ret is not None or self.pc in ONE_PASS:   # side_walk parts what a path has done
             return actions
         # instances.py expands multi-instance Attack/DestroySelf overrides, ChangeEnemyAlly/Specifics and doors
@@ -2140,6 +2140,16 @@ class InitBuilder:
         stay = [a.startswith(('//', self.PREFIX)) or not (a in self.resets or 'DestroySelf()' in a
                                                            or DEFER_DIRECT.match(a) or DEFER_OVERRIDE.match(a))
                 for a in actions]
+        # GPL 211@0192 removes the old Verini before cloning the hall guards.
+        # Leaving the removals below the GF460 split lets instances.py sweep
+        # the new guards on the next pass. Keep the pair visible to order_actions.
+        if self.ctx.game == 'ds2' and self.rid == 0x3E:
+            for oid in (128, 129):
+                removal = f'ActionOverride("DS{oid}",DestroySelf())'
+                if removal in actions:
+                    i = actions.index(removal)
+                    if any(b.startswith(f'CreateCreature("D1C{oid:05d}",') for b in actions[i + 1:]):
+                        stay[i] = True
         def named(a):
             return set(re.findall(r'"([^"]+)"', a)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
         names = set()
@@ -5912,17 +5922,21 @@ def copy_talk_blocks(ctx, oid, talks):
     return out
 
 
-def allegiance_blocks(ctx, oid):
+def allegiance_blocks(ctx, oid, *, converted=False):
     """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
     every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
     noting it in its own AL<oid> (LOCALS). A copy made after the change gets it too."""
     from translate.actions import allegiance_var, faction_var
     v, fv = allegiance_var(oid), faction_var(oid)
+    guard = ''
+    if converted:
+        import objid
+        guard = f'  CheckStat(Myself,{oid},{objid.STAT})\n'
     out = ''
     entries = ctx.allegiances.get(oid, ())
     for ea in sorted(e for e in entries if isinstance(e, int)):
         out += (f'\n// SET_ALLEGIANCE of object {oid} reaches all its copies\n'
-                f'IF\n  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
+                f'IF\n{guard}  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{ea})\n    ChangeEnemyAlly(Myself,{ea})\nEND\n')
     for s in sorted(e[1] for e in entries if isinstance(e, tuple)):     # ('mark', s): DS2 faction (ds2_set_allegiance)
         out += (f'\n// DS2 SET_ALLEGIANCE faction mark of object {oid} reaches all its copies\n'
@@ -7184,6 +7198,10 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    # GPL 203@01b7 gives 147s id 53. Keep their numbered names for movement,
+    # but let each converted spider hear later hive orders (GPL 200@0840).
+    if ctx.game == 'ds1' and 0x1e in regions and 53 in ctx.allegiances:
+        blocks.setdefault(('actor', 147), []).append((-3, allegiance_blocks(ctx, 53, converted=True)))
     if ctx.game == 'ds1' and A.TAUNT_REGION in regions:
         blocks.setdefault(('area', A.TAUNT_REGION), []).append((-2, A.arena_taunts(ctx)))
     talks = collections.defaultdict(list)
