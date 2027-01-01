@@ -806,6 +806,15 @@ class ActorBuilder:
                          dialog=self.dialogs.get(oid, ''),     # script-created talkers (build_game.unplaced_talk_dialogs)
                          spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
+        if self.g.ds2 and oid == 5870:
+            # GPL 313 transforms 5869 into a seventh grate. It shares the
+            # placed grates' dispatch script but needs its own death variable.
+            replacement = bytearray(cre)
+            replacement[0x248:0x250] = F.resref('DS5870')
+            replacement[0x280:0x2A0] = instance_name(oid, 7).encode('ascii').ljust(32, b'\0')
+            self.cre_names['D2G05870'] = name
+            with open(os.path.join(self.out, 'D2G05870.CRE'), 'wb') as f:
+                f.write(replacement)
         self.done[oid] = cre_ref
         return cre_ref
 
