@@ -64,7 +64,7 @@ import CommonTables
 import GUICommon
 import DSSlots
 from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
-from ie_restype import RES_2DA
+from ie_restype import RES_2DA, RES_SPL
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
@@ -333,6 +333,15 @@ def _fist(pc):
 	print("[DSPsionics] Player%d's fist is now fistweap.2da row %d" % (pc, row))
 
 
+def _consume_check(pc, spl, passed):
+	"""DS2 monster Blast reuses the last actual check, never a newly readied roll."""
+	roll = _roll.pop(_roll_key(pc, spl), 0)
+	if GemRB.HasResource("DSMN300", RES_SPL):
+		if GemRB.GetVar(CHECK_VAR) == 1:
+			roll = GemRB.GetVar(ROLL_VAR) or FORCED_ROLL
+		GemRB.SetGlobal("DSPSLAST", "GLOBAL", roll if passed else 0)
+
+
 def _passes(pc, spl):
 	"""Whether the power's next check passes: its d20 (rolled once per use) against the current score."""
 	force = GemRB.GetVar(CHECK_VAR) or 0
@@ -535,14 +544,14 @@ def Update(pc):
 		if ready < lp:
 			cur -= cost * (lp - ready)
 			spent = True
-			_roll.pop(_roll_key(pc, spl), None)
+			_consume_check(pc, spl, True)
 			if _maint(spl) > 0:
 				_kept[key] = now + ROUND_SECS
 			print("[DSPsionics] Player%d cast %s: -%d PSP, %d/%d left" % (pc, spl, cost, max(cur, 0), mx))
 		if fready < lf:
 			cur -= cost // 2 * (lf - fready)
 			spent = True
-			_roll.pop(_roll_key(pc, spl), None)
+			_consume_check(pc, spl, False)
 			print("[DSPsionics] Player%d failed the check of %s: -%d PSP, %d/%d left" % (pc, spl, cost // 2, max(cur, 0), mx))
 		if ready > lp or fready > lf:
 			refill = True
