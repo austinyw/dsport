@@ -232,6 +232,10 @@ def _impossible_hunt(part):
     return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
 
 
+_FLAG_RESET_PAIR = re.compile(
+    r'(?m)^    SetGlobal\("(L\d{3}F\d{2})","GLOBAL",0\)\n(?=    SetGlobal\("\1","GLOBAL",1\)$)')
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -422,7 +426,10 @@ def _factor_baf(text, counts, stem):
             for vi in sorted(masks):
                 out.append(f'    SetGlobal("{var_prefix}{vi}","{scope}",{masks[vi]})')
         out.append(end_line)
-    return '\n'.join(out)
+    text = '\n'.join(out)
+    # DS2 camp fight-over: factoring out the attack makes two writes adjacent
+    # after bafbuild.drop_dead_sets. Keep both until the atom masks are fixed.
+    return _FLAG_RESET_PAIR.sub('', text) if core.GAME == 'ds2' else text
 
 
 SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
