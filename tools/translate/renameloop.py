@@ -57,6 +57,12 @@ SHARED = 3         # copies of one id made by scripts (all named DS<id>) that an
 CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
 
+def chain_first(chunk, addr):
+    """GPL 14 calls @0702 for the first guard before the WHILE. CHAIN starts at Player1 and
+    includes that guard. Translating the call separately would give its orders to every 55."""
+    return C.GAME == 'ds1' and (chunk, addr) == (14, 0x06d3)
+
+
 def translate(ch, k, env, chunk, ctx):
     """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
     from translate import actions as A
@@ -140,6 +146,18 @@ def alarm(ch, k, env, chunk, ctx):
     C.set_register(env, C.REG_OTHER, None)
     C.set_register(env, C.REG_OTHER1, None)
     return R._call(enc, '|'.join([f'alarm({reach},of({me}),of({",".join(copies)}),{geo})', *acts]), ctx)
+
+
+# Castle 1D places four wyverns and GPL 17@0a70/0a81 can add two on the terrace.
+# Their script names stay distinct even when lever 2268 converts every 260 to 160.
+WYVERNS = ['DS260'] + [f'DS260_{n}' for n in range(2, 7)]
+
+
+def wyvern_alarm(ctx):
+    """GPL 17@0246. Count living converts and send them the 03fb orders.
+    The ordinary branch still handles the original 160 and the shared globals."""
+    copies = ','.join(f'o(0,{name})' for name in WYVERNS)
+    return R._call([], f'called(160,of({copies}))|ChangeEnemyAlly([@],255)|ForceAIScript("DSCOMBAT",[@],7)|{ATTACK}', ctx)
 
 
 def orders(ins, chunk, ctx):
