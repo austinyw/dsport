@@ -264,7 +264,9 @@ def _picture_art(area, f, x, y, hx, hy, mirror, foreground):
 
 
 def picture_ids(game, rid):
-    """The scenery of region rid that a script replaces by a creature (doors.PICTURES)."""
+    """Scenery a script can hide, drawn separately from the map."""
+    if not game.ds2 and rid == 0x1D:
+        return {1106}  # GPL 17@04be, wind bottle
     ids = D.PICTURES.get(rid, set()) if game.ds2 else set()
     if game.ds2 and rid == 0x38:
         from translate import fans
@@ -292,7 +294,7 @@ def add_pictures(area, game, rid, skip):
             seen[oid] = k + 1
             # Region.render_indexed paints in increasing y, breaking ties by ETAB order.
             front = [e for j, e in enumerate(entries) if (e[1], j) > (y, i) and abs(e[4]) not in skip]
-            if oid not in D.PICTURES[rid]:
+            if game.ds2 and oid not in D.PICTURES[rid]:
                 from translate import fans
                 for name, face, moving in fans.pictures(oid):
                     area.picture_points[name] = f'Obj{oid}_{k}'
