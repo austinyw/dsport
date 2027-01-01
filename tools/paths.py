@@ -49,7 +49,8 @@ def _main_checkout(path):
     """A worktree's .git is a file 'gitdir: <main>/.git/worktrees/<name>'; the main checkout's is a folder."""
     g = os.path.join(path, '.git')
     if os.path.isfile(g):
-        line = open(g, encoding='utf-8').read().strip()
+        with open(g, encoding='utf-8') as git_file:
+            line = git_file.read().strip()
         if line.startswith('gitdir:'):
             gitdir = os.path.normpath(os.path.join(path, local_path(line[7:].strip())))
             parts = gitdir.replace('\\', '/').split('/')

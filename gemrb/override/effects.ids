@@ -332,3 +332,4 @@ IDS
 0x1B1 Blink
 0x1B2 TransferHP
 0x1B3 VampiricTouch
+0x1CB SpellResistance
