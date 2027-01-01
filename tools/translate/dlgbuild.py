@@ -1103,6 +1103,10 @@ class DialogBuilder:
                 (chunk, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
                 return [Alt(('const', True), actions, END)]
+            if (C.GAME, chunk, addr) == ('ds2', 272, 0x00a2):
+                # GETXY(gname[6]) is symbolic. Resume the pending death in the
+                # area script, which knows the corpse's name (instances).
+                return [Alt(('const', True), actions + ['SetGlobal("DSMINERWAIT","GLOBAL",0)'], END)]
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
