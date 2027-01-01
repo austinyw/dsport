@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes, sidejob
+import areaproj, buildslots, gpl, gplir, exits, notes, objid, sidejob
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -4606,6 +4606,26 @@ def count_before_walk(text):
     return '\n'.join(out)
 
 
+def slave_hunt(text, count):
+    """GPL 216@147f hunts with the current 129s. A guide still has its placement name.
+    Test each target in the attack pass, before queuing either hostility or Attack."""
+    from actors import instance_name
+    start, actions = text.split('  RESPONSE #100\n')
+    header, triggers = start.split('\nIF\n')
+    blocks = [header]
+    for k in range(1, count + 1):
+        target = instance_name(129, k)
+        check = f'  CheckStat("{target}",129,{objid.STAT})\n'
+        blocks.append('\nIF\n' + triggers.replace('THEN\n', check + 'THEN\n') +
+                      '  RESPONSE #100\n'
+                      f'    ChangeEnemyAlly("{target}",255) // current copy\n'
+                      f'    ActionOverride("{target}",Attack(Player1)) // current copy\n'
+                      '    Continue()\nEND\n')
+    # Consume the event even when the running actor is the last 129.
+    order, = (line for line in actions.splitlines() if 'SetGlobal("OR129"' in line)
+    return ''.join(blocks) + '\nIF\n' + triggers + '  RESPONSE #100\n' + order + '\nEND\n\n'
+
+
 def own_hunt_block(oid):
     """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
     script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
@@ -7031,6 +7051,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if C.GAME == 'ds1' and letter == 'A' and ch == 216 and oid in (129, 141):
+                    guard = guard + [f'CheckStat(Myself,{oid},{objid.STAT})']
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
                     if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
@@ -7124,6 +7146,11 @@ def translate_inits(ctx, regions, src_dir):
             plant_range = (C.GAME, letter, ch, off) == ('ds2', 'L', 39, 0x03bf)
             if own or plant_range:
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
+            if (C.GAME, letter, oid, ch, off) == ('ds1', 'A', 129, 216, 0x147f):
+                text = slave_hunt(text, len(placed_cells(a, oid)))
+            if (C.GAME, letter, oid, ch, off) == ('ds1', 'A', 141, 216, 0x148e):
+                # The guide keeps DS129's TNOWN walk and shared dialog while stamped 141.
+                add(blocks, ('actor', 129), (order, text))
             add(blocks, hkey, (order, text))
             if before_fight and (C.GAME, oid, ch, off) not in hostilesight.REINFORCEMENTS:
                 if host != 'actor':                       # actions.map_action left its HUNT to its script
