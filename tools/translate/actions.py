@@ -1405,6 +1405,11 @@ def page_break(ins, chunk):
 
 def script_part(ins, chunk, stack):
     """The address where the part of SCRIPT_PARTS that begins at `ins` ends, else None."""
+    # GPL 16's dialogs repeat this removal on tens of thousands of exits.
+    # Share the name peeling and id check in the area script or the dialogs
+    # exceed MAX_ACTIONS and lose their room tests on the collapsed retry.
+    if (C.GAME, chunk, ins.addr, ins.name) == ('ds2', 21, 0x08b1, 'TELEPORT'):
+        return ins.addr + ins.size
     stop, back = SCRIPT_PARTS.get((chunk, ins.addr), (None, None)) if C.GAME == 'ds2' else (None, None)
     return stop if back is None or stack and stack[-1] == back else None
 
