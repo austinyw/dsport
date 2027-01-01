@@ -662,6 +662,26 @@ def _made_at_point(point, oid, ctx):
     return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)'] + gone + [done]
 
 
+def _idle_scenery(src, oid, env, ctx):
+    """The pixel point of placed scenery `src`, whose own idle handler, run by the area script, makes creature `oid` of it
+    (DS2 GPL 101@0x052e: the pedestal 3202 becomes 3220), or None. Such an object is an info point: no ActionOverride
+    reaches it. One with a sight or attack trigger has a sensor actor "DS<id>" that does take it (Ptar, 445 -> 139)."""
+    if C.GAME != 'ds2' or '_placed' not in env or src is None or env.get('_owner') != (src, False) or \
+            env.get('_click_owner') is not None or env.get('_usewith_point') is not None or \
+            ctx.placed_actor(src) or src in ctx.sensed or ctx.is_made(src) or not ctx.has_region(ctx.region):
+        return None
+    at = {(x, y) for x, y, _z, _fl, o in ctx.areas[ctx.region].region.etab if abs(o) == src}
+    return areaproj.of(ctx.areas[ctx.region], ctx.scale).to_px(*at.pop()) if len(at) == 1 else None
+
+
+def _made_of_idle(src, oid, spot, ctx):
+    """Creature `oid` made at `spot` of scenery `src` by the idle handler of `src`, which goes with it. A click on the info
+    point of `src` is then one on the creature (bafbuild.click_next_blocks)."""
+    ctx.idle_next[src] = oid
+    return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)', f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[{spot[0]}.{spot[1]}],0)',
+            f'SetGlobal("{click_next_var(src)}","GLOBAL",1)']
+
+
 # DS2 scenery whose OBJEX.GFF RDFF holds items (the entries after its own) and that opens (base type 58, flag 8: a
 # container) -> those items. bafbuild.contents_block lays them on a placed object at the first click on it. 5511: the
 # skeleton 5510 becomes these bones (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514. 5152: the
@@ -2734,6 +2754,9 @@ def _map_action(ins, env, chunk, ctx):
                     # replace. The new object is made at its feet (the point's launch position) and this point, one
                     # placement, takes no more clicks; the new creature has its own handlers
                     return _made_at_point(point, oid, ctx), None
+                spot = _idle_scenery(C.obj_id(ins.args[1], env, chunk), oid, env, ctx)
+                if spot is not None:
+                    return _made_of_idle(env['_owner'][0], oid, spot, ctx), None
                 acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -2762,7 +2785,7 @@ def _map_action(ins, env, chunk, ctx):
             src = env.get('_click_owner')
             if src is None and C.GAME == 'ds2' and env.get('_owner') and not env['_owner'][1] and \
                     not ctx.placed_actor(env['_owner'][0]):
-                # its idle handler: the pedestal 3202 becomes 3220 (GPL 101@0x052e), and the handler goes with it
+                # units of the disguised Ptar's handlers (445, region 01) whose object is not known
                 src = env['_owner'][0]
                 return [f'SetGlobal("{trig_var("N", src)}","GLOBAL",0)'] + _transform_clicked(src, oid, env, ctx), None
             if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
@@ -3157,12 +3180,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
@@ -3435,7 +3465,12 @@ def rename_actions(ref, value, env, chunk):
     if own and own[1] and who == f'"{C.obj_script_name(own[0])}"' and ref[1][0] == 'special' and fo is not None and \
             fo[0] == 'id' and fo[1] == own[0] and C.GAME == 'ds1':
         who = 'Myself'                      # this copy, not whichever one the name finds (GPL 100@0x089c, 104@0x0819)
-    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
+    acts = [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)]
+    if (C.GAME, chunk, abs(n), who) == ('ds2', 123, 406, '"DS407"'):
+        # The new leader must be idle for 126@01ce even if it was following
+        # the dead one. The other two follow the replacement (bafbuild).
+        acts.append('SetGlobal("OR407","GLOBAL",0)')
+    return acts, None
 
 
 def mind_actions(ref, value, env, chunk):
