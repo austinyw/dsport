@@ -57,6 +57,14 @@ RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{
                  for new, old in core.RENAMED_COPIES.items()]
 
 
+def _group_target(line):
+    # DS1 GPL 203@01a4 walks the remaining 147s. The loop's side change
+    # already expands by first argument. Its id stamp takes the target second.
+    if core.GAME == 'ds1' and 'ApplySpellRES("DSI00053","DS147")' in line:
+        return re.match(r'^(\s*ApplySpellRES\("DSI00053",)"DS(147)"(.*)$', line)
+    return FIRST_ARG.match(line)
+
+
 def expand_line(line, counts):
     if line.endswith((CULLED, ' // range target', ' // current copy')) or OWN_CELL.match(line):
         return [line]
@@ -64,7 +72,7 @@ def expand_line(line, counts):
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
             a, b, c = m.groups()
             return [line] + [f'{a}_{k}{b}{f"_{k}" if "," in b else ""}{c}' for k in range(2, counts.get(new, 1) + 1)]
-    m = FIRST_ARG.match(line)
+    m = _group_target(line)
     if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
         return [line]
     oid = int(m.group(2))
@@ -109,7 +117,7 @@ def _guarded_runs(lines, stem=None):
 
 
 def _expand_weight(line, counts):
-    m = FIRST_ARG.match(line)
+    m = _group_target(line)
     return counts[int(m.group(2))] if m and int(m.group(2)) in counts else 1
 
 
