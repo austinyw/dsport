@@ -1267,6 +1267,35 @@ def add_id_blocks(src, oids):
     return added
 
 
+def drummer_speaker_creates(text):
+    """Run the speaker's TRANSFORM inline in G0590001. Its own override
+    would queue behind the whole response, including the orders for DS248.
+    Match exact placements after mark_speakers has generalized id tests.
+    """
+    create = re.compile(r'ActionOverride\("(DS32[2-5](?:_\d+)?)",'
+                        r'(CreateCreatureObjectOffset\("D1C00248",Myself,\[0\.0\]\))\)')
+
+    def split(match):
+        conditions, actions = match.groups()
+        if 'SmallWait(2)' not in actions:
+            return match[0]
+        variants, excluded = [], []
+        for m in create.finditer(actions):
+            test = f'Name("{m[1]}",Myself)'
+            # Leave the other overrides intact. Only present actors create.
+            direct = actions.replace(m[0], m[2])
+            variants.append(f'  IF ~{test}\n{conditions}~ THEN DO ~{direct}~ EXIT')
+            excluded.append('!' + test)
+        if not variants:
+            return match[0]
+        # A speaker outside this set still runs the original response.
+        guard = '\n'.join(excluded)
+        variants.append(f'  IF ~{guard}\n{conditions}~ THEN DO ~{actions}~ EXIT')
+        return '\n'.join(variants)
+
+    return re.sub(r'^  IF ~([^~]*)~ THEN DO ~([^~]*)~ EXIT', split, text, flags=re.M)
+
+
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
     copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
@@ -1291,6 +1320,8 @@ def _expand_chunk(args):
             sweeps |= more
         if kind == 'd':
             n, ids = mark_speakers(n, marks)
+            if core.GAME == 'ds1' and stem == 'G0590001':
+                n = drummer_speaker_creates(n)
             marked |= ids
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
