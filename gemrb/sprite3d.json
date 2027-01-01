@@ -5,6 +5,9 @@
      "for": "pilot human figure, a test dummy that never ships (no BAMs in art/sprite3d) (tests/scenarios/pilot/sprite3d_pilot.json polymorphs Player1)"},
     {"anim": "0x7F01", "prefix": "D3TK", "size": "K", "space": 1, "palette": 0,
      "pc": {"race": 8, "colours": {"skin": 88, "minor": 89, "metal": 4}},
-     "for": "thri-kreen figure (kiln 2, the sheet-built one, the user's final pick 2026-12-22: render_sprites.py --body sheetkreen --gear weapons, tools/blender/sheet_kreen.py), BAMs in art/sprite3d: it is every thri-kreen PC's figure instead of DS1's OJFF 313 (pc: DS1 race 8, pal16 colours: sprite3d.apply_pc_figures; tests/scenarios/sprite3d_thrikreen_pc.json), its weapons WPK*"}
+     "for": "thri-kreen figure (kiln 2, the sheet-built one, the user's final pick 2026-12-22: render_sprites.py --body sheetkreen --gear weapons, tools/blender/sheet_kreen.py), BAMs in art/sprite3d: it is every thri-kreen PC's figure instead of DS1's OJFF 313 (pc: DS1 race 8, pal16 colours: sprite3d.apply_pc_figures; tests/scenarios/sprite3d_thrikreen_pc.json), its weapons WPK*"},
+    {"anim": "0x7F02", "prefix": "D3SK", "size": "L", "space": 1, "palette": 0,
+     "npc": {"game": "ds1", "oids": [76, 215, 216, 320], "colours": {"skin": 88, "minor": 89, "metal": 4}},
+     "for": "Slim thri-kreen NPCs (Mehtar, band, Guardian, leader). render_sprites.py --body slimkreen --gear weapons, WPL* overlays. Tohr-kreen and PCs keep their own figures."}
   ]
 }

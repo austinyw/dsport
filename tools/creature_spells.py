@@ -41,10 +41,34 @@ def psi_sets(exe=None):
     return {s: tuple(v + 139 for v in b[base + 10 * (s - 1):base + 10 * s]) for s in range(1, 10)}
 
 
-def psionic_powers(monster):
-    """CRE innate list for make_cre: one memorised copy of each power of a DS1 monster's psionic set (the AI casts
+# DS2 DSUN.EXE file 0x875F4: charrec[64] - 1 indexes 4284:0003. Byte i means
+# DS2 SPIN 236+i, stored by both games as DSPS(139+i). Only sets 2-5 have PSP.
+DS2_PSI_SETS = {
+    2: (159, 164, 165),
+    3: (165, 143, 159, 169, 164),
+    4: (160, 165, 167, 161, 147, 143, 154, 140),
+    5: (146, 148, 163, 170, 166, 167, 169, 172),
+}
+
+
+def ds2_psi_sets():
+    """Read the nonempty -1 terminated rows, including those without a funded caster."""
+    b = open(exe_path(True), 'rb').read()
+    base = struct.unpack_from('<H', b, 8)[0] * 16
+    rows = {}
+    for s in range(1, 9):
+        off, seg = struct.unpack_from('<HH', b, base + 0x42843 + 4 * (s - 1))
+        start = base + seg * 16 + off
+        row = b[start:b.index(b'\xff', start)]
+        if row:
+            rows[s] = tuple(139 + v for v in row)
+    return rows
+
+
+def psionic_powers(monster, ds2=False):
+    """CRE innate list for make_cre: one memorised copy of each power of a monster's psionic set (the AI casts
     them with SpellNoDecRES, which spends nothing; DSCOMBAT pays from the LOCALS pool DSPSP)."""
-    row = PSI_SETS.get(monster.get('psionic_set') or 0)
+    row = (DS2_PSI_SETS if ds2 else PSI_SETS).get(monster.get('psionic_set') or 0)
     return [(f'DSPS{p}', 2, 0, 1) for p in sorted(set(row))] if row and monster.get('psp') else []
 
 # DS2 ovr8 entry[15] (0x0059) / entry[6] (0x09c5) / entry[20] (0x0910): segtab[0x478 >> 3] = 0x429C

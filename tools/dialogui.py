@@ -25,8 +25,7 @@ CENTRE_ROWS = {12003: (19, 44)}
 # Rows (start, end) the left/right rims repeat, per panel BMP; default: CENTRE_ROWS. 12003's left rim goes on
 # shading through rows 19-43 (132 -> 102), a +28 step at every repeat; its rows 26-36 are flat (117-126).
 RIM_ROWS = {12003: (26, 37)}
-# The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
-BUTTONS = (5016, 19003)
+BUTTONS = ui3d.BUTTONS
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
 RIM = 8                             # unscaled corner/rim size kept as is by the nine-slice
 
@@ -120,7 +119,8 @@ FRAMES = {
         'ds1': ((35, 24, 37, 20), {'L': (0, 29, 35, 59), 'R': (100, 29, 137, 59), 'C': (28, 27, 36, 63)}),
         'ds2': ((35, 22, 37, 19), {'L': (0, 26, 35, 60), 'R': (100, 26, 137, 60), 'C': (28, 24, 36, 64)})}),
 }
-WHOLE = {'DSBONE': 13008, 'DSSCROL': 17000, 'DSPAPI': 15000, 'DSNOTE': 12001}   # written whole
+WHOLE = {'DSBONE': 13008, 'DSSCROL': 17000, 'DSPAPI': 15000, 'DSNOTE': 12001,
+         'DSDEFEAT': 10004}   # written whole, including the defeat picture's caption
 PIECES = ('TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR')
 
 

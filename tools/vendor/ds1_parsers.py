@@ -452,6 +452,16 @@ def ds2_carried_items(raw: bytes) -> list[dict]:
     return items
 
 
+def ds2_character(raw: bytes):
+    return next((data[:DS2_CHARREC_SIZE] for _a, t, _i, data in rdff_entries(raw)
+                 if t == 3 and len(data) >= DS2_CHARREC_SIZE), None)
+
+
+def ds2_base_ac(character):
+    # DSUN.EXE file 0x5D596: signed character byte before equipment and DEX.
+    return struct.unpack_from('<b', character, 0x21)[0]
+
+
 def parse_ds2_monsters(gff) -> list[dict]:
     """parse_monsters for DS2's OBJEX.GFF: every (1,2,49) creature RDFF, in parse_monsters' keys. 'spell_set' and
     'psionic_set' are DS2's own set numbers. 'mind' is 2 (DSCOMBAT) for all: DS2 has no mind byte. Its script field
@@ -481,8 +491,7 @@ def parse_ds2_monsters(gff) -> list[dict]:
                 bmp_num = struct.unpack_from(_OJFF_FMT, ojff_raw)[_OJFF_BMP_IDX] or None
         except Exception:
             pass
-        c = next((data[:DS2_CHARREC_SIZE] for _a, t, _i, data in rdff_entries(raw)
-                  if t == 3 and len(data) >= DS2_CHARREC_SIZE), None)
+        c = ds2_character(raw)
         size = c[55] if c else 0
         monsters.append({
             'rdff_id':       d.number,
@@ -491,6 +500,7 @@ def parse_ds2_monsters(gff) -> list[dict]:
             'footprint':     f'{(size & 7) * 2 + 1}x{size // 8 + 1}',
             'hp':            struct.unpack_from('<H', c, 8)[0] if c else hp,
             'combat_hp':     hp,
+            'base_ac':       ds2_base_ac(c) if c else 10,
             'xp_value':      struct.unpack_from('<i', c, 4)[0] if c else 0,
             'mind':          2,
             'allegiance':    allegiance,

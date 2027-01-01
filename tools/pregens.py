@@ -74,7 +74,7 @@ class Table:
     """A 2DA: rows by name, columns by name (values as strings)."""
 
     def __init__(self, path):
-        lines = [ln.split() for ln in open(path).read().splitlines()[2:] if ln.strip()]
+        lines = [ln.split() for ln in open(path, encoding='utf-8').read().splitlines()[2:] if ln.strip()]
         self.cols = lines[0]
         self.rows = {ln[0]: dict(zip(self.cols, ln[1:])) for ln in lines[1:]}
 
@@ -398,6 +398,11 @@ def make_base_cre(template):
 DS2_ROSTER = range(34, 44)               # CHAR ids of DS2's new-game roster in its shipped CHARSAVE.GFF
 
 
+def ds2_element(codes):
+    """CHAR +27..29, cleric 1..4 or druid 5..8 in any slot -> dspriest sphere bit."""
+    return next((1 << ((code - 1) % 4) for code in codes if 1 <= code <= 8), 0)
+
+
 def ds2_roster(charsave):
     """DS2's roster as its CHARSAVE.GFF stores it: [(CHAR id, name, combat block, character record, PSIN, powers)].
     PSST holds one byte per power in SPIN order (PSI_LIST, DS2 SPIN 236 + i), nonzero = known (DS2 2 or 3, DS1 8):
@@ -521,12 +526,17 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
     mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ORDER  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     have = {n.upper() for n in os.listdir(ovr)}
+    elements = []
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
             m = dict(m, portrait=portrait(m, have, game))
             cre = f'DSPG{p}{i}'
+            if game == 'ds2' and {'cleric', 'druid'}.intersection(m['class']):
+                bit = ds2_element(m['char_classes'])
+                assert bit, f'{cre}: missing priest element'
+                elements.append((cre, [bit]))
             b = bytearray(make_cre(template, m, f, strref(m['name']), cre))
             if figures:                                     # the rendered figure, if the build has it
                 import sprite3d
@@ -535,6 +545,9 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{class_order(m, f["row"]):<7}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
+    if game == 'ds2':
+        with open(os.path.join(ovr, 'DSELEM.2DA'), 'w', encoding='utf-8', newline='\r\n') as out:
+            out.write(rules._table(['BIT'], elements, '0'))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
     # the demo's protagonist (party 0 of the harness scenarios, SetupGame.py) unchanged but for its figure:
@@ -555,18 +568,20 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
         open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
         open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
-    open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
+    open(os.path.join(ovr, 'DSPSION.2DA'), 'w', encoding='utf-8', newline='\r\n').write(
         rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
-    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
+    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', encoding='utf-8', newline='\r\n').write(
         rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)]), ('NO_CAST', [strref(NO_CAST_TEXT)])], '*'))
-    open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
-    open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
+    open(os.path.join(ovr, 'DSPARTY.2DA'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(prow) + '\n')
+    open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)
 
 
 if __name__ == '__main__':
     if sys.argv[1] == '--ds2-roster':    # pregens.py --ds2-roster <DS2 CHARSAVE.GFF>: what parties_ds2.txt copies
         for cid, name, comb, rec, psin, powers, book in ds2_roster(sys.argv[2]):
+            if ds2_element(rec[27:30]):
+                print(f'CHAR {cid} char_classes: {list(rec[27:30])}')
             xp, hp = struct.unpack_from('<iH', rec, 0)[0], struct.unpack_from('<H', rec, 8)[0]
             print(f'{cid} {name}: xp {xp} hp {hp} PSIN {psin}\n  psionics: {json.dumps(powers)}\n'
                   f'  saves: {list(rec[0x31:0x36])}  thac0: {comb[0x16]}' + (f'\n  spells: {book}' if book else ''))

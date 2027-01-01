@@ -240,18 +240,22 @@ def merge_transitions(trans):
     return out
 
 
-def write_d(name, states, tra: TraTable, header_comment=''):
+def write_d(name, states, tra: TraTable, header_comment='', *, share_pages=None):
     """states: [{label, trigger, text, trans:[{trigger, reply, actions, next(label|None), dlg}]}]
     text/reply are plain strings (put into `tra`); trigger/actions are line lists or CRLF strings."""
     out = []
     if header_comment:
         out += ['// ' + l for l in header_comment.split('\n')]
     out.append(f'BEGIN ~{name}~')
+    if share_pages:
+        # Merge before sharing. Redirected GOTOs must not cause extra transition
+        # merges (which would also change the transition trace numbers).
+        states = share_pages([dict(s, trans=merge_transitions(s['trans'])) for s in states])
     for s in states:
         out.append('')
         out.append(f'IF {_code(_lines(s.get("trigger")), 4)} THEN BEGIN {s["label"]}')
         out.append(f'  SAY @{tra.ref(s["text"])}  // {"(helper page: passes by itself)" if s["text"] == HELPER else _preview(s["text"])}')
-        for t in merge_transitions(s['trans']):
+        for t in s['trans'] if share_pages else merge_transitions(s['trans']):
             parts = [f'  IF {_code(_lines(t.get("trigger")), 6)} THEN']
             if t.get('reply') is not None:
                 parts.append(f'REPLY @{tra.ref(t["reply"])}')

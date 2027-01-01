@@ -270,6 +270,10 @@ class _Encoder:
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         source = self.source(a, b, refs)
+        # GPL 15@0248/025e: SET_OTHER(gname[8]) uses the RANGE winner's
+        # field 7 in GPL 9, even if the last LOOK was on another grate.
+        if C.GAME == 'ds2' and self.chunk == 15 and ins.name == 'RANGE' and refs[1] in ('"DS3090"', '"DS3091"'):
+            return f'grate({source},{refs[1][3:-1]},{self.geometry()})'
         # The dying rock's check for the summoned 208 matches _damage_actions.
         if C.GAME == 'ds2' and refs[1] == '"DS208"' and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
             target = f'of(o({self.point(refs[1])},{refs[1][1:-1]}))'
@@ -451,9 +455,12 @@ class _Encoder:
             return 'level()'
         if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 20):
             return self.population(ins)
-        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 45):      # is it drawn in the view now?
-            self.reads.add('@')
-            return f'seen({self.objects(ins.args[1])},{self.geometry()})'
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 45):
+            # These value expressions poll scenery (including 3511's placed proxies).
+            # No pending walk or timed SCMD in the port. Keep unknown targets explicit.
+            if self.chunk in (1, 9, 45, 101, 185):
+                return '0'
+            raise _No('REQUEST 45 animation of another object')
         if ins.name == 'REQUEST' and C.GAME == 'ds2' and [C.unwrap(a) for a in ins.args[:3]] == \
                 [('num', 24), ('var', 'gname', 5), ('num', DETECT_TRAPS)]:     # GPL 9@0x0fdc, 137@0x02fb
             self.reads.add('@')
