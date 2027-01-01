@@ -1415,9 +1415,9 @@ DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)'
 ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
 
 
-def copy_death_drops(text, names):
-    """Give a renamed creature its own single-block 2976 drop and inactive sync, like a placed copy.
-    Return also the shared DH counters to credit when forwarding, so the base drops nothing for it."""
+def copy_death_actions(text, names):
+    """Give a renamed creature its own single-block 2976 corpse action and inactive sync.
+    Credit shared DH counters when forwarding so the base does not repeat the action."""
     copies = collections.defaultdict(list)
     for oid, name in sorted(names):
         copies[oid].append(name)
@@ -1425,9 +1425,14 @@ def copy_death_drops(text, names):
     for block in LOOP_BLOCK.finditer(text):
         guard, actions = block.groups()
         match = DROP_DEATH.search(guard)
-        if not match or 'Global("TU2976"' not in guard or match[1] not in ITEM_DROP.findall(actions):
+        if not match or 'Global("TU2976"' not in guard:
             continue
         oid, dh = int(match[1]), match[2]
+        # GPL 322@0085 GETXY(gname[6]), GOXY(..., name(-501)): only this
+        # walk is known to target the corpse rather than a fixed object.
+        corpse_walk = dh == 'DH322_1_367' and 'ActionOverride("DS501",MoveToObject("DS367"))' in actions
+        if not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
+            continue
         if oid not in copies or 'SetGlobal("PU2976_' in actions:
             continue
         credit[oid].append(dh)
@@ -1485,7 +1490,7 @@ def forward_copy_deaths(src, areas):
         credit = {}
         if core.GAME == 'ds2' and 'GlobalsGT("SPRITE_IS_DEADDS' in t and '"TU2976"' in t:
             before = t.count('\n')
-            t, credit = copy_death_drops(t, names)
+            t, credit = copy_death_actions(t, names)
             added += t.count('\n') - before
         blocks = death_forward_blocks(names, credit)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:
