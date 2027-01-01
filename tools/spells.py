@@ -1673,7 +1673,7 @@ def feature(e, level):
                        special)
 
 
-def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False):
+def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False, resisted=False):
     """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
     by default `game` (game 'psi', the psionic powers, is built into either; by default DS1). `at`: one header, which
     any caster uses, with the effects of caster level `at` (its area is that of MAX_LEVEL at most): a scripted missile."""
@@ -1699,7 +1699,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         if game == 'psi' and sid in PSI_ATTACK:
             own = psi_defence_fx(sid)
         elif game == 'mons' and sid in MONS_PSI:
-            own = psi_defence_fx(sid, mons_resref(sid) + 'H')
+            # Even stat chance 0 lets roll 0 through. A resisted Blast only marks the defence payment.
+            own = [_state(PSI_HIT, 1)] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
             own = effects(lv)
         if detonate:
@@ -1748,6 +1749,9 @@ def write_mons(ovr, strref):
         open(os.path.join(ovr, mons_resref(pid) + '.SPL'), 'wb').write(
             spl(pid, strref(row[0]), strref(text), 'mons', 'ds2'))
     for pid in MONS_PSI:     # the effects the psionic defence lets through (psi_defence_fx's hit)
+        name = MONS[pid][0]
+        open(os.path.join(ovr, mons_resref(pid) + 'Z.SPL'), 'wb').write(
+            spl(pid, strref(name), strref(f"{name}\n\nA power DS2 monsters use."), 'mons', 'ds2', resisted=True))
         open(os.path.join(ovr, mons_resref(pid) + 'H.SPL'), 'wb').write(sub_spl(-1, MONS[pid][5](1), 1))
     return len(MONS)
 
