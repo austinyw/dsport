@@ -544,10 +544,22 @@ def ds2_return_to_earth(L):
     return [dict(apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, DS2_RETURN_SPL), save='spells')]
 
 
+# DSUN 0x86820 rolls 1d4, jump table 0x86930. Keep the probability bands on
+# CastSpell, not SummonCreature (the unsummon copies and rerolls them, see summon).
+DS2_ELEMENTALS = (422, 424, 425, 423)
+
+
+def ds2_conjure(L):
+    return rolled(4, lambda k: dict(op=146, p1=0, p2=1, timing=1, dur=0,
+                                    res=f'D2EL{L:02d}{k}', resist=NO_RESIST))
+
+
 def ds2_subs():
-    """{resref: [effect]} of the sub-spells the DS2 priest spells cast by opcode 326."""
+    """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
     out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
     for L in range(1, MAX_LEVEL + 1):
+        for k, oid in enumerate(DS2_ELEMENTALS, 1):
+            out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
         for ally, by in ((True, 1), (False, -1)):
             out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
     for v in STR_RANGE:
@@ -586,7 +598,7 @@ DS2_SPHERES = bytes.fromhex("""
 """)
 DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
 # Page entries whose effects still need translation (ds2-priest-higher-effects).
-DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 194, 197, 198, 202, 206, 207, 210,
+DS2_BOOK_STUBS = {166, 169, 177, 178, 182, 185, 186, 188, 194, 198, 202, 206, 207, 210,
                   213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 226, 227, 228}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
@@ -1290,7 +1302,7 @@ ITEM_HIT_FX = {24: (8309, 94), 81: (8301, 96), 82: (8301, 94), 99: (8211, 97), 1
 DS2_IMPORT = {
     2: ('Burning Hands', WIZARD, 1, 40, True, lambda L: [dmg(1, 3, 2 * L, 'fire', 'spells')]),
     5: ('Color Spray', WIZARD, 1, 80, False, same(5)),
-    6: ('Enlarge', WIZARD, 1, -2, True, same(6)),
+    6: ('Enlarge', WIZARD, 1, -2, True, NONE),
     7: ('Gaze Reflection', WIZARD, 1, -2, True, NONE),
     10: ('Shield', WIZARD, 1, -1, True, same(10)),
     11: ('Shocking Grasp', WIZARD, 1, -2, True, lambda L: [dmg(1, 8, L, 'electricity')]),
@@ -1302,12 +1314,12 @@ DS2_IMPORT = {
          lambda L: [buff(101, L * TURN, p2=op) for op in (109, 175, HOLD_UNDEAD_OP)]),
     22: ('Scare', WIZARD, 2, 90, True, lambda L: [buff(24, (2 + L) * ROUND)]),
     24: ('Strength', WIZARD, 2, -2, True, ITEM_SPELLS['ds1'][24][1]),
-    26: ('Blink', WIZARD, 3, -1, True, NONE),
+    26: ('Blink', WIZARD, 3, -1, True, lambda L: [buff(BLINK_OP, L * ROUND, p2=1)]),
     27: ('Dispel Magic', WIZARD, 3, 200, False, same(27)),
     31: ('Hold Person', WIZARD, 3, 200, True, same(87)),
     32: ('Hold Undead', WIZARD, 3, 60, True, same(32)),
     35: ('Minor Malison', WIZARD, 3, 60, True, lambda L: [buff(op, 2 * L * ROUND, -1) for op in range(33, 38)]),
-    36: ('Protection from Missiles', WIZARD, 3, -2, True, NONE),
+    36: ('Protection from Missiles', WIZARD, 3, -2, True, lambda L: [buff(83, L * TURN, p2=WEAPON_PRO[1])]),
     38: ('Spirit Armor', WIZARD, 3, -1, True, same(39)),
     39: ('Vampiric Touch', WIZARD, 3, -2, True, lambda L: [dmg(max(1, L // 2), 6)]),
     41: ('Confusion', WIZARD, 4, 200, True, lambda L: [cond(128, (2 + L) * ROUND, sb=-2)]),
@@ -1322,7 +1334,7 @@ DS2_IMPORT = {
     56: ('Wall of Ice', WIZARD, 4, 0, True, NONE),
     57: ('Chaos', WIZARD, 5, 0, True, lambda L: [cond(128, L * ROUND)]),
     58: ('Cloud Kill', WIZARD, 5, 30, True, lambda L: [dmg(1, 10, kind='poison')]),
-    60: ('Conjure Elemental', WIZARD, 5, 180, True, NONE),
+    60: ('Conjure Elemental', WIZARD, 5, 180, True, ds2_conjure),
     61: ('Dismissal', WIZARD, 5, 30, False, NONE),
     62: ('Dominate', WIZARD, 5, 0, True, lambda L: [cond(5, FIGHT, sb=-2)]),
     65: ('Lower Resistance to Magic', WIZARD, 5, 180, True, lambda L: [buff(166, (1 + L) * ROUND, -10 - L)]),
@@ -1345,7 +1357,7 @@ DS2_IMPORT = {
     192: ('Conjure Earth Elemental', PRIEST, 5, 960, True, lambda L: [summon_fx(DS2_SUMMONS[192], (10 + L) * ROUND)]),
     193: ('Conjure Water Elemental', PRIEST, 5, 240, True, lambda L: [summon_fx(DS2_SUMMONS[193], L * TURN)]),
     196: ('Cause Critical Wounds', PRIEST, 5, -2, False, lambda L: [dmg(3, 9)]),
-    197: ('Deflection', PRIEST, 5, -1, True, NONE),
+    197: ('Deflection', PRIEST, 5, -1, True, lambda L: [buff(83, (10 + L) * ROUND, p2=WEAPON_PRO[1])]),
     198: ('Dispel Evil', PRIEST, 5, -2, True, NONE),
     200: ('Insect Plague', PRIEST, 5, 1440, True, lambda L: [buff(24, ROUND)]),
     201: ('Iron Skin', PRIEST, 5, -2, False, ITEM_SPELLS['ds2'][201][1]),
@@ -1359,12 +1371,12 @@ DS2_EFF.update({5: 69, 6: 32, 7: 84, 10: 89, 19: 1, 20: 46, 21: 48, 22: 35, 26: 
                 32: 69, 35: 88, 36: 47, 38: 94, 41: 21, 42: 35, 45: 53, 46: 55, 47: 85, 50: 69, 51: 66,
                 53: 96, 57: 21, 62: 20, 65: 61, 168: 18, 169: 36, 176: 41, 179: -71, 180: 71, 183: 76,
                 184: 78, 197: 47, 198: 28, 200: 35, 201: 57, 203: 66})
-DS2_SELF.update({10, 20, 26, 38, 46, 47, 197, *DS2_SUMMONS})
+DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 197, *DS2_SUMMONS})
 DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
                  51: ('W', 40), 55: ('W', (0, 80)), 56: ('W', 120), 57: ('B', 160), 58: ('B', 80),
-                 60: ('B', 1), 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
+                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
                  203: ('B', 120), 208: ('W', (0, 80))})
 # DS2.EXE area templates (208 uses 55's template). Repeat the field effect while it lasts.
 DS2_WALL_THICKNESS.update({51: 80, 55: 60, 56: 12, 67: 8, 68: 8, 208: 60})
@@ -1699,7 +1711,7 @@ def write_splspec(ovr):
 def describe(sid, game='ds1'):
     name, kind, level, *_ = GAMES[game][0][sid]
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
-    if game == 'ds2' and sid in DS2_BOOK_STUBS:
+    if game == 'ds2' and GAMES[game][0][sid][5] is NONE:
         what = "This spell has no effect yet."
     return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. {what}"
 
@@ -1944,6 +1956,10 @@ def ds2_template_rounds(t, level):
 PERMANENT = -9999
 # DS2 DSUN.EXE code read by task ds2-spell-durations-exe (file offset: bytes)
 DS2_EXE_SITES = {
+    0x843C0: '26f6470108',  # Blinking
+    0x8436E: '26f6470580',  # Immune to Missiles
+    0x86820: '666801000400',  # Conjure Elemental
+    0x86930: '61346b3470346634',
     0x7E2F0 + 0x1EC9: '26817f07f1d8',          # ovr24+0x1EC9 duration: cmp [record+7], -9999
     0x7E2F0 + 0x17B6: '66817e0ef1d8ffff',      # ovr24+0x17B6 add condition: -9999 sets no timer, < 0 charges
     0x5B5B0: '662683065b033c9a34030001',  # ovr4+0xC90 combat round: clock += 60, then the timer poll
@@ -2002,6 +2018,13 @@ def selftest_ds2_exe():
     for sid, want in ((1, -13), (18, -1), (3, PERMANENT), (25, PERMANENT), (131, 0), (152, 0), (43, 7 * 60)):
         if ds2_duration(resource, sid, 5) != want:
             bad.append(f'ds2 {sid}: duration at level 5 {ds2_duration(resource, sid, 5)}, not {want}')
+    subs = ds2_subs()
+    for L in range(1, MAX_LEVEL + 1):
+        for sid in (26, 36, 60, 197):
+            for fx in DS2_SPELLS[sid][5](L):
+                effect = subs[fx['res']][0] if sid == 60 else fx
+                if effect['dur'] * 10 != ds2_duration(resource, sid, L):
+                    bad.append(f'ds2 {sid}: duration at level {L}')
     # Hold Monster 64 (catalogue range 0): 15 a level, so a level 9 caster reaches (0 + 135) * 4 sixteenths
     if ds_range(64, 9, 'ds2') != 540:
         bad.append(f'ds2 Hold Monster range {ds_range(64, 9, "ds2")}')
@@ -2071,9 +2094,11 @@ def selftest_ds2():
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
     # Wall of Fog, imports and priest pages with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
-    if stubs != {6, 7, 12, 16, 26, 36, 47, 56, 60, 61, 67, 68} | DS2_BOOK_STUBS:
+    if stubs != {6, 7, 12, 16, 47, 56, 61, 67, 68} | DS2_BOOK_STUBS:
         bad.append(f'ds2 spells with no effect: {stubs}')
     subs = {**cond_spls(), **ds2_subs(), **psi_subs()}
+    if 60 in DS2_AREA or 60 not in DS2_SELF:
+        bad.append('ds2 Conjure Elemental must cast once on self, not on occupants of a point')
     for sid in DS2_PARTY_BOOK:
         for L in (1, 9):
             lost = {e['res'] for e in DS2_SPELLS[sid][5](L) if e['op'] == 326} - set(subs)
