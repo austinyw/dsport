@@ -220,7 +220,9 @@ def _shocking_grasp():   # 1d8 + 1 a level, electricity, no save (record 010908a
 WEAPON_EFFECTS = {
     'ds1': {121: ('Produce Fire', lambda: [spells.dmg(1, 4, 1, kind='fire')], 4),            # "2 to 5 pts"
             2: _burning_hands(), 11: _shocking_grasp(), 19: _cast(spells.SPELLS, 19),
-            38: _cast(spells.DS2_SPELLS, 37), 40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
+            # DI30004 keeps its original Slow without DS2 condition 91's attack penalty.
+            38: ('Slow', lambda: [spells.cond(40, (3 + EFFECT_LEVEL) * spells.ROUND)], 3),
+            40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
             73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
             139: _cast(spells.PSIONICS, 139)},
     'ds2': {19: _cast(spells.SPELLS, 19),  # Melf's Acid Arrow, same as DS1

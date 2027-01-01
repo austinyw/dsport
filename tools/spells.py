@@ -194,11 +194,12 @@ FREE_RAISE = 'DSRAISEF'
 FREE_RAISE_FX = [dict(op=32, p1=0, p2=0, timing=1, dur=0)]
 
 
-def raise_bands():
+def raise_bands(sid=136):
     """[(lowest CON, highest CON, survival %)]: runs of CON scores with the same chance, from RAISE_MIN_CON."""
     bands = []
     for con in range(RAISE_MIN_CON, MAX_CON + 1):
-        pct = SURVIVAL[max(con, 3)]
+        # DS2 0x667BB: d100 strictly below 70 + 5 * (CON - 9).
+        pct = min(100, 24 + 5 * con) if sid == 204 else SURVIVAL[max(con, 3)]
         if bands and bands[-1][2] == pct:
             bands[-1] = (bands[-1][0], con, pct)
         else:
@@ -218,8 +219,9 @@ def raise_roll(pct, sid=136):
 
 def raise_spls(sid=136):
     """{resref: [effect]} of Raise Dead's sub-spells: the hub, a gate and a roll per band."""
-    out = {RAISE_HUB: [apply_if(SPLPROT_CON_GE, lo, f'DSRG{lo:02d}') for lo, _, _ in raise_bands()]}
-    for lo, hi, pct in raise_bands():
+    bands = raise_bands(sid)
+    out = {RAISE_HUB: [apply_if(SPLPROT_CON_GE, lo, f'DSRG{lo:02d}') for lo, _, _ in bands]}
+    for lo, hi, pct in bands:
         out[f'DSRG{lo:02d}'] = [apply_if(SPLPROT_CON_LT, hi + 1, f'DSRS{lo:02d}')]
         out[f'DSRS{lo:02d}'] = raise_roll(pct, sid)
     return out
@@ -298,6 +300,25 @@ def missile_res(sid, level):
     """the SPL of area spell `sid` as a script's missile of `level`."""
     level = min(max(level, 1), MISSILE_MAX_LEVEL) if DS2_SPELLS[sid][4] else 1
     return f'DSMC{sid:03d}{level:X}'
+
+
+FIREBALL_MISSILES = (28, 84)
+
+
+def missile_ids():
+    """DS2 REQUEST 46 follows both the weapon row and all area rows, including fog fields."""
+    last = max(WEAPON_PRO[1], pro_value(len(projectiles('ds2')) - 1))
+    return {oid: last + i for i, oid in enumerate((8105, 8106, 8108, 8109, 8111, 8115), 1)}
+
+
+def missile_pro(oid, name):
+    """Only the scripted Fireballs use the travelling burst. Other shots retain their separate
+    per-creature effects or (Lightning Bolt) PEF_WALL geometry."""
+    b = bytearray(pro(*DS2_AREA[28]) if oid == 8105 else weapon_pro())
+    struct.pack_into('<H', b, 0x0a, 20)
+    struct.pack_into('<8s', b, 0x104, name.encode('ascii'))
+    b[0x133] = 1 if oid == 8111 else 16
+    return b
 
 
 def missile_spls():
@@ -465,10 +486,14 @@ FIGHT = 5 * TURN
 MIN_ROUND = ROUND
 
 
-def curse(penalty, seconds, save='spells'):
-    """DS2 condition 22 Cursed: `penalty` to hit and to every save (the spell texts: Heat Exhaustion -2, Bestow
-    Curse -4)."""
-    return [cond(54, seconds, save, p1=penalty)] + [cond(op, seconds, save, p1=penalty) for op in range(33, 38)]
+def curse(seconds, save='spells'):
+    """DS2 Cursed (22): -1 to hit (0x859ff). Neither save modifier (0x83606, 0x8dfc4) checks it."""
+    return [cond(54, seconds, save, p1=-1)]
+
+
+def ds2_slow(seconds, save='spells'):
+    """Only Slowed 91 takes -4 to hit (0x85a06). Improved Slow uses 52. Neither changes saves."""
+    return [cond(40, seconds, save), cond(54, seconds, save, p1=-4)]
 
 
 def bless(L):
@@ -639,12 +664,14 @@ def ds2_conjure(L):
 
 def ds2_subs():
     """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
-    out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
+    out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)],
+           'D2BLOOD': [hp(2, 6, 0)],
+           'D2PARAL': rolled(4, lambda k: cond(109, k * ROUND, None))}
     out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
     out['D2FRIGHT'] = [cond(24, 3 * ROUND)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
-        out[f'DSVAMP{k}'] = [on_caster(buff(18, HOUR, p1=k))]
+        out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
     for L in range(1, MAX_LEVEL + 1):
         out[f'D2CRMB{L}'] = [dmg(L, 6)]
         for k, oid in enumerate(DS2_ELEMENTALS, 1):
@@ -712,7 +739,7 @@ DS2_SPELLS = {
     29: ('Flaming Arrow', WIZARD, 3, 90, False, lambda L: [dmg(5, 6, kind='fire')]),
     33: ('Lightning Bolt', WIZARD, 3, 400, True, same(33)),
     34: ('Minute Meteors', WIZARD, 3, 840, True, lambda L: [dmg(L, 4, kind='fire')]),
-    37: ('Slow', WIZARD, 3, 200, True, lambda L: [cond(40, (3 + L) * ROUND)]),          # slow, area 160
+    37: ('Slow', WIZARD, 3, 200, True, lambda L: ds2_slow((3 + L) * ROUND)),           # area 160
     40: ('Charm Monster', WIZARD, 4, 180, False, lambda L: [cond(5, FIGHT)]),
     43: ('Fire Shield', WIZARD, 4, -1, True,
          lambda L: SPELLS[45][5](L) + [dict(buff(232, (2 + L) * ROUND, p1=1), res='DSFIRE43')]),
@@ -742,7 +769,7 @@ DS2_SPELLS = {
     122: ('Magic Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),
     # the rest of the default party's cleric Terrannus's level-1 book (DS2_PARTY_BOOK): as DS1's spell of the name
     # (SPELLS 71-80; 71, 75, 77, 78, 80 are added below, so written out here; selftest checks they match)
-    117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),        # enemies in the area, no save
+    117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(6 * ROUND, None)),            # enemies in the area, no save
     118: ('Cure Light Wounds', PRIEST, 1, -2, False, same(72)),
     121: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),   # DS2 cond 54, 6 rounds
     123: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),     # DS2 cond 75, 3 rounds a level
@@ -808,8 +835,8 @@ DS2_SPELLS = {
     141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
     143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
     151: ('Dispel Magic', PRIEST, 3, 180, False, lambda L: [buff(58, 0, timing=1)]),         # area 120
-    152: ('Heat Exhaustion', PRIEST, 3, 150, False, lambda L: curse(-2, MIN_ROUND)),
-    159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(-4, L * TURN)),
+    152: ('Heat Exhaustion', PRIEST, 3, 150, False, lambda L: curse(MIN_ROUND)),
+    159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(L * TURN)),
     171: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),          # 3-17 (spell text)
     172: ('Cause Serious Wounds', PRIEST, 4, -2, False, lambda L: [dmg(2, 9)]),
     # DS2_TRAP_SPELLS. Air Lens: the record has no dice (handler-defined); the spell text is "twice for 2d6". As a
@@ -940,7 +967,7 @@ DS2_SCRIPT_COND = {
     71: ([cond(25, DS2_NO_TIMER_CHARGES * ROUND, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),   # Poisoned; STATE_POISONED
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
-    91: ([cond(40, 24 * HOUR, None)], [], 0x10000),
+    91: (ds2_slow(24 * HOUR, None), [], 0x10000),
     19: ([dmg(2, 4, kind='fire')], [], None),                               # Burning (GPL 89, 162, 184): see Acid
     # Strength (GPL 184's tome, "suddenly feels much stronger"): + 1d6 for an hour, as DS1's Strength gain
     # (Adrenalin Control 149, opcode 44 rolled); no IE state. DS2.EXE adds the magnitude (0 from a script) to STR,
@@ -1021,12 +1048,13 @@ TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
 # (dice averaged). GemRB: a burst explodes again every round (Delay, explosion count), a wall re-hits each of
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
-DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
+DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 131: lambda L: 3,
+               209: lambda L: 3 * L, 174: lambda L: 12 + L}
 DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lambda L: 10 * L,
                     222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
 DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
-DS2_SELF_AREA = {187}   # range 0: an area around the caster
+DS2_SELF_AREA = {183, 187}   # an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
                        64: 15, 70: 60, 73: 60, 76: 120, 84: 120, 91: 20, 100: 60, 106: 120, 146: 120, 160: 120,
@@ -1132,7 +1160,7 @@ SPELLS.update({
     8: ('Grease', WIZARD, 1, 120, False, DS2_SPELLS[8][5]),                          # cannot move a round
     10: ('Shield', WIZARD, 1, -1, True, lambda L: [buff(0, 5 * L * ROUND, p1=4, p2=16)]),   # AC 4, 5 rounds a level
     70: ('Bless', PRIEST, 1, 180, False, bless),                                      # allies in the area
-    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849); 80F5:119C gives it no save penalty, unlike DS2's
+    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849). 80F5:119C gives it no save penalty.
     71: ('Curse', PRIEST, 1, 180, False, lambda L: [cond(54, 6 * ROUND, None, p1=-1)]),   # no save
     74: ('Entangle', PRIEST, 1, 200, False, DS2_SPELLS[120][5]),                      # cannot move a round
     75: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),        # 6 rounds (catalogue)
@@ -1283,7 +1311,7 @@ PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(28
 #            DS1 monsters copy LOCALS DSPSR before casting (dscombat.psi_blocks). An unset roll (0) counts as 19.
 #   PSI_LAND (SCRIPTINGSTATE21) on the caster: the land chance - 1, written by the bridge: the target's branch on
 #            D casts DSPDB<D>, whose original-caster (target 9) 326s branch on R and cast DSPDL<chance - 1> there.
-#   PSI_HIT  (SCRIPTINGSTATE22) on the target: 1 for a round, the attack mark DSPsionics.py charges a mode for.
+#   PSI_HIT  (SCRIPTINGSTATE22) on the target: +1 per attack until DSPsionics consumes it or a round passes.
 # Last, GemRB's stat-based chance (probability low byte 100: 0..the caster's stat, EffectQueue first apply) casts
 # the power's effects DSPS<id>H on the target with that chance; those keep DS's save. One 0-99 roll per queue
 # (AddAllEffects), applied in order, so each step sees the stats the one before set. The chance is in whole
@@ -1306,10 +1334,14 @@ def _state(stat, value, secs=ROUND):
     return dict(op=282, p1=value, p2=stat - SCRIPTING_STATE1, timing=0, dur=secs, save=None)
 
 
+def _psi_attack_mark():
+    return buff(318, ROUND, 1, PSI_HIT)
+
+
 def psi_defence_fx(sid, hit=None):
     """the outer SPL's effects of psionic attack sid: mark, D for a non-party target, the bridge, the hit (the SPL
     `hit` holding the attack's own effects; DSPS<sid>H for a psionic power)."""
-    return ([_state(PSI_HIT, 1, ROUND), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
+    return ([_psi_attack_mark(), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
             + [apply_if(SPLPROT_DEF_EQ, d, f'DSPDB{d:02d}') for d in range(1, PSI_DMAX + 1)]
             + [dict(apply_if(SPLPROT_ANY, 0, hit or f'DSPS{sid}H'), prob=(PSI_LAND, 100))])
 
@@ -1441,7 +1473,9 @@ DS2_IMPORT = {
     11: ('Shocking Grasp', WIZARD, 1, -2, True, lambda L: [dmg(1, 8, L, 'electricity')]),
     15: ('Flaming Sphere', WIZARD, 2, 120, False, lambda L: [dmg(2, 4, kind='fire', save='spells')]),
     16: ('Fog Cloud', WIZARD, 2, 30, False, NONE),
-    19: ('Acid Arrow', WIZARD, 2, 800, False, same(19)),
+    19: ('Acid Arrow', WIZARD, 2, 800, True,   # Acid lasts 1 + 20L ticks, 60 ticks per round
+         lambda L: same(19)(L) + [dmg(2, 4, kind='acid', timing=4, delay=i * ROUND)
+                                  for i in range(1, 1 + L // 3)]),
     20: ('Mirror Image', WIZARD, 2, -1, True, same(20)),
     21: ('Protection from Paralysis', WIZARD, 2, -2, True,
          lambda L: [buff(101, L * TURN, p2=op) for op in (109, 175, HOLD_UNDEAD_OP)]),
@@ -1470,13 +1504,16 @@ DS2_IMPORT = {
     60: ('Conjure Elemental', WIZARD, 5, 180, True, ds2_conjure),
     61: ('Dismissal', WIZARD, 5, 30, False, NONE),
     62: ('Dominate', WIZARD, 5, 0, True, lambda L: [cond(5, FIGHT, sb=-2)]),
-    65: ('Lower Resistance to Magic', WIZARD, 5, 180, True, lambda L: [buff(166, (1 + L) * ROUND, -10 - L)]),
+    65: ('Lower Resistance to Magic', WIZARD, 5, 180, True,
+         lambda L: [dict(buff(166, (1 + L) * ROUND, 50, 2), resist=0)]),
     66: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: [summon_fx(DS2_SUMMONS[66], (1 + L) * ROUND)]),
     67: ('Wall of Force', WIZARD, 5, 90, True, NONE),
     68: ('Wall of Stone', WIZARD, 5, 0, True, NONE),
     166: ('Abjure', PRIEST, 4, 30, False,
           lambda L: [apply_if(68, 0, 'D2ABJURE')]),
-    167: ('Blood Flow', PRIEST, 4, -2, False, same(109)),
+    167: ('Blood Flow', PRIEST, 4, -2, False,
+          lambda L: [apply_if(SPLPROT_ALLY, 0, 'D2BLOOD'),
+                     dict(apply_if(SPLPROT_ENEMY, 0, 'D2PARAL'), save='spells')]),
     168: ('Cloak of Bravery', PRIEST, 4, -2, False, ITEM_SPELLS['ds2'][168][1]),
     169: ('Cloak of Fear', PRIEST, 4, -2, False,
           lambda L: [dict(buff(232, FIGHT, p1=1), res='D2FRIGHT')]),
@@ -1513,7 +1550,7 @@ DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
                  51: ('W', 40), 55: ('W', (0, 80)), 56: ('W', 120), 57: ('B', 160), 58: ('B', 80),
-                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 200: ('B', 720),
+                 67: ('W', (0, 40)), 68: ('W', (0, 80)), 183: ('A', 40), 200: ('B', 720),
                  203: ('B', 120), 208: ('W', (0, 80))})
 # DS2.EXE area templates (208 uses 55's template). Repeat the field effect while it lasts.
 DS2_WALL_THICKNESS.update({51: 80, 55: 60, 56: 12, 67: 8, 68: 8, 208: 60})
@@ -1773,7 +1810,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
             own = psi_defence_fx(sid)
         elif game == 'mons' and sid in MONS_PSI:
             # Even stat chance 0 lets roll 0 through. A resisted Blast only marks the defence payment.
-            own = [_state(PSI_HIT, 1)] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
+            own = [_psi_attack_mark()] if resisted else psi_defence_fx(sid, mons_resref(sid) + 'H')
         else:
             own = effects(lv)
         if detonate:
@@ -1800,7 +1837,13 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), 1 if at else lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, 1 if detonate else projectile_value(sid, min(lv, MAX_LEVEL), game, build))
+        if detonate:
+            projectile = 1
+        elif game == 'ds2' and at and sid in FIREBALL_MISSILES:
+            projectile = missile_ids()[8105] + 1
+        else:
+            projectile = projectile_value(sid, min(lv, MAX_LEVEL), game, build)
+        struct.pack_into('<H', ext, 0x26, projectile)   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -1903,14 +1946,22 @@ def write(ovr, strref, game='ds1'):
         rows.append(f'{value} {name}')
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
-    if game == 'ds1':
+    if game == 'ds2':
+        from translate.core import missile_name
+        for oid, index in missile_ids().items():
+            name = missile_name(oid)
+            rows.append(f'{index} {name}')
+            open(os.path.join(ovr, name + '.PRO'), 'wb').write(missile_pro(oid, name))
+            if oid != 8105:
+                open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, [], 1, index + 1))
+    elif game == 'ds1':
         for sid, (name, _, _) in DS1_FLIGHT.items():
             rows.append(f'{projectile_value(sid, 1) - 1} {name}')
             open(os.path.join(ovr, name + '.PRO'), 'wb').write(flight_pro(sid))
     open(os.path.join(ovr, 'projectl.ids'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w', encoding='utf-8', newline='\r\n').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w', encoding='utf-8', newline='\r\n').write(cgtable_2da())
-    for name in HIT_SOUNDS + (DS1_WEAPON_SOUNDS if game == 'ds1' else []):
+    for name in HIT_SOUNDS + WEAPON_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     if game == 'ds1':
         with open(os.path.join(ovr, 'DSSHRAP.SPL'), 'wb') as f:
@@ -1960,9 +2011,9 @@ DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'S
 # hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
 # HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
 HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
-# DSUN.EXE 0x58A44 skips sound 7 on a hit. No separate impact cue in the damage path.
+# DSUN.EXE skips the miss cue on a hit (DS1 0x58A44 sound 7, DS2 0x5D157 sound 99).
 # GemRB requests piercing, slashing, crushing and missile hits by armor level (0..3).
-DS1_WEAPON_SOUNDS = [f'HIT_0{kind}{armor}' for kind in range(1, 5) for armor in 'ABCD']
+WEAPON_SOUNDS = [f'HIT_0{kind}{armor}' for kind in range(1, 5) for armor in 'ABCD']
 
 
 def damage_2da():
@@ -2268,9 +2319,9 @@ def selftest_ds2():
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
     # the party book's DS1 namesakes (ds2-default-party-priest-books, ds2-level1-priest-spell-effects): the same
-    # effects at every level. Curse 117 stays DS2 Cursed 22 (to hit + saves) unlike DS1's to-hit-only Cursed 12;
+    # effects at every level, including Curse 117 (DS2 Cursed 22 and DS1 Cursed 12 both affect only to-hit).
     # Shillelagh 127 uses DS2's DI06975 instead of DS1's DI30024 (checked below).
-    for d2, d1 in ((118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
+    for d2, d1 in ((117, 71), (118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
     sh2 = parse(spl(127, 1, 2, 'ds2'))[2]
@@ -2392,6 +2443,8 @@ def selftest_ds2_walls(cat):
         t = ds2_template(exe, resource, 131)
         angle = round(2 * math.degrees(math.atan2(t['w'], 2 * t['l'])))
         stench = fields(131, 5)
+        if stench[5:7] != (TICKS_PER_ROUND, ds2_template_rounds(t, 5)):
+            bad.append(f'ds2 Channel Stench: delay/count {stench[5:7]} vs DS2.EXE template {t}')
         if t['shape'] != 2 or stench[4] != explosion_radius('C', ds2_template_shape(t, 5)[1]) or stench[-1] != angle:
             bad.append(f'ds2 Channel Stench: projectile {stench} vs DS2.EXE template {t}')
     # name, target type, ext flags, trigger (along the facing), explosion radius (across), Delay, count, cone
@@ -2492,14 +2545,14 @@ def selftest():
     check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death (its hit SPL DSPS170H)',
           [(e['op'], e['p1'], e['p2'], e['save']) for e in subs['DSPS170H']] == [(17, 20, 2, 'poison')])
     _k, _l, heads = parse(spl(164, 1, 2, 'psi'))
-    fx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    fx = [e for e in heads[0][2] if e['op'] in (318, 326)]
     check('Ego Whip: the defence chain (mark, hub on D 0, bridges D 1..40, the hit at the caster-stat chance)',
-          [(e['op'], e['p2'], e['res']) for e in fx[:3]] == [(282, PSI_HIT - SCRIPTING_STATE1, ''),
+          [(e['op'], e['p2'], e['res']) for e in fx[:3]] == [(318, PSI_HIT, ''),
                                                             (326, SPLPROT_DEF_EQ, 'DSPDEF'), (326, SPLPROT_DEF_EQ, 'DSPDB01')]
           and len(fx) == 3 + PSI_DMAX and fx[-1]['res'] == 'DSPS164H'
           and struct.unpack_from('<BB', feature(psi_defence_fx(164)[-1], 1), 0x12) == (PSI_LAND, 100))
     _k, _l, heads = parse(spl(300, 1, 2, 'mons', 'ds2'))
-    mfx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    mfx = [e for e in heads[0][2] if e['op'] in (318, 326)]
     check('DS2 Psionic Blast (DSMN300): the same defence chain, its hit DSMN300H (Paralyzed, not on the outer SPL)',
           [(e['op'], e['p2'], e['res']) for e in mfx] == [(e['op'], e['p2'], e['res']) for e in fx[:-1]]
           + [(326, SPLPROT_ANY, 'DSMN300H')] and not any(e['op'] == 175 for e in heads[0][2]))

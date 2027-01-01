@@ -110,13 +110,21 @@ def ChooseElements():
 	if not GemRB.HasResource("dselem", RES_2DA):
 		return
 	import DSLevelUp, DSRecord
+	def initialize(pc, bit):
+		# Save even a ranger's choice before the first slot opens. Treat every
+		# current page as newly opened, keeping known spells on import/reload.
+		GemRB.SetGlobal(_ELEMENT_VAR % pc, "GLOBAL", bit)
+		members = DSLevelUp.Members(pc)
+		pages = PriestPages(pc, [dict(m, level=0) for m in members], [m["level"] for m in members])
+		LearnPriestPages(pc, pages, bit)
+
 	pending = []
 	for pc in range(1, GemRB.GetPartySize() + 1):
-		if not any(m["row"] in ("CLERIC", "DRUID") for m in DSLevelUp.Members(pc)):
+		if not any(m["row"] in ("CLERIC", "DRUID", "RANGER") for m in DSLevelUp.Members(pc)):
 			continue
 		bit = PriestElement(pc)
 		if bit:
-			GemRB.SetGlobal(_ELEMENT_VAR % pc, "GLOBAL", bit)
+			initialize(pc, bit)
 		else:
 			pending.append(pc)
 	if not pending:
@@ -127,7 +135,7 @@ def ChooseElements():
 		title.SetText("Choose an element for %d. %s" % (pc, GemRB.GetPlayerName(pc, 0)))
 
 	def choose(value):
-		GemRB.SetGlobal(_ELEMENT_VAR % pending.pop(0), "GLOBAL", value)
+		initialize(pending.pop(0), value)
 		if pending:
 			prompt()
 		else:
