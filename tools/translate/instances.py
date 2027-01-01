@@ -1267,6 +1267,37 @@ def add_id_blocks(src, oids):
     return added
 
 
+def drummer_speaker_creates(text):
+    """Run the speaker's TRANSFORM inline in G0590001's attack response. Its own override
+    would queue behind the whole response, including the orders for DS248.
+    Match exact placements after mark_speakers has generalized id tests.
+    """
+    create = re.compile(r'ActionOverride\("(DS32[2-5](?:_\d+)?)",'
+                        r'(CreateCreatureObjectOffset\("D1C00248",Myself,\[0\.0\]\))\)')
+
+    def split(match):
+        conditions, actions = match.groups()
+        # Only s1 orders an attack. The surrender response (s6) also waits
+        # for replacements but sends them to their saved locations.
+        if 'SmallWait(2)' not in actions or 'ActionOverride("DS248",Attack(Player1))' not in actions:
+            return match[0]
+        variants, excluded = [], []
+        for m in create.finditer(actions):
+            test = f'Name("{m[1]}",Myself)'
+            # Leave the other overrides intact. Only present actors create.
+            direct = actions.replace(m[0], m[2])
+            variants.append(f'  IF ~{test}\n{conditions}~ THEN DO ~{direct}~ EXIT')
+            excluded.append('!' + test)
+        if not variants:
+            return match[0]
+        # A speaker outside this set still runs the original response.
+        guard = '\n'.join(excluded)
+        variants.append(f'  IF ~{guard}\n{conditions}~ THEN DO ~{actions}~ EXIT')
+        return '\n'.join(variants)
+
+    return re.sub(r'^  IF ~([^~]*)~ THEN DO ~([^~]*)~ EXIT', split, text, flags=re.M)
+
+
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
     copy counts and near culls read (COUNT_READ), sweeps, objects whose mark the dialogs read, (area,
@@ -1291,6 +1322,8 @@ def _expand_chunk(args):
             sweeps |= more
         if kind == 'd':
             n, ids = mark_speakers(n, marks)
+            if core.GAME == 'ds1' and stem == 'G0590001':
+                n = drummer_speaker_creates(n)
             marked |= ids
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
@@ -1415,9 +1448,9 @@ DROP_DEATH = re.compile(r'GlobalsGT\("SPRITE_IS_DEADDS(\d+)","(DH\d+_\d+_\1)"\)'
 ITEM_DROP = re.compile(r'CreateCreatureObjectOffset\("D1I\d+","DS(\d+)",\[')
 
 
-def copy_death_drops(text, names):
-    """Give a renamed creature its own single-block 2976 drop and inactive sync, like a placed copy.
-    Return also the shared DH counters to credit when forwarding, so the base drops nothing for it."""
+def copy_death_actions(text, names):
+    """Give a renamed creature its own single-block 2976 corpse action and inactive sync.
+    Credit shared DH counters when forwarding so the base does not repeat the action."""
     copies = collections.defaultdict(list)
     for oid, name in sorted(names):
         copies[oid].append(name)
@@ -1425,9 +1458,14 @@ def copy_death_drops(text, names):
     for block in LOOP_BLOCK.finditer(text):
         guard, actions = block.groups()
         match = DROP_DEATH.search(guard)
-        if not match or 'Global("TU2976"' not in guard or match[1] not in ITEM_DROP.findall(actions):
+        if not match or 'Global("TU2976"' not in guard:
             continue
         oid, dh = int(match[1]), match[2]
+        # GPL 322@0085 GETXY(gname[6]), GOXY(..., name(-501)): only this
+        # walk is known to target the corpse rather than a fixed object.
+        corpse_walk = dh == 'DH322_1_367' and 'ActionOverride("DS501",MoveToObject("DS367"))' in actions
+        if not corpse_walk and match[1] not in ITEM_DROP.findall(actions):
+            continue
         if oid not in copies or 'SetGlobal("PU2976_' in actions:
             continue
         credit[oid].append(dh)
@@ -1485,7 +1523,7 @@ def forward_copy_deaths(src, areas):
         credit = {}
         if core.GAME == 'ds2' and 'GlobalsGT("SPRITE_IS_DEADDS' in t and '"TU2976"' in t:
             before = t.count('\n')
-            t, credit = copy_death_drops(t, names)
+            t, credit = copy_death_actions(t, names)
             added += t.count('\n') - before
         blocks = death_forward_blocks(names, credit)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:

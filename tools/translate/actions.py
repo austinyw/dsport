@@ -2614,6 +2614,10 @@ def _map_action(ins, env, chunk, ctx):
                     env['_voucher_to'] = who        # GPL 76@0x1d98 sets the quantity of this copy next
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+        if acts and (C.GAME, chunk, oid) == ('ds1', 1010, 259):
+            # MAS 10 replaces the Fields serf. His old FOLLOW would block the new
+            # copy's NOORDERS farewell (GPL 130@04ca) in White Sands.
+            acts.insert(0, f'SetGlobal("{C.order_var(oid)}","GLOBAL",0)')
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
@@ -3153,12 +3157,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
