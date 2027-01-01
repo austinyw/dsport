@@ -359,13 +359,64 @@ POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
 FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
 
 
+# DS2 SPIN -> (hit OJFF, BVOC), including template objects. Cross-checked against
+# RESOURCE.GFF and DSUN.EXE below. Absent fields (-1 and 0xff) stay absent.
+DS2_HIT_FX = {
+    1: (None, 10), 2: (8406, 109), 3: (8300, 9), 4: (8204, 200), 5: (8302, 124),
+    6: (8309, 59), 7: (8301, 59), 8: (8411, 219), 9: (8002, 98), 10: (8301, 59),
+    11: (8218, 20), 12: (8407, 125), 13: (8302, 59), 14: (None, 59), 15: (8406, 8),
+    16: (8407, 125), 17: (8300, 63), 18: (8305, 59), 19: (8200, 62), 20: (8309, 223),
+    21: (8301, 9), 22: (8302, 222), 23: (8307, 219), 24: (8309, 9), 25: (8421, 63),
+    26: (None, 223), 27: (8002, None), 28: (8405, 110), 29: (8208, None), 30: (8308, 10),
+    31: (8302, None), 32: (8302, 223), 33: (8210, 109), 34: (8212, 8), 35: (8300, 10),
+    36: (8301, 9), 37: (8308, 110), 38: (None, 223), 39: (8221, 157), 40: (8302, 220),
+    41: (8302, 223), 42: (8217, 149), 43: (None, 135), 44: (8412, 110), 45: (8305, 12),
+    46: (None, 12), 47: (None, 10), 50: (8300, 223), 51: (8407, 63), 53: (8301, 128),
+    54: (8213, 62), 55: (8419, 135), 56: (8420, 208), 57: (8302, 12), 58: (8300, 219),
+    59: (8420, 110), 60: (8300, 12), 61: (8308, 8), 62: (8302, 12), 63: (8302, 63),
+    64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8),
+    70: (8210, 110), 74: (8410, 10), 76: (8308, 108), 84: (8405, 110), 91: (8422, 124),
+    94: (8427, 8), 101: (8415, 12), 105: (8219, 183), 106: (8209, 8), 116: (8301, 9),
+    117: (8305, 110), 118: (8309, 59), 119: (8300, 110), 120: (8308, 219), 121: (8301, None),
+    122: (8204, 62), 123: (8301, 9), 124: (8308, 9), 125: (8302, 110), 126: (8301, 9),
+    127: (None, None), 128: (8301, 9), 129: (8215, 9), 130: (8301, 9), 131: (8416, 63),
+    132: (8302, 9), 133: (8300, None), 134: (None, 12), 135: (None, 10), 136: (8302, 110),
+    137: (8302, 223), 138: (8000, 59), 139: (8301, 9), 140: (8301, 9), 141: (8410, 110),
+    142: (8220, 10), 143: (8214, 160), 144: (8208, None), 145: (None, None), 146: (8407, 63),
+    147: (8307, 9), 148: (8300, 180), 149: (8307, 9), 150: (8300, 180), 151: (8002, None),
+    152: (None, 160), 153: (None, None), 154: (8301, 9), 155: (8404, 71), 156: (8308, 59),
+    157: (8301, 9), 158: (8307, 9), 159: (8012, 110), 160: (8307, 59), 161: (8300, 124),
+    162: (8424, 71), 163: (8202, 8), 164: (8309, 10), 165: (8300, 227), 166: (8305, 12),
+    167: (8308, 160), 168: (8307, 9), 169: (8307, 12), 170: (8213, 128), 171: (8309, 59),
+    172: (8308, 183), 173: (8308, 110), 174: (8403, 124), 175: (8308, 11), 176: (8307, 59),
+    177: (8302, 56), 178: (None, 135), 179: (8307, 59), 180: (8300, 18), 181: (8419, 135),
+    182: (8304, 208), 183: (8301, 9), 184: (8220, 9), 185: (8301, 9), 186: (8304, 10),
+    187: (8003, 5), 188: (None, 59), 189: (8404, 13), 190: (8300, None), 191: (8300, 135),
+    192: (8300, 131), 193: (8300, 208), 194: (8305, 5), 195: (8307, 59), 196: (8416, 180),
+    197: (None, None), 198: (8305, 12), 199: (8406, None), 200: (8413, None), 201: (8301, 59),
+    202: (8409, 63), 203: (8309, 125), 204: (8309, 9), 205: (8219, 179), 206: (8403, 124),
+    207: (8403, 128), 208: (8419, 135), 209: (8432, 110), 210: (8207, 109), 211: (8309, 59),
+    212: (8012, 183), 213: (None, 5), 214: (None, None), 215: (8425, 128), 216: (8309, 59),
+    217: (8302, 149), 218: (8300, 118), 219: (8300, 135), 220: (8300, 131), 221: (8300, 208),
+    222: (8300, 227), 223: (8419, 109), 224: (8403, 5), 225: (8309, 59), 226: (8219, 18),
+    227: (8403, 118), 228: (8209, 109), 229: (3027, None), 230: (3029, None), 231: (3030, None),
+}
+
+
 def hit_fx_name(oid):
     return f'D1E{oid:05d}'   # translate.core.effect_name: the one-shot BAM sprites.effect_bam writes in Stage A
 
 
 def hit_effects(sid, game='ds1'):
-    """DS1's hit visual (opcode 215, played once at the target) and hit sound (opcode 174), before the
-    damage so a killing hit still shows them; no save. DS2 SPLs get none yet (D1E/D1S are DS1 resources)."""
+    """Play the target visual and sound before damage so a killing hit still shows them. No save."""
+    if game == 'ds2' and sid in DS2_HIT_FX:
+        oid, snd = DS2_HIT_FX[sid]
+        fx = []
+        if oid is not None:
+            fx.append(dict(op=215, p1=0, p2=0, timing=1, dur=0, res=f'D2E{oid:05d}'))
+        if snd is not None:
+            fx.append(dict(op=174, p1=0, p2=0, timing=1, dur=0, res=f'D2S{snd:03d}'))
+        return fx
     if game != 'ds1' or sid not in HIT_FX and sid not in ITEM_HIT_FX:
         return []
     oid, snd = HIT_FX.get(sid) or ITEM_HIT_FX[sid]
@@ -1645,7 +1696,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
             fx = [feature(dict(op=op, res=res, p1=0, p2=mode, timing=1, dur=0, resist=NO_RESIST), level)
                   for op, res, mode in [(146, 'DSSHRAP', 1), (82, 'DSDETON', 3)]]
         else:
-            fx = [feature(e, level) for e in hit_effects(sid, build) + own]
+            # DS2 also builds DS1 psionics, whose ids can overlap DS2 spells.
+            hit = [] if build == 'ds2' and game != 'ds2' else hit_effects(sid, build)
+            fx = [feature(e, level) for e in hit + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
@@ -2013,6 +2066,14 @@ def selftest_ds2_exe():
         resource = open(game_file(paths.DS2_DATA, 'RESOURCE.GFF'), 'rb').read()
     except (OSError, AttributeError):
         return bad                                        # no DS2 install
+    for sid, expected in DS2_HIT_FX.items():
+        offset = DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1)
+        oid, snd, index = struct.unpack_from('<hBb', resource, offset + 0x14)
+        if oid == -1 and index >= 0:
+            oid, = struct.unpack_from('<h', exe, DS2_AOE_TABLE + DS2_AOE_ROW * index + 3)
+        actual = (None if oid == -1 else oid, None if snd == 255 else snd)
+        if actual != expected:
+            bad.append(f'ds2 {sid}: hit {expected} vs data {actual}')
     start = 0x5200 + 0x41F10 + 0x7D3 + 115
     if exe[start:start + 116] != DS2_SPHERES:
         bad.append('DS2 priest sphere table differs from DSUN.EXE')
@@ -2054,9 +2115,15 @@ def selftest_ds2():
     import re
     bad = []
     cat = ds2_catalogue()
+    if DS2_HIT_FX.keys() != DS2_SPELLS.keys():
+        bad.append('DS2 hit table differs from spell list')
+    expected = {9: [(215, 'D2E08002'), (174, 'D2S098')], 28: [(215, 'D2E08405'), (174, 'D2S110')],
+                44: [(215, 'D2E08412'), (174, 'D2S110')]}
     for sid, (name, kind, level, rng, levelled, effects) in DS2_SPELLS.items():
         b = spl(sid, 1, 2, 'ds2')
         k, lv, heads = parse(b)
+        if sid in expected and any([(e['op'], e['res']) for e in h[5]] != expected[sid] for h in heads):
+            bad.append(f'ds2 {name}: wrong hit visual or sound')
         if (k, lv) != (kind, level) or cat[sid][0] != str(level):
             bad.append(f'ds2 {sid} {name}: level {lv} vs catalogue {cat[sid][0]}')
         m = re.fullmatch(r'(\d+)d(\d+)', cat[sid][1])     # fixed dice: the first damage feature rolls them
@@ -2125,9 +2192,12 @@ def selftest_ds2():
     ac = [(DS2_SPELLS[130][5](L)[0]['p1'], DS2_SPELLS[153][5](L)[0]['p1']) for L in (1, 4, 7, 8)]
     if ac != [(6, 5), (5, 5), (5, 5), (4, 4)]:
         bad.append(f'ds2 Barkskin and Magic Vestment AC {ac}')
-    # Compare Ice Storm with both headers indexed into the same projectl.ids.
-    kind, level, heads = parse(spl(46, 1, 2, build='ds2'))
-    if parse(spl(44, 1, 2, 'ds2')) != (kind, level, [h[:5] + ([],) for h in heads]):
+    # Compare Ice Storm mechanics with the same projectl.ids and game-specific hit FX.
+    def mechanics(b):
+        kind, level, heads = parse(b)
+        return kind, level, [h[:5] for h in heads]
+
+    if mechanics(spl(44, 1, 2, 'ds2')) != mechanics(spl(46, 1, 2, build='ds2')):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
     used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
