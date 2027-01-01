@@ -58,7 +58,7 @@ RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{
 
 
 def expand_line(line, counts):
-    if line.endswith((CULLED, ' // range target')) or OWN_CELL.match(line):
+    if line.endswith((CULLED, ' // range target', ' // current copy')) or OWN_CELL.match(line):
         return [line]
     for new, pat in RENAME_COPIES:
         if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
@@ -230,6 +230,10 @@ def _impossible_hunt(part):
             required.add(test)
     opposite = {t[1:] if t.startswith('!') else '!' + t for t in required}
     return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
+
+
+_FLAG_RESET_PAIR = re.compile(
+    r'(?m)^    SetGlobal\("(L\d{3}F\d{2})","GLOBAL",0\)\n(?=    SetGlobal\("\1","GLOBAL",1\)$)')
 
 
 def _tyr_followers(part):
@@ -447,7 +451,10 @@ def _factor_baf(text, counts, stem):
             for vi in sorted(masks):
                 out.append(f'    SetGlobal("{var_prefix}{vi}","{scope}",{masks[vi]})')
         out.append(end_line)
-    return '\n'.join(out)
+    text = '\n'.join(out)
+    # DS2 camp fight-over: factoring out the attack makes two writes adjacent
+    # after bafbuild.drop_dead_sets. Keep both until the atom masks are fixed.
+    return _FLAG_RESET_PAIR.sub('', text) if core.GAME == 'ds2' else text
 
 
 SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
@@ -940,6 +947,29 @@ def walker_copies(text, stem, placed, made):
     return ''.join(x if x.endswith('\n') else x + '\n' for x in out), walkers
 
 
+def hitter_copies(text, counts):
+    """Remember which corpse handed off the resume point. A location alone cannot target
+    GetStat, ForceAIScript or Attack. lostpass also translates Name for its stand-in."""
+    def expand(m):
+        block = m[0]
+        mark = re.search(r'(Note|Dying)Hitter\((\d+),(\w+)\)', block)
+        if not mark:
+            return block
+        mode, oid, pc = mark.groups()
+        count = counts.get(int(oid), 1)
+        if count == 1:
+            return block.replace(f'    {mark[0]}\n', '') if mode == 'Note' else block.replace(mark[0], f'LastHitter("DS{oid}")')
+        out = []
+        for k in range(1, count + 1):
+            name = f'"{_name(oid, k)}"'
+            which = f'Global("{pc}K","GLOBAL",{k})'
+            guard, value = (f'Name({name},Myself)', 'Set' + which) if mode == 'Note' else (which, f'LastHitter({name})')
+            out.append(block.replace('IF\n', f'IF\n  {guard}\n', 1).replace(mark[0], value))
+        return '\n\n'.join(out)
+
+    return LOOP_BLOCK.sub(expand, text)
+
+
 def _grate_attack(text, actor):
     """GPL 313@0988. Only the attacked grate can resume the roll. On death
     its area inherits that copy's pending work, including its picture target.
@@ -980,6 +1010,8 @@ def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None
         if loops:
             text = visit_copies(text, loops, names)
             here = {o: c for o, c in counts.items() if o not in loops}      # its orders are to the copy at hand
+    if 'DyingHitter(' in text or 'NoteHitter(' in text:
+        text = hitter_copies(text, counts)
     text = name_created_copies(text, here, kind, placed)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(ring_walks(text), counts, stem) if kind == 'baf' else text
@@ -1457,6 +1489,14 @@ def _expand_chunk(args):
             if core.GAME == 'ds1' and stem == 'G0590001':
                 n = drummer_speaker_creates(n)
             marked |= ids
+            if stem == 'G2160001' and 'D1RG0E' in areas:
+                # Keep the positive placement test for dlgportraits. A guide
+                # still occupies a 129 slot but answers as 141 until he returns.
+                import objid
+                mark = 'Global("DSOID","LOCALS",129)'
+                current = f'CheckStat(Myself,129,{objid.STAT})'
+                n = n.replace('!' + mark, '!' + current).replace(mark, mark + '\n    ' + current)
+                n = n.replace('Name("DS141",Myself)', f'CheckStat(Myself,141,{objid.STAT})')
         if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
             n = hold_order(n)
         if n != original:
