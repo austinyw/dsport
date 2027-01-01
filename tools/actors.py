@@ -725,8 +725,9 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            # DS2: an object that toggles rests on its SCMD's frame, not always the first (3220: the pedestal without a bust)
-            pics = doors.scenery_frames(self.g, oid) if self.g.ds2 else None
+            # Empty pedestal and unpulled lever. Other objects (e.g. fan 1302)
+            # can use frame zero for animation even with two SCMD states.
+            pics = doors.scenery_frames(self.g, oid) if self.g.ds2 and oid in (3220, 5878) else None
             rest, rhx, rhy = pics[1] if pics else (0, xo, yo)
             if rest:
                 xo, yo = rhx, rhy
