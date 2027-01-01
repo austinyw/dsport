@@ -686,6 +686,8 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         for state in out:
             for transition in state['trans']:
                 if transition['next'] is None:
+                    state['text'] = state['text'].replace(
+                        'Feel free to continue playing the game.', 'Continue to the main menu.')
                     transition['actions'].append('TextScreen("DSEND")')
     return out
 
