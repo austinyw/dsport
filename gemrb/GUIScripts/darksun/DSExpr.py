@@ -370,6 +370,26 @@ def _near(*args):
 	return min((_distance(a, b) for b in bs), default=ABSENT)
 
 
+def _grate(source, oid, *geometry):
+	"""GPL 15: select the grate within RANGE < 3 before the movement handler resumes."""
+	walker = _objects(source, *geometry)
+	if not walker:
+		return ABSENT
+	# Cellmap and bafbuild.own_count_blocks both number copies in ETAB order.
+	distance, copy = min(((_distance(walker[0][0], cell), i)
+		for i, cell in enumerate(_cells("O%d" % oid))), default=(ABSENT, -1))
+	if distance < 3:
+		whose, flags = "C7_%d" % oid, "F7_%d" % oid
+		old = GemRB.GetGameVar(whose)
+		if old and old != copy + 1:
+			# Save even a change made since the last info point script pass.
+			GemRB.SetGlobal("%s_%d" % (flags, old - 1), "GLOBAL", GemRB.GetGameVar(flags))
+			GemRB.SetGlobal(flags, "GLOBAL", GemRB.GetGameVar("%s_%d" % (flags, copy)))
+		# As on first LOOK, keep any initial flags until there is an owner.
+		GemRB.SetGlobal(whose, "GLOBAL", copy + 1)
+	return distance
+
+
 def _blocked():
 	"""The cells that block sight now: GMAP 0x80, and the shut doors."""
 	out = set()
@@ -1346,6 +1366,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
+	"grate": _grate,
 	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "graze": _graze, "each": _each, "chain": _chain, "called": _called, "alarm": _alarm, "rise": _rise, "reroll": _reroll,
 }
 
