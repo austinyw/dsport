@@ -2102,7 +2102,7 @@ class InitBuilder:
         """Task ds2-bcs-size-remaining: at a split, the path's actions so far become one prefix (a placeholder),
         instead of being copied into every block below the split (D2RG3E's init: 46 of a unit's 27 + side
         blocks repeated the same ActionOverride/Activate lines). `resolve_prefixes` decides after the walk.
-        DestroySelf lines stay with the path: order_actions puts them last in its block either way."""
+        DestroySelf lines normally stay with the path. A removal before a replacement must travel with it."""
         if not self.side_ifs or self.side_ret is not None or self.pc in ONE_PASS:   # side_walk parts what a path has done
             return actions
         # instances.py expands multi-instance Attack/DestroySelf overrides, ChangeEnemyAlly/Specifics and doors
@@ -2115,6 +2115,16 @@ class InitBuilder:
         stay = [a.startswith(('//', self.PREFIX)) or not (a in self.resets or 'DestroySelf()' in a
                                                            or DEFER_DIRECT.match(a) or DEFER_OVERRIDE.match(a))
                 for a in actions]
+        # GPL 211@0192 removes the old Verini before cloning the hall guards.
+        # Leaving the removals below the GF460 split lets instances.py sweep
+        # the new guards on the next pass. Keep the pair visible to order_actions.
+        if self.ctx.game == 'ds2' and self.rid == 0x3E:
+            for oid in (128, 129):
+                removal = f'ActionOverride("DS{oid}",DestroySelf())'
+                if removal in actions:
+                    i = actions.index(removal)
+                    if any(b.startswith(f'CreateCreature("D1C{oid:05d}",') for b in actions[i + 1:]):
+                        stay[i] = True
         def named(a):
             return set(re.findall(r'"([^"]+)"', a)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
         names = set()
