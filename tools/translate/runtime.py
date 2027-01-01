@@ -270,6 +270,10 @@ class _Encoder:
         # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
         # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         source = self.source(a, b, refs)
+        # GPL 15@0248/025e: SET_OTHER(gname[8]) uses the RANGE winner's
+        # field 7 in GPL 9, even if the last LOOK was on another grate.
+        if C.GAME == 'ds2' and self.chunk == 15 and ins.name == 'RANGE' and refs[1] in ('"DS3090"', '"DS3091"'):
+            return f'grate({source},{refs[1][3:-1]},{self.geometry()})'
         # The dying rock's check for the summoned 208 matches _damage_actions.
         if C.GAME == 'ds2' and refs[1] == '"DS208"' and re.fullmatch(r'of\(e\(50(?:3[5-9]|4[01])\)\)', source):
             target = f'of(o({self.point(refs[1])},{refs[1][1:-1]}))'
@@ -636,7 +640,13 @@ def orders(x, y, actions, env, chunk, ctx, region=None):
     when None) -> actions, or None. The area runs them right after this one."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        text = f'pt({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region if region is None else region)})'
+        cx, cy = _coord(enc, x), _coord(enc, y)
+        # GPL 197@0682, from the lower city's west gate (4,50). DSUN backs
+        # along the line from either blocked goal to (26,56). GemRB can
+        # instead walk around to the far side of the wall for (47,56).
+        if (C.GAME, ctx.region, chunk, cx, cy) == ('ds2', 61, 197, 'g(L197N01)', 'g(L197N04)'):
+            cx = f'if(land(eq({cy},56),pick({cx},35,1,47,1,0)),26,{cx})'
+        text = f'pt({cx},{cy},{enc.corners(ctx.region if region is None else region)})'
     except _No:
         return None
     return _call(enc, '|'.join([text, *actions]), ctx)

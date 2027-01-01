@@ -762,6 +762,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         with open(os.path.join(src, 'baf', spells.MISSILE_CASTER + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(spells.MISSILE_CASTER_BAF)
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
+        for name, oid, _ in spells.DS1_FLIGHT.values():
+            with open(os.path.join(bino, name + '.BAM'), 'wb') as f:
+                f.write(sprites.spell_flight_bam(g.objex, oid, g.world_pal))
+        for oid, _ in spells.DS1_CAST.values():
+            with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
+                f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
         for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
@@ -960,6 +966,16 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
+    if lay.name in ('ds1', 'ds2'):
+        # The demo omits both channels. GemRB leaves missing channels silent even
+        # with SFX at 100. Match shared/sndchann.2da for op 174 and PRO sounds.
+        channel_path = os.path.join(lay.ovr, 'sndchann.2da')
+        with open(channel_path, encoding='ascii') as channels:
+            rows = channels.read().split('#', 1)[0].rstrip()
+        with open(channel_path, 'w', encoding='ascii', newline='\r\n') as channels:
+            channels.write(rows + '\nHITS        100\n')
+            if lay.name == 'ds1':
+                channels.write('MISSILE     100\n')
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
     # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
     # port writes every playlist it uses (audio stage)
@@ -1050,6 +1066,17 @@ def compile_game(lay=paths.DS1):
         import dscombat
         sgame = 'ds2' if lay.name == 'ds2' else 'ds1'
         timed_encounters.copies(sgame, lay.ovr, strref)
+        if sgame == 'ds1':
+            # REQUEST 14 only. Copy after script and name resolution so the fighters
+            # keep their AI, inventory and death variables, including both sligs.
+            for oid, ref in actions.BOUT_CRE.items():
+                source = os.path.join(lay.ovr, cre_name(oid) + '.CRE')
+                if os.path.exists(source):  # partial builds can omit the arena
+                    with open(source, 'rb') as f:
+                        fighter = bytearray(f.read())
+                    fighter[0x10] |= 0x02  # MC_REMOVE_CORPSE
+                    with open(os.path.join(lay.ovr, ref + '.CRE'), 'wb') as f:
+                        f.write(fighter)
         assert open(dscombat.out_path(sgame), encoding='utf-8').read() == dscombat.baf(sgame), \
             'DSCOMBAT.baf is stale: run tools/dscombat.py'
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)

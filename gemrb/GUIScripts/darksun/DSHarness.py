@@ -940,6 +940,8 @@ def Aim(cur, now):
 	# up to one window size. Farther is a view that edge-scrolled to the area's edge, not a leave point.
 	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" and cur.get("aim") != "view" else [0, 0]
 	extra = {"leave": lv} if any(lv) and abs(lv[0]) < w and abs(lv[1]) < h else {}
+	if cur.get("double"):
+		extra["clicks"] = 2
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
 	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
@@ -1165,8 +1167,7 @@ def Eval(lines):
 		# Range() measures from the trigger's owner (the speaker), which EvaluateString can't be (area
 		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds, as the
 		# talker is beside the speaker (core.range_formula assumes the same); only a named creature that is not
-		# in the area is out of range (_speaker_range). The engine still decides which state really opens; a
-		# wrong guess shows as a trace var mismatch.
+		# in the area is out of range (_speaker_range). For replies Options checks the actual menu instead.
 		lines = [_RANGE.sub(_speaker_range, ln) for ln in lines]
 		# Global(..,"LOCALS",..) reads the trigger owner's (the speaker's) variables, but the area's here:
 		# read the speaker's and put in the result.
@@ -1417,16 +1418,17 @@ def HookDialogStarted():
 def HelperRoot():
 	"""A dialog starts: is its first page a helper page (IsHelper)? The engine passes it before the next Tick, and what
 	it did may have changed the root conditions, so they are asked now, right after the engine asked them."""
-	S.pop("helper_root", None)
+	S["helper_roots"] = {}
 	steps, i = S["sc"].get("steps", []), S.get("step", -1)
 	cur = steps[i] if 0 <= i < len(steps) else {}
 	if S.get("talk_wait"):
-		name = StepDialog(cur)
-		d = Dlg(name)
-		if d and any(d["states"][lb].get("helper") for lb in d["roots"]):
-			lb = Root(d)
-			if IsHelper(name, lb):
-				S["helper_root"] = lb
+		# The numbered log marker is written after this callback. Keep roots by candidate.
+		for name in DialogNames(cur):
+			d = Dlg(name)
+			if d and any(d["states"][lb].get("helper") for lb in d["roots"]):
+				lb = Root(d)
+				if IsHelper(name, lb):
+					S["helper_roots"][name] = lb
 
 
 def TrackDialogOpen():
@@ -1520,10 +1522,40 @@ def Dlg(name):
 	return S["sc"]["dialogs"].get(name.upper()) if name else None
 
 
+def OfferedReplies(trans):
+	"""Ask the dialog TextArea which transition indices it accepts. Binding a value calls
+	TextArea::UpdateState, which fires Select only for a listed option. Intercept that
+	event while probing or the first hit would immediately advance the conversation."""
+	ta = GemRB.GetView("MsgSys", 0)
+	offered = set()  # one binding can send Select more than once
+
+	def selected():
+		offered.add(GemRB.GetVar("DSHReply"))
+
+	ta.OnSelect(selected)
+	try:
+		for i, t in enumerate(trans):
+			if t["reply"] is not None:
+				ta.SetVarAssoc("DSHReply", i)
+	finally:
+		ta.SetVarAssoc("DSHReply", -1)  # clear the highlight
+		ta.SetVarAssoc("", -1)
+		# Keep real key and mouse choices working until the next page installs its own handler.
+		ta.OnSelect(lambda ctrl: GemRB.SetVar("DialogChoose", ctrl.Value))
+	return sorted(offered)
+
+
 def Options(dname, label):
 	"""Mirror DialogHandler GetDialogOptions: walk transitions from the last; collect true ones
 	with replies until the first true reply-less one (continue/end), which hides the rest."""
 	st = Dlg(dname)["states"][label]
+	if any(_RANGE.search(line) for t in st["trans"] if t["reply"] is not None for line in t["trigger"]):
+		opts = OfferedReplies(st["trans"])
+		# GetDialogOptions also records a reply-less transition in DialogOption when present.
+		cont = GemRB.GetVar("DialogOption")
+		if cont is None or not 0 <= cont < len(st["trans"]) or st["trans"][cont]["reply"] is not None:
+			cont = None
+		return opts, cont
 	opts, cont = [], None
 	for i in range(len(st["trans"]) - 1, -1, -1):
 		t = st["trans"][i]
@@ -1537,9 +1569,23 @@ def Options(dname, label):
 	return opts, cont
 
 
-def StepDialog(cur):
-	"""A dialog step's "or" may name what another build calls the same dialog: the first one this build has."""
-	return next((n for n in [cur.get("dlg"), *cur.get("or", ())] if n and Dlg(n)), cur.get("dlg"))
+def DialogNames(cur):
+	return [n.upper() for n in [cur.get("dlg"), *cur.get("or", ())] if n]
+
+
+def OpenDialogName(no):
+	"""Use check_step_dialogs' resource and marker pair before indexing any replies.
+	The DT trace can arrive a choice later, after two identical openings diverge."""
+	sc = S["sc"]
+	with open(os.path.join(DIR, "run.log"), encoding="utf-8", errors="replace") as f:
+		log = re.sub(sc["ansi_pattern"], "", f.read())
+	last = None
+	for resource, marker in re.findall(sc["dialog_pattern"], log, re.I):
+		if resource:
+			last = resource.upper()
+		elif int(marker) == no:
+			return last
+	return None
 
 
 def Root(d):
@@ -1596,8 +1642,7 @@ def Choose(ti):
 	# dialog. Flush first: a queued transition whose write already landed is matched before the reset,
 	# and one still queued writes after it (its actions run with this choice).
 	CheckEffects()
-	for name in {S["dlg"], *S.get("alts", ())}:
-		GemRB.SetGlobal("DT" + name, "GLOBAL", 0)
+	GemRB.SetGlobal("DT" + S["dlg"], "GLOBAL", 0)
 	GemRB.SetVar("DialogChoose", ti)
 	S["pending"] = (S["dlg"], S["state"], ti)
 	if t["next"] is None:
@@ -1626,17 +1671,9 @@ def CheckEffects(final=False):
 	# the newest queued transition the trace variable shows; actions run in order, so every
 	# earlier one has run too (ending a dialog flushes the last two in the same tick)
 	hit = None
-	alts = S.get("alts", ())   # a dialog step's "or": the first trace tells which of the dialogs is open
 	for j, (seq, dlg, want) in enumerate(q):
-		got = next((n for n in (alts if dlg in alts else (dlg,)) if GemRB.GetGameVar("DT" + n) == want), None)
-		if got:
+		if GemRB.GetGameVar("DT" + dlg) == want:
 			hit = j
-			if dlg in alts:
-				S["alts"] = alts = ()
-				if got != dlg:
-					Emit("note", msg="the open dialog is %s, not %s" % (got, dlg))
-					S["dlg"] = got if S["dlg"] == dlg else S["dlg"]
-					q[:] = [(s, got if d == dlg else d, w) for s, d, w in q]
 	if hit is None:
 		if final:
 			for seq, dlg, want in q:
@@ -1896,18 +1933,22 @@ def _Tick():
 			if not InDialog():
 				S["prev_open"] = False
 		elif InDialog():
+			import DSDialogUI
+			no = DSDialogUI.dialog_no
+			names = DialogNames(cur)
+			name = OpenDialogName(no) if cur.get("or") else cur.get("dlg")
+			if not name and cur.get("or") and now < S["deadline"]:
+				return  # the marker hasn't reached the run log yet
 			S["talk_wait"] = False
-			name = StepDialog(cur)
-			d = Dlg(name)
+			Emit("step_dialog", step=S["step"], no=no, want=names)
+			d = Dlg(name) if name and name.upper() in names else None
 			if not d:
+				S["dlg"], S["state"] = None, None
 				Emit("dialog_unknown", dlg=name)
 			else:
 				S["dlg"] = name.upper()
-				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
-				import DSDialogUI
-				S["dialog_no"] = DSDialogUI.dialog_no
-				Emit("step_dialog", step=S["step"], no=S["dialog_no"], want=list(S["alts"] or (S["dlg"],)))   # checked by harness.py
-				S["state"] = S.pop("helper_root", None) or Root(d)
+				S["dialog_no"] = no
+				S["state"] = S.get("helper_roots", {}).get(S["dlg"]) or Root(d)
 				if IsHelper(S["dlg"], S["state"]):
 					S["page_wait"] = now + 3.0
 				else:

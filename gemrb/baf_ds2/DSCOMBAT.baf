@@ -1277,6 +1277,37 @@ THEN
 END
 
 IF
+  HaveSpellRES("DSSP030")
+  !StateCheck(Myself,4096)
+  Allegiance(Myself,EVILCUTOFF)
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  Detect(NearestEnemyOf(Myself))
+  Detect([EVILCUTOFF])
+  HPGT([EVILCUTOFF],0)
+  !StateCheck([EVILCUTOFF],32768)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(NearestEnemyOf(Myself),30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player1,30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player2,30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player3,30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player4,30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player5,30)
+  NextTriggerObject([EVILCUTOFF])
+  !Range(Player6,30)
+THEN
+  RESPONSE #100
+    StopMoving()
+    SpellRES("DSSP030",[EVILCUTOFF])
+    SetGlobalTimer("DSCASTRD","LOCALS",6)
+    IncrementGlobal("DSC030","GLOBAL",1)
+END
+
+IF
   Difficulty(5)
   Global("DSFRUIT","LOCALS",0)
   Allegiance(Myself,EVILCUTOFF)
