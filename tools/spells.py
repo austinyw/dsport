@@ -403,7 +403,7 @@ DS2_HIT_FX = {
     46: (None, 12), 47: (None, 10), 50: (8300, 223), 51: (8407, 63), 53: (8301, 128),
     54: (8213, 62), 55: (8419, 135), 56: (8420, 208), 57: (8302, 12), 58: (8300, 219),
     59: (8420, 110), 60: (8300, 12), 61: (8308, 8), 62: (8302, 12), 63: (8302, 63),
-    64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8),
+    64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8), 69: (None, 223),
     70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108), 84: (8405, 110), 85: (None, 190),
     91: (8422, 124), 94: (8427, 8), 100: (8300, 180), 101: (8415, 12), 105: (8219, 183), 106: (8209, 8),
     116: (8301, 9),
@@ -662,11 +662,31 @@ def ds2_conjure(L):
                                     res=f'D2EL{L:02d}{k}', resist=NO_RESIST))
 
 
+# Opcode 282 indices. The weapon marks its wielder, Shell marks its caster,
+# and the adjustment marks which penalty is already in force (dscombat.shell_blocks).
+SHELL_WEAPON, SHELL, SHELL_PENALTY = 24, 25, 26  # IE_SCRIPTINGSTATE25..27 (180..182)
+SHELL_BONUSES = range(1, 5)  # DS2 item record +0x16
+
+
+def shell_subs():
+    out = {}
+    for bonus in SHELL_BONUSES:
+        for attacker in (False, True):
+            code = bonus + (4 if attacker else 0)
+            fx = [buff(282, ROUND, code, SHELL_PENALTY), buff(73, ROUND, -bonus)]
+            if attacker:
+                fx.append(buff(54, ROUND, -bonus))
+            out[f'D2AMS{code}'] = fx
+    out['D2AMS0'] = [dict(buff(321, 0, timing=1), res=r) for r in out]
+    return out
+
+
 def ds2_subs():
     """{resref: [effect]} of DS2 spell sub-spells cast by opcodes 146 and 326."""
     out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)],
            'D2BLOOD': [hp(2, 6, 0)],
            'D2PARAL': rolled(4, lambda k: cond(109, k * ROUND, None))}
+    out.update(shell_subs())
     out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
     out['D2FRIGHT'] = [cond(24, 3 * ROUND)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
@@ -748,6 +768,7 @@ DS2_SPELLS = {
     59: ('Cone of Cold', WIZARD, 5, 0, True, same(59)),
     63: ('Feeblemind', WIZARD, 5, 0, False, lambda L: [cond(76, 0, timing=1)]),          # until cured
     64: ('Hold Monster', WIZARD, 5, 0, True, lambda L: [cond(175, L * ROUND)]),          # hold, 1 round/level
+    69: ('Anti Magic Shell', WIZARD, 6, 1, True, lambda L: [buff(282, L * TURN, 1, SHELL)]),
     70: ('Chain Lightning', WIZARD, 6, 480, True,     # DS2 target 6: a cone of 40 a level (no chain)
          lambda L: [dmg(L, 6, kind='electricity', save='spells')]),
     74: ('Globe of Invulnerability', WIZARD, 6, -1, True,   # spells of level 1-4 (opcode 102 per level)
@@ -915,7 +936,7 @@ DS2_SPELLS = {
           lambda L: [cond(74, 7 * ROUND), apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, 'D2SUNRAY')]),
 }
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
-DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
+DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 69: 4, 74: 55, 91: 70,
            100: 10,
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
@@ -1053,7 +1074,7 @@ DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 131: lambda L: 3,
 DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lambda L: 10 * L,
                     222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
+DS2_SELF = {13, 14, 43, 69, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
 DS2_SELF_AREA = {183, 187}   # an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
@@ -1791,7 +1812,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
     table, area, _ = GAMES[game]
     detonate = game == 'psi' and sid == 139 and build == 'ds1' and not shrapnel
     name, kind, level, rng, levelled, effects = table[sid]
-    levels = [at] if at else range(1, MAX_LEVEL + 1) if levelled else [1]
+    # Shell first becomes learnable at 12 and lasts one turn per level up to the DS2 cap.
+    last = 15 if game == 'ds2' and sid == 69 else MAX_LEVEL
+    levels = [at] if at else range(1, last + 1) if levelled else [1]
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
@@ -2306,6 +2329,7 @@ def selftest_ds2():
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
         want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS | set(ds1import.SPELLS.values())
         want.update(DS2_PRIEST_BOOK)
+        want.add(69)  # preserver Training, page six
         want |= {73, 85, 100}  # charged items
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '

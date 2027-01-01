@@ -146,6 +146,10 @@ class Ids:
                     params.append((pm.group(1).lower(), pm.group(2), pm.group(3)))
                 if params is not None:
                     name = m.group(1).lower()
+                    # Explicit BAF alias for gen_ids' instant resref overload.
+                    # Keep ApplySpell(O,I) and queued ApplySpellRES on 160.
+                    if name == 'applyspell' and v == 414:
+                        out['applyspellinstant'] = (v, params, s)
                     if name in out and v >= 400 and [q[0] for q in out[name][1]] == ['s'] * 3:
                         del out[name]
                     out.setdefault(name, (v, params, s))

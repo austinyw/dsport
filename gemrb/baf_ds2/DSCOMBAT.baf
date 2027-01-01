@@ -33,6 +33,108 @@
 // seen a PC goes after the party without that (pursue_blocks). None of it while the area's init runs (DSINIT).
 
 IF
+  CheckStat(Myself,1,180)
+  CheckStat(Myself,1,181)
+  !CheckStat(Myself,5,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS5",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,1,180)
+  !CheckStat(Myself,1,181)
+  CheckStat(LastTargetedBy(Myself),1,181)
+  !CheckStat(Myself,1,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS1",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,2,180)
+  CheckStat(Myself,1,181)
+  !CheckStat(Myself,6,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS6",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,2,180)
+  !CheckStat(Myself,1,181)
+  CheckStat(LastTargetedBy(Myself),1,181)
+  !CheckStat(Myself,2,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS2",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,3,180)
+  CheckStat(Myself,1,181)
+  !CheckStat(Myself,7,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS7",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,3,180)
+  !CheckStat(Myself,1,181)
+  CheckStat(LastTargetedBy(Myself),1,181)
+  !CheckStat(Myself,3,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS3",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,4,180)
+  CheckStat(Myself,1,181)
+  !CheckStat(Myself,8,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS8",Myself)
+    Continue()
+END
+IF
+  CheckStat(Myself,4,180)
+  !CheckStat(Myself,1,181)
+  CheckStat(LastTargetedBy(Myself),1,181)
+  !CheckStat(Myself,4,182)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    ApplySpellInstant("D2AMS4",Myself)
+    Continue()
+END
+IF
+  CheckStatGT(Myself,0,182)
+  CheckStat(Myself,0,180)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    Continue()
+END
+IF
+  CheckStatGT(Myself,0,182)
+  !CheckStat(Myself,1,181)
+  !CheckStat(LastTargetedBy(Myself),1,181)
+THEN
+  RESPONSE #100
+    ApplySpellInstant("D2AMS0",Myself)
+    Continue()
+END
+
+IF
   !GlobalTimerNotExpired("DSINIT","GLOBAL")
   See([PC])
   Allegiance(Myself,ENEMY)
