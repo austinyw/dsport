@@ -8,6 +8,7 @@
 # would drop the player's attack order. This timer only evaluates triggers (Sender-free, in the area's context)
 # and applies or removes an effect.
 import GemRB
+import DSGameTimer
 
 TICK_MS = 500
 SOURCE = "DSREAR"
@@ -66,4 +67,4 @@ def Install():
 	_has.clear()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS, -1)
+		DSGameTimer.Install(Tick, TICK_MS)

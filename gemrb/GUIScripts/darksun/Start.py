@@ -38,6 +38,8 @@ _win = {}
 
 
 def OnLoad():
+	import DSGameTimer
+	DSGameTimer.active = False
 	import DSOptions
 	DSOptions.Sync()   # the "Full Screen" variable from the cfg, before any Ctrl+F flips it
 	menu_harness = False

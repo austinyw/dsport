@@ -60,6 +60,7 @@
 # Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour).
 import GemRB
+import DSGameTimer
 import CommonTables
 import GUICommon
 import DSSlots
@@ -626,5 +627,5 @@ def Install():
 	DSSlots.Reset()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS)
+		DSGameTimer.Install(Tick, TICK_MS)
 	print("[DSPsionics] installed")

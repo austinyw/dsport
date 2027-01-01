@@ -5,6 +5,7 @@
 # a window over everything, deaf to the mouse, holds a see-through colour. A script writes a tint into DSTINT0..7
 # (colour * 1000 + steps, or 1 to go back); this timer takes them in that order and plays one after the other.
 import GemRB
+import DSGameTimer
 from GUIDefines import *
 
 TICK_MS = 50
@@ -102,7 +103,7 @@ def Install():
 	_reset()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS, -1)
+		DSGameTimer.Install(Tick, TICK_MS)
 
 
 _state.update({"now": [0.0, 0.0, 0.0], "queue": [], "area": None})

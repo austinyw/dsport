@@ -19,6 +19,7 @@
 # Python cannot see a PC's action, but it sees the attack cursor: the selected PCs lose the bonus while the player
 # aims and until their orders are done. Not needed on GemRB with upstream 8ce3f77e1 (after 0.9.5).
 import GemRB
+import DSGameTimer
 from GUIDefines import TARGET_MODE_ATTACK
 
 JOG_PERCENT = 150          # jog speed in percent of walk (user: about 1.5x)
@@ -147,5 +148,5 @@ def Install():
 	_attackers.clear()
 	if not _installed:
 		_installed = True
-		GemRB.SetTimer(Tick, TICK_MS, -1)
+		DSGameTimer.Install(Tick, TICK_MS)
 		GemRB.SetTimer(_arm_walk, 0, -1)
