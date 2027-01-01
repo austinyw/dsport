@@ -1268,7 +1268,7 @@ def add_id_blocks(src, oids):
 
 
 def drummer_speaker_creates(text):
-    """Run the speaker's TRANSFORM inline in G0590001. Its own override
+    """Run the speaker's TRANSFORM inline in G0590001's attack response. Its own override
     would queue behind the whole response, including the orders for DS248.
     Match exact placements after mark_speakers has generalized id tests.
     """
@@ -1277,7 +1277,9 @@ def drummer_speaker_creates(text):
 
     def split(match):
         conditions, actions = match.groups()
-        if 'SmallWait(2)' not in actions:
+        # Only s1 orders an attack. The surrender response (s6) also waits
+        # for replacements but sends them to their saved locations.
+        if 'SmallWait(2)' not in actions or 'ActionOverride("DS248",Attack(Player1))' not in actions:
             return match[0]
         variants, excluded = [], []
         for m in create.finditer(actions):
