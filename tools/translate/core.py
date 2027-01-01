@@ -6629,13 +6629,15 @@ def follow_var(oid):
     return f'OF{oid}'
 
 
-def follow_walk(tgt):
+def follow_walk(tgt, *, walking=False):
     """Walk one leg of FOLLOW to the leader's current position. On 0.9.6 a moving
     target makes MoveToObjectFollow repath every other tick, taking the walker
     back to the centre of its own cell at corners. MoveToObjectCore with
     int0=1 releases the action after one request, leaving the path running.
-    Give it most of a script interval before refreshing the destination."""
-    return f'MoveToObjectOffset({tgt},[0.0],1)\n    SmallWait(12)'
+    Leave a walking actor on its path through a corner. A stationary actor
+    already spent ticks setting up passage and may need a fresh attempt
+    on the next script pass if the sampled destination was blocked."""
+    return f'MoveToObjectOffset({tgt},[0.0],1)\n    SmallWait({12 if walking else 4})'
 
 
 def follow_walk_var(oid):

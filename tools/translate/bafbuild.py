@@ -5719,7 +5719,7 @@ def follow_blocks(ctx, oid):
                 # Already walking through others. Jumping to our own spot again
                 # interrupts the old path before the next search can replace it.
                 out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\nTHEN\n'
-                        f'  RESPONSE #100\n    {walk}\nEND\n')
+                        f'  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
     if out and not mates:
