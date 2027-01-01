@@ -1319,6 +1319,15 @@ class World:
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
             ready = [f'Global("{q}","GLOBAL",1)'] + here + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait]
             if q in self.snapshots:
+                if here and here[0].startswith('Global("DSG') and len(self.snapshots[q]) == 1:
+                    # Calling someone out of an unvisited room (e.g. Asim, GPL 63).
+                    # The call itself sets DSG and advances the recall counts. Check
+                    # the snapshot once, before those actions invalidate both guards.
+                    (recall, saved), = self.snapshots[q].values()
+                    block(ready + [f'!GlobalsGT("{recall}","{saved}")'],
+                          [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+                    block(ready, [f'SetGlobal("{q}","GLOBAL",0)'])
+                    continue
                 # One letter can make several kinds of creature. Keep the order, but skip the
                 # creations and orders for just the kinds recalled since it was sent.
                 def guard(a):

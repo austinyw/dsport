@@ -755,6 +755,10 @@ def renamed_oids(text, tested=frozenset()):
     139@0x0354; task ds2-sleeping-objects-other-regions)."""
     still = set().union(*doors.SLEEPERS.values()) if core.GAME == 'ds2' else set()
     anywhere, out = (ordered_oids(text) - tested) | still, set()
+    # GPL 142 creates the three reinforcements, but GPL 133 in the area
+    # script is what orders them individually after combat.
+    if core.GAME == 'ds2' and 'D2RG3204:' in text and 204 not in tested:
+        anywhere.add(204)
     for acts in _baf_lists(text):
         n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
         out |= {oid for oid, c in n.items() if c > 1 and (oid in anywhere or _ordered_after(acts, oid))}
@@ -1004,6 +1008,18 @@ def _grate_attack(text, actor):
 def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None):
     """facts: the script's area's (blocked, made) from area_facts; without them this text's own. names: oid -> the
     most instance names an area has of it, for visit_copies (None: not in this game)."""
+    if core.GAME == 'ds2' and stem == 'DS204' and kind == 'baf':
+        # Handler numbers differ on partial builds. GPL 133's death path
+        # still orders the whole group, but combat survivors start separately.
+        walk = re.search(r'handler (\d+) of object 204: GPL 147@0x01ae', text)
+        gone = re.search(r'handler (\d+) of object 204: GPL 23@0x002f', text)
+        if walk and gone:
+            start = f'Global("TN204","GLOBAL",{walk[1]})'
+            end = f'Global("TN204","GLOBAL",{gone[1]})'
+            text = text.replace(f'  {start}\n',
+                                f'  OR(2)\n  {start}\n  Global("TN204","LOCALS",{walk[1]})\n'
+                                f'  !Global("TN204","LOCALS",{gone[1]})\n')
+            text = text.replace(end, f'Global("TN204","LOCALS",{gone[1]})')
     if core.GAME == 'ds2' and kind == 'baf' and stem in ('DS5870', 'D2RG34', 'D23401'):
         text = _grate_attack(text, stem == 'DS5870')
     if kind == 'baf' and placed is not None:
@@ -1362,6 +1378,13 @@ def copy_tests(text, copies):
         obj = f'"DS{oid}"'
         names = [f'"{_name(oid, k)}"' for k in range(1, copies[oid] + 1)]
         follow = f'MoveToObjectFollow({obj})'
+        # GPL 133@0047 changes the id without changing the script name.
+        # Include that change in both the witness and its complement, so
+        # the next pass can find a different survivor or leave the loop.
+        draxan = core.GAME == 'ds2' and oid == 204 and 'Global("PU2975_' in cond
+        if draxan:
+            import objid
+            converted = f'CheckStat({obj},205,{objid.STAT})'
         lines = iter(cond.splitlines())
         clauses, tests, required = [], [], set()
         # Mark only the predicates that need the same witness. In a mixed condition an
@@ -1379,11 +1402,16 @@ def copy_tests(text, copies):
                 continue
             # None matches: require the entire negative alternative for every copy.
             if all(x.startswith(('!', 'StateCheck(')) and not x.startswith('!StateCheck(') for x in hits):
+                if draxan and f'!IsActive({obj})' in hits:
+                    group.append('  ' + converted)
                 for name in names:
                     clauses.append([x.replace(obj, name) for x in group])
             elif all(x.startswith(simple) for x in hits):
                 clauses.append([x.replace(obj, name) for x in group for name in (names if obj in x else [obj])])
             else:
+                if draxan and f'IsActive({obj})' in hits:
+                    clauses.append(['  !' + converted.replace(obj, target)])
+                    hits.append('!' + converted)
                 tests.extend(x for x in hits if x not in tests)
                 if not m:
                     required.update(hits)
@@ -1405,6 +1433,10 @@ def copy_tests(text, copies):
             # The follower and location lookup take this one target. Orders to the group
             # keep the base name for expand_line, including orders in another block.
             actions = acts.replace(follow, follow.replace(obj, name) + ' // range target')
+            if draxan:
+                actions = actions.replace(f'ApplySpellRES("DSI00205",{obj})', f'ApplySpellRES("DSI00205",{name})')
+                actions = re.sub(r'SetGlobal\("TN204","GLOBAL",(\d+)\)',
+                                 rf'ActionOverride({name},SetGlobal("TN204","LOCALS",\1)) // range target', actions)
             actions = actions.replace(f',"",{obj})', f',"",{name})')
             yield prior + guard + body.replace(target, name), actions
             prior += (f'  OR({len(tests)})\n' if len(tests) > 1 else '') + ''.join(
