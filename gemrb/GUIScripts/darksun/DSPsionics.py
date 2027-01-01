@@ -51,7 +51,7 @@
 # DEF_STAT (Wis - 7, or its best kept-up defence mode's rank + cost / 2 if better and the pool pays that cost, at
 # most DEF_MAX) and its kept check roll in ROLL_STAT (one pre-rolled d20 shared by the six attack powers, DS1's
 # single kept roll; forced passes use GLOBAL DSPsiRoll, else 19). An attack that reaches a member marks it for a
-# round (ScriptingState HIT_STATE); a new mark while a defence mode gave D charges that mode's cost again.
+# round at most (+1 HIT_STAT); each mark while a defence mode gave D charges that mode's cost again.
 #
 # Animal Affinity (145) / Body Weaponry (151) (task psionics-fist-stat-route): DS makes the unarmed attack 1d10 / 2d4
 # (Body Weaponry's when both are up). gemrb.ini's FistStat names FIST_STAT, whose base value picks the fist item's
@@ -99,7 +99,7 @@ ATTACK_SPLS = frozenset("DSPS%d" % i for i in (159, 160, 161, 164, 165, 170))   
 ATTACK = "ATTACK"                 # the _roll key the attack powers share
 DEFENCE_MODES = tuple("DSPS%d" % i for i in (163, 166, 167, 169, 172))
 DEF_STAT, ROLL_STAT = 162, 163    # SCRIPTINGSTATE7 / 8 (spells.PSI_DEF / PSI_ROLL)
-HIT_STATE = 21                    # opcode 282 param2 of the attack mark (SCRIPTINGSTATE22, spells.PSI_HIT)
+HIT_STAT = 177                    # SCRIPTINGSTATE22, spells.PSI_HIT
 DEF_MAX = 40                      # spells.PSI_DMAX
 ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
 FIST_STAT = 164                   # SCRIPTINGSTATE9, gemrb.ini's FistStat: its base value is the fistweap.2da row
@@ -116,7 +116,6 @@ _roll = {}                        # {(party slot, resref): the d20 of the power'
 _kept = {}                        # {(party slot, resref): game time its next maintenance is due}
 _given = {}                       # {(party slot, SHARE_SPL): party slot holding that cast's Borrowed half}
 _borrowed = {}                    # {party slot: its Borrowed halves of Share Strength at the last tick}
-_hits = {}                        # {party slot: its attack marks at the last tick}
 _sources = set()                  # {party slot that got SOURCES_VAR}
 _installed = False
 
@@ -305,10 +304,13 @@ def _set_base(pc, stat, value):
 def _defend(pc):
 	"""Write `pc`'s defence and kept roll for the attack SPLs; charge the defence mode for each new attack mark."""
 	d, mode = Defence(pc)
-	hits = GemRB.CountEffects(pc, "ScriptingState", 1, HIT_STATE)
-	new = hits - _hits.get(pc, hits)
-	_hits[pc] = hits
+	new = GemRB.GetPlayerStat(pc, HIT_STAT)
 	if new > 0:
+		# Consume even undefended attacks. Dispel alone leaves the modified stat
+		# until the next refresh, so cancel it now too (even when paused).
+		GemRB.ApplyEffect(pc, "Stat:SetStat", -new, HIT_STAT, "", "", "", "", 0)
+		GemRB.DispelEffect(pc, "Stat:SetStat", HIT_STAT)
+		GemRB.DispelEffect(pc, "ScriptingState", HIT_STAT - 156)  # old saves
 		print("[DSPsionics] Player%d met %d psionic attack(s) with defence %d" % (pc, new, d))
 		if mode:
 			cur, mx = GetPSP(pc)
@@ -611,7 +613,6 @@ def _forget():
 	_kept.clear()
 	_given.clear()
 	_borrowed.clear()
-	_hits.clear()
 	_sources.clear()
 
 

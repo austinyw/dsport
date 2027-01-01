@@ -304,35 +304,6 @@ IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP132")
   Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),4)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),4)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR132","GLOBAL",1,51,1)
-    SetGlobal("DSA132","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP132")
-  Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),4)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),4)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR132","GLOBAL",52)
-    SetGlobal("DSA132","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP132")
-  Detect(SecondNearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),4)
   NextTriggerObject(SecondNearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),4)
@@ -355,33 +326,6 @@ THEN
   RESPONSE #100
     SetGlobal("DSR132","GLOBAL",52)
     SetGlobal("DSA132","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP132")
-  Range(NearestEnemyOf(Myself),4)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),4)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR132","GLOBAL",1,51,1)
-    SetGlobal("DSA132","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP132")
-  Range(NearestEnemyOf(Myself),4)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),4)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR132","GLOBAL",52)
-    SetGlobal("DSA132","LOCALS",0)
     Continue()
 END
 
@@ -1501,35 +1445,6 @@ IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP028")
   Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR028","GLOBAL",1,63,1)
-    SetGlobal("DSA028","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP028")
-  Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR028","GLOBAL",64)
-    SetGlobal("DSA028","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP028")
-  Detect(SecondNearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
   NextTriggerObject(SecondNearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -1558,33 +1473,6 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP028")
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR028","GLOBAL",1,63,1)
-    SetGlobal("DSA028","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP028")
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR028","GLOBAL",64)
-    SetGlobal("DSA028","LOCALS",0)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP028")
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -1606,35 +1494,6 @@ THEN
   RESPONSE #100
     SetGlobal("DSR028","GLOBAL",64)
     SetGlobal("DSA028","LOCALS",0)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP033")
-  Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),16)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),16)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR033","GLOBAL",1,47,1)
-    SetGlobal("DSA033","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP033")
-  Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),16)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),16)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR033","GLOBAL",48)
-    SetGlobal("DSA033","LOCALS",2)
     Continue()
 END
 
@@ -1664,33 +1523,6 @@ THEN
   RESPONSE #100
     SetGlobal("DSR033","GLOBAL",48)
     SetGlobal("DSA033","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP033")
-  Range(NearestEnemyOf(Myself),16)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),16)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR033","GLOBAL",1,47,1)
-    SetGlobal("DSA033","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP033")
-  Range(NearestEnemyOf(Myself),16)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),16)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR033","GLOBAL",48)
-    SetGlobal("DSA033","LOCALS",0)
     Continue()
 END
 
@@ -1746,39 +1578,6 @@ IF
   Detect(SecondNearestEnemyOf(Myself))
   LevelLT(Myself,2)
   Range(SecondNearestEnemyOf(Myself),15)
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
-    SetGlobal("DSA046","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  Detect(SecondNearestEnemyOf(Myself))
-  LevelLT(Myself,2)
-  Range(SecondNearestEnemyOf(Myself),15)
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR046","GLOBAL",60)
-    SetGlobal("DSA046","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  Detect(SecondNearestEnemyOf(Myself))
-  LevelLT(Myself,2)
-  Range(SecondNearestEnemyOf(Myself),15)
   !Range(SecondNearestEnemyOf(Myself),15)
   NextTriggerObject(SecondNearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -1799,37 +1598,6 @@ IF
   !Range(SecondNearestEnemyOf(Myself),15)
   NextTriggerObject(SecondNearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR046","GLOBAL",60)
-    SetGlobal("DSA046","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  Detect(SecondNearestEnemyOf(Myself))
-  LevelGT(Myself,1)
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
-    SetGlobal("DSA046","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  Detect(SecondNearestEnemyOf(Myself))
-  LevelGT(Myself,1)
-  Range(SecondNearestEnemyOf(Myself),15)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     SetGlobal("DSR046","GLOBAL",60)
@@ -1865,37 +1633,6 @@ THEN
   RESPONSE #100
     SetGlobal("DSR046","GLOBAL",60)
     SetGlobal("DSA046","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  LevelLT(Myself,2)
-  Range(NearestEnemyOf(Myself),15)
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
-    SetGlobal("DSA046","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  LevelLT(Myself,2)
-  Range(NearestEnemyOf(Myself),15)
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR046","GLOBAL",60)
-    SetGlobal("DSA046","LOCALS",0)
     Continue()
 END
 
@@ -1923,35 +1660,6 @@ IF
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR046","GLOBAL",60)
-    SetGlobal("DSA046","LOCALS",0)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  LevelGT(Myself,1)
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
-    SetGlobal("DSA046","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP046")
-  LevelGT(Myself,1)
-  Range(NearestEnemyOf(Myself),15)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     SetGlobal("DSR046","GLOBAL",60)
@@ -2065,35 +1773,6 @@ IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP023")
   Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),8)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),8)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR023","GLOBAL",1,27,1)
-    SetGlobal("DSA023","LOCALS",2)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP023")
-  Detect(SecondNearestEnemyOf(Myself))
-  Range(SecondNearestEnemyOf(Myself),8)
-  NextTriggerObject(SecondNearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),8)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR023","GLOBAL",28)
-    SetGlobal("DSA023","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP023")
-  Detect(SecondNearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),8)
   NextTriggerObject(SecondNearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),8)
@@ -2116,33 +1795,6 @@ THEN
   RESPONSE #100
     SetGlobal("DSR023","GLOBAL",28)
     SetGlobal("DSA023","LOCALS",2)
-    Continue()
-END
-
-IF
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP023")
-  Range(NearestEnemyOf(Myself),8)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),8)
-THEN
-  RESPONSE #100
-    SetGlobalRandom("DSR023","GLOBAL",1,27,1)
-    SetGlobal("DSA023","LOCALS",0)
-    Continue()
-END
-
-IF
-  Difficulty(5)
-  Global("DSROLL","LOCALS",1)
-  HaveSpellRES("DSSP023")
-  Range(NearestEnemyOf(Myself),8)
-  NextTriggerObject(NearestEnemyOf(Myself))
-  !Range(SecondNearestEnemyOf(Myself),8)
-THEN
-  RESPONSE #100
-    SetGlobal("DSR023","GLOBAL",28)
-    SetGlobal("DSA023","LOCALS",0)
     Continue()
 END
 
@@ -3629,9 +3281,14 @@ THEN
 END
 
 IF
-  Detect(SecondNearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",132)
-  Global("DSA132","LOCALS",2)
+  Detect(SecondNearestEnemyOf(Myself))
+  OR(2)
+    Global("DSA132","LOCALS",2)
+    Range(NearestEnemyOf(Myself),4)
+  !Range(SecondNearestEnemyOf(Myself),4)
+  NextTriggerObject(SecondNearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSAIM2","GLOBAL",1)
@@ -3643,8 +3300,11 @@ THEN
 END
 
 IF
-  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",132)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),4)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     StopMoving()
@@ -3652,6 +3312,14 @@ THEN
     SetGlobal("DSPICK","LOCALS",0)
     SetGlobal("DSSTEP","LOCALS",0)
     IncrementGlobal("DSC132","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",132)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
 END
 
 IF
@@ -4493,9 +4161,14 @@ THEN
 END
 
 IF
-  Detect(SecondNearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",28)
-  Global("DSA028","LOCALS",2)
+  Detect(SecondNearestEnemyOf(Myself))
+  OR(2)
+    Global("DSA028","LOCALS",2)
+    Range(NearestEnemyOf(Myself),15)
+  !Range(SecondNearestEnemyOf(Myself),15)
+  NextTriggerObject(SecondNearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     IncrementGlobal("DSAIM2","GLOBAL",1)
@@ -4507,8 +4180,11 @@ THEN
 END
 
 IF
-  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",28)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4519,6 +4195,14 @@ THEN
 END
 
 IF
+  Global("DSPICK","LOCALS",28)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+END
+
+IF
   Difficulty(5)
   Global("DSPICK","LOCALS",33)
   Allegiance(Myself,EVILCUTOFF)
@@ -4919,9 +4603,14 @@ THEN
 END
 
 IF
-  Detect(SecondNearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",33)
-  Global("DSA033","LOCALS",2)
+  Detect(SecondNearestEnemyOf(Myself))
+  OR(2)
+    Global("DSA033","LOCALS",2)
+    Range(NearestEnemyOf(Myself),16)
+  !Range(SecondNearestEnemyOf(Myself),16)
+  NextTriggerObject(SecondNearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),16)
 THEN
   RESPONSE #100
     IncrementGlobal("DSAIM2","GLOBAL",1)
@@ -4933,8 +4622,11 @@ THEN
 END
 
 IF
-  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",33)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),16)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),16)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4942,6 +4634,14 @@ THEN
     SetGlobal("DSPICK","LOCALS",0)
     SetGlobal("DSSTEP","LOCALS",0)
     IncrementGlobal("DSC033","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",33)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
 END
 
 IF
@@ -5797,9 +5497,14 @@ THEN
 END
 
 IF
-  Detect(SecondNearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",46)
-  Global("DSA046","LOCALS",2)
+  Detect(SecondNearestEnemyOf(Myself))
+  OR(2)
+    Global("DSA046","LOCALS",2)
+    Range(NearestEnemyOf(Myself),15)
+  !Range(SecondNearestEnemyOf(Myself),15)
+  NextTriggerObject(SecondNearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     IncrementGlobal("DSAIM2","GLOBAL",1)
@@ -5811,8 +5516,11 @@ THEN
 END
 
 IF
-  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",46)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5820,6 +5528,14 @@ THEN
     SetGlobal("DSPICK","LOCALS",0)
     SetGlobal("DSSTEP","LOCALS",0)
     IncrementGlobal("DSC046","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",46)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
 END
 
 IF
@@ -6724,9 +6440,14 @@ THEN
 END
 
 IF
-  Detect(SecondNearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",23)
-  Global("DSA023","LOCALS",2)
+  Detect(SecondNearestEnemyOf(Myself))
+  OR(2)
+    Global("DSA023","LOCALS",2)
+    Range(NearestEnemyOf(Myself),8)
+  !Range(SecondNearestEnemyOf(Myself),8)
+  NextTriggerObject(SecondNearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),8)
 THEN
   RESPONSE #100
     IncrementGlobal("DSAIM2","GLOBAL",1)
@@ -6738,8 +6459,11 @@ THEN
 END
 
 IF
-  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",23)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),8)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),8)
 THEN
   RESPONSE #100
     StopMoving()
@@ -6747,6 +6471,14 @@ THEN
     SetGlobal("DSPICK","LOCALS",0)
     SetGlobal("DSSTEP","LOCALS",0)
     IncrementGlobal("DSC023","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",23)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
 END
 
 IF
