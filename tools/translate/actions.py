@@ -2500,6 +2500,10 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if (C.GAME, chunk, ins.addr) == ('ds1', 62, 0x1AB1):
+            # The genie's bottle has no actor or ground marker. The following
+            # TAKE removes DI30029 from the party on every farewell path.
+            return [], None
         if (C.GAME, chunk, ins.addr) == ('ds2', 101, 0x058B) and env.get('_usewith_item') == 3222:
             # The pedestal's TAKE at 057e already consumed the carried bust. Only the ground placement
             # path (GPL 99@007c) needs to remove a pile. A live DS3222 mark here belongs to another bust.
