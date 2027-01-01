@@ -339,6 +339,18 @@ def static_bam(bmp_chunk: bytes, pal, anchor, frame=0, cycle=False) -> bytes:
     return F.write_bam(frames, [list(range(len(frames)))] * 48, pal)
 
 
+def crack_bam(objex, pal) -> bytes:
+    """DS2 Crack 5505. As in effect_bam, one BAM frame per undelayed record."""
+    import scmd
+    data = objex.get('SCMD', 3659)
+    seq = scmd.sequence(scmd.parse(data)[1], data[0x44])
+    chunk = objex.get('BMP ', 3659)
+    frames = [_frame(dsimg.decode_object(chunk, fr), anchor=(hx, hy), mirror=mir)
+              for fr, _dl, mir, hx, hy, _fl in seq]
+    # Actor cycles loop. Hold the stop frame through the next idle poll.
+    return F.write_bam(frames, [list(range(len(frames))) + [len(frames) - 1] * 15] * 48, pal)
+
+
 def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     """One-shot visual effect (REQUEST 17 PLACE_OBJECT, e.g. the teleport flash 8304): one cycle that follows
     the object's SCMD slot-0 sequence (each record's frame at its hot spot) to its stop; GemRB's

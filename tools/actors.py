@@ -632,16 +632,20 @@ class ActorBuilder:
         -TOGGLE_ANIM_STEP to flip it and back (the stat goes negative, so it is never clamped). -> True when written (an actor built as a static sprite)."""
         if oid not in self.statics:
             return False
-        frames = doors.scenery_frames(self.g, oid)
-        if frames is None:
-            return False
         anim_id, (xo, yo) = self.statics[oid]
-        bmp, (_rf, rhx, rhy), (tf, thx, thy) = frames
         prefix = f'X{anim_id - ANIM_BASE:04X}'            # 5 chars like D<n>: files X0000G1 / X0000G1E
         # the toggled frame keeps the rest frame's place: its SCMD hot spot moves the anchor as DS draws it
         pal, cycles = self.done_pal[oid]                  # build() wrote the resting BAM with these
-        bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), pal,
-                                 anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=cycles)
+        if self.g.ds2 and oid == 5505:
+            # Both SCMD sequences stop on the same image. Only the transition matters.
+            bam = sprites.crack_bam(self.g.objex, pal)
+        else:
+            frames = doors.scenery_frames(self.g, oid)
+            if frames is None:
+                return False
+            bmp, (_rf, rhx, rhy), (tf, thx, thy) = frames
+            bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), pal,
+                                     anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=cycles)
         for suf in ('G1', 'G1E'):
             open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id + TOGGLE_ANIM_STEP:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
@@ -735,6 +739,8 @@ class ActorBuilder:
             for suf in ('G1', 'G1E'):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
+        if self.g.ds2 and oid == 5505:
+            self.build_toggled(oid)
         if figure is not None:                       # the party's own animation: its speed (moverate.2da) and cadence
             anim_id = rules.PC_ANIM_BASE + figure
         m = self.monsters.get(oid, {})

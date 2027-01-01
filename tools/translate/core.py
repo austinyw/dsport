@@ -4441,8 +4441,8 @@ def animation_running_formula(ins, env, chunk):
         # are over, and the area script has the placement needed to make guard 418.
         return ('const', DIALOG_CELLS is not None)
     if chunk == 324:
-        # The inverse test: the crack must still be animating when 405 attacks. REQUEST 5
-        # has no timed sequence here, so take the attack on the first registered idle pass.
+        # The inverse test consumes the start. Transform immediately instead of
+        # playing out the crack as the completion handlers in 81 and 231 do.
         return ('const', True)
     owner = env.get('_owner')
     if chunk in (89, 265, 268, 287, 317) or (chunk in (9, 101) and owner and not owner[1]):
