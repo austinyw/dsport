@@ -47,6 +47,12 @@ MAX_LEVEL = 9
 # SPL secondary type (header 0x27) of every psionic power SPL (game 'psi'): psionic-immune monsters carry 0xCD
 # Protection:SecondaryType with it (actors.py PSI_IMMUNE_*). BG2 uses 1-13 and GemRB reads 4 as "pierce", so 14.
 PSI_SECTYPE = 14
+TURNABLE_SECTYPE = 16  # one shared Bounce:SecondaryTypeDec charge for Minor Spell Turning
+# DS2 0x62AC5 level boundaries at 0x4D656, SPIN = record + 1. Exclude area templates
+# (RESOURCE.GFF power +0x17 != FF). Remaining records pass 0x92115 at level 1.
+DS2_TURNABLE = (set(range(1, 40)) | set(range(116, 166))) - {
+    2, 5, 8, 12, 15, 16, 17, 22, 23, 25, 27, 28, 30, 33, 35, 37,
+    116, 117, 120, 131, 136, 138, 141, 146, 151, 155, 156, 161, 162}
 MISSILE_SECTYPE = 15            # DS2's scripted missiles (missile_spls): objects are immune (actors.missile_immune)
 # The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
 # and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
@@ -668,7 +674,8 @@ def ds2_subs():
            'D2BLOOD': [hp(2, 6, 0)],
            'D2PARAL': rolled(4, lambda k: cond(109, k * ROUND, None))}
     out['D2ABJURE'] = [buff(68, 0, timing=1)]  # splprot 68: summoned creatures only
-    out['D2FRIGHT'] = [cond(24, 3 * ROUND)]
+    # Spend the cloak on its wearer at cast time, even if the hitter saves.
+    out['D2FRIGHT'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP169')), cond(24, 3 * ROUND)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (MAX_LEVEL // 2) + 1):
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
@@ -1471,7 +1478,8 @@ DS2_IMPORT = {
     2: ('Burning Hands', WIZARD, 1, 40, True, lambda L: [dmg(1, 3, 2 * L, 'fire', 'spells')]),
     5: ('Color Spray', WIZARD, 1, 80, False, same(5)),
     6: ('Enlarge', WIZARD, 1, -2, True, NONE),
-    7: ('Gaze Reflection', WIZARD, 1, -2, True, NONE),
+    7: ('Gaze Reflection', WIZARD, 1, -2, True,
+        lambda L: [dict(buff(207, (2 + L) * ROUND), res=mons_resref(319))]),
     10: ('Shield', WIZARD, 1, -1, True, same(10)),
     11: ('Shocking Grasp', WIZARD, 1, -2, True, lambda L: [dmg(1, 8, L, 'electricity')]),
     15: ('Flaming Sphere', WIZARD, 2, 120, False, lambda L: [dmg(2, 4, kind='fire', save='spells')]),
@@ -1496,7 +1504,8 @@ DS2_IMPORT = {
     42: ('Fear', WIZARD, 4, 240, True, lambda L: [cond(24, (1 + L) * ROUND)]),
     45: ('Improved Invisibility', WIZARD, 4, -2, True, lambda L: [buff(20, (4 + L) * ROUND, p2=1)]),
     46: ('Minor Globe of Invulnerability', WIZARD, 4, -1, True, same(48)),
-    47: ('Minor Spell Turning', WIZARD, 4, -1, False, NONE),
+    47: ('Minor Spell Turning', WIZARD, 4, -1, False,
+         lambda L: [buff(228, FIGHT, 1, TURNABLE_SECTYPE)]),
     50: ('Rainbow Pattern', WIZARD, 4, 40, False, same(51)),
     51: ('Solid Fog', WIZARD, 4, 90, True, lambda L: stuck(ROUND, None)),
     53: ('Stoneskin', WIZARD, 4, -2, True, lambda L: rolled(4, lambda k: buff(218, HOUR, p1=k + L // 2))),
@@ -1844,6 +1853,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
     struct.pack_into('<H', hdr, 0x1c, kind)
     if game == 'psi' or game == 'mons' and sid in MONS_PSI:   # secondary type: psionic-immune monsters block it
         hdr[0x27] = PSI_SECTYPE                                # (actors.py, 0xCD Protection:SecondaryType)
+    if game == 'ds2' and sid in DS2_TURNABLE:
+        hdr[0x27] = TURNABLE_SECTYPE
     if at:
         hdr[0x27] = MISSILE_SECTYPE
     struct.pack_into('<I', hdr, 0x34, level)
@@ -1957,10 +1968,14 @@ def describe(sid, game='ds1'):
     what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
     if game == 'ds2' and GAMES[game][0][sid][5] is NONE:
         what = "This spell has no effect yet."
+    if game == 'ds2' and sid == 7:
+        what = "Reflects Confusing Gaze for 2 rounds plus 1 round per caster level."
+    if game == 'ds2' and sid == 47:
+        what = "Reflects the next single-target level 1-3 spell from another caster this fight."
     if game == 'ds2' and sid == 166:
         what = "Dismisses a summoned creature."
     if game == 'ds2' and sid == 169:
-        what = "Attackers who hit the recipient must save against spells or panic for 3 rounds."
+        what = "The first attacker to hit the recipient must save against spells or panic for 3 rounds."
     if game == 'ds2' and sid == 198:
         what = "Improves Armor Class by 7 for 1 round per level."
     if game == 'ds2' and sid == 43:
