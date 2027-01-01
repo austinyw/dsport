@@ -299,9 +299,13 @@ def missile_res(sid, level):
     return f'DSMC{sid:03d}{level:X}'
 
 
-# DS2 REQUEST 46. Keep these rows above the weapon projectile and independent of partial region builds.
-MISSILE_PRO = {oid: WEAPON_PRO[1] + i for i, oid in enumerate((8105, 8106, 8108, 8109, 8111, 8115), 1)}
 FIREBALL_MISSILES = (28, 84)
+
+
+def missile_ids():
+    """DS2 REQUEST 46 follows both the weapon row and all area rows, including fog fields."""
+    last = max(WEAPON_PRO[1], pro_value(len(projectiles('ds2')) - 1))
+    return {oid: last + i for i, oid in enumerate((8105, 8106, 8108, 8109, 8111, 8115), 1)}
 
 
 def missile_pro(oid, name):
@@ -1744,7 +1748,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=Fa
         if detonate:
             projectile = 1
         elif game == 'ds2' and at and sid in FIREBALL_MISSILES:
-            projectile = MISSILE_PRO[8105] + 1
+            projectile = missile_ids()[8105] + 1
         else:
             projectile = projectile_value(sid, min(lv, MAX_LEVEL), game, build)
         struct.pack_into('<H', ext, 0x26, projectile)   # 1: none (instant)
@@ -1840,7 +1844,7 @@ def write(ovr, strref, game='ds1'):
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     if game == 'ds2':
         from translate.core import missile_name
-        for oid, index in MISSILE_PRO.items():
+        for oid, index in missile_ids().items():
             name = missile_name(oid)
             rows.append(f'{index} {name}')
             open(os.path.join(ovr, name + '.PRO'), 'wb').write(missile_pro(oid, name))
