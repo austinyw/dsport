@@ -5661,6 +5661,28 @@ def follow_solid(oid, fw):
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
 
 
+def replacement_escort(registration):
+    """Region 44 followers share the patrol registration but never advance its counter."""
+    return f'''
+IF
+  AreaCheck("D2RG44")
+  {registration}
+  !Name("DS407",Myself)
+  !Global("OR407","GLOBAL",18)
+  InMyArea("DS407")
+  !StateCheck("DS407",2048)
+  !Range("DS407",{FOLLOW_RANGE})
+  OR(2)
+  ActionListEmpty()
+  Global("FW407","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FW407","LOCALS",1)
+{follow_ghost(1)}    MoveToObjectFollow("DS407") // range target
+END
+'''
+
+
 def follow_blocks(ctx, oid):
     """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
     and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
@@ -6942,6 +6964,12 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + C.renamed_guard(oid) + away
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
+                    if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
+                        # 123@02e9 stamps DS407 as the replacement for DS406.
+                        # Only that copy patrols. The others retain 126@0262's
+                        # FOLLOW, now targeting the living leader by its old name.
+                        guard = guard + ['Name("DS407",Myself)']
+                        add(blocks, hkey, (-0.45, replacement_escort(var)))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
