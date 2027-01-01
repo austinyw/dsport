@@ -13,7 +13,7 @@ An object that only the engine's own words name (LastTrigger, Myself of a shared
 import operator
 import re
 
-import doors, objid
+import areaproj, doors, objid
 from translate import core as C
 from translate import loops
 
@@ -188,6 +188,10 @@ def read(enc, e):
         if not ref:
             raise _no('facing of no creature')
         enc.reads.add('@')
+        if C.GAME == 'ds1' and C.WALKER_FACING and not C.CLICK_FACING and ref == 'LastTrigger':
+            area = C.REGION_AREAS.get(getattr(enc.ctx, 'region', None))
+            if areaproj.is_iso(area):
+                return f'walkface({doer(enc, ref)})'
         return f'face({doer(enc, ref)})'
     if path in CLASS_CODES:
         raise _no('class code (its element is not kept)')          # only class_test asks it
