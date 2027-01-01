@@ -12,6 +12,8 @@ SOURCE = "DSRANGE"
 PENALTY = -2
 FX_PERM_UNSAVED = 8         # as DSRearAttack.py: a save keeps no copy without its source
 STYLE_MASK, STYLE_RANGED = 15, 2    # GetCombatDetails "Flags": WEAPON_STYLEMASK, WEAPON_RANGED
+DAGGER = "DI30005"         # DS1 only, IT1R 84
+DAGGER_SOURCE = "DSDAGAPR"
 
 _installed = False
 _has = set()        # PCs carrying the penalty
@@ -49,6 +51,20 @@ def _set(pc, on):
 		_has.discard(pc)
 
 
+def _dagger_rate(pc):
+	# An equipped effect would also set melee APR. Check the actor's own effect
+	# after party reorders and loads. Ship 0.9.6 still floors actual swings at 1.
+	item = GemRB.GetSlotItem(pc, GemRB.GetEquippedQuickSlot(pc))
+	throwing = (item and item["ItemResRef"].upper() == DAGGER and
+	            GemRB.GetCombatDetails(pc, 0)["Flags"] & STYLE_MASK == STYLE_RANGED)
+	applied = GemRB.CountEffects(pc, "AttacksPerRoundModifier", 6, 1, "", DAGGER_SOURCE)
+	if throwing and not applied:
+		# Set one half attack (CRE code 6), as in DSUN's missile mode.
+		GemRB.ApplyEffect(pc, "AttacksPerRoundModifier", 6, 1, "", "", "", DAGGER_SOURCE, FX_PERM_UNSAVED)
+	elif applied and not throwing:
+		GemRB.RemoveEffects(pc, DAGGER_SOURCE)
+
+
 def Tick():
 	try:
 		n = GemRB.GetPartySize()
@@ -56,6 +72,8 @@ def Tick():
 			if pc > n:
 				_has.discard(pc)
 		for pc in range(1, n + 1):
+			if DAGGER in _short:
+				_dagger_rate(pc)
 			on = Medium(pc)
 			if on != (pc in _has):
 				_set(pc, on)
