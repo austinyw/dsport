@@ -249,7 +249,8 @@ MAX_RUNS = 100000  # work budget per dialog
 MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
 # Estimated payload retained by one try. G2090001 can fill the initial allowance
 # in nine states. Productive walks (G1200001, G0140001, S12798E1, S25425C5)
-# need more space, but even a walk that keeps adding states has a ceiling.
+# need more space. DS1's GPL 125 packs over a million actions into just
+# 53 states, so count progress in completed transitions too.
 MEMO_BASE = 256 << 20
 MAX_MEMO_BYTES = 2 << 30
 MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
@@ -360,8 +361,8 @@ WITHOUT_LEGCRUSHER = {
 }
 
 
-def memo_limit(states):
-    return min(MAX_MEMO_BYTES, max(MEMO_BASE, states * (8 << 20)))
+def memo_limit(states, actions):
+    return min(MAX_MEMO_BYTES, max(MEMO_BASE, states * (8 << 20), actions * 1024))
 
 
 class Alt:
@@ -840,7 +841,7 @@ class DialogBuilder:
             # A miss retains every path, even if no later run copies it. Charge the
             # condition, fixed overhead and action slots (also copied by _added).
             self.memo_bytes += sum(192 + len(C.formula_text(a.cond)) + 16 * len(a.actions) for a in alts)
-            if self.memo_bytes > MEMO_BASE and self.memo_bytes > memo_limit(len(self.states)):
+            if self.memo_bytes > MEMO_BASE and self.memo_bytes > memo_limit(len(self.states), self.actions_made):
                 # As with the CNF budget, retry without the cell tests that
                 # multiplied these paths before giving up on precise branches.
                 if self.cells and C.CELL_TESTS:
