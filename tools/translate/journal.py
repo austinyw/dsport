@@ -156,6 +156,21 @@ DS2_ENTRIES = [
      'text': 'The Urn Sealed\n\nWe placed the four relics on the statues of their spheres in the Temple of the '
              'Cosmos, and the tarrasque is sealed in the Urn of Utatci. It will not walk Athas again.'},
     # Side quests (task ds2-journal-side-quests).
+    # Sultan's request (GPL 69) and Magnolia's rescue (30/40). Her later investigation
+    # has its own acceptance (64, @8635) and two outcomes (@8607/@8651 or @8615).
+    # Village talks restore GF100/GF101 from field 25 even outside these events.
+    {'key': 'D2MAG1', 'var': 'GN041', 'value': 1, 'section': 'quest',
+     'text': "The Sultan's Daughter\n\nMagnolia is missing. The Sultan of the jann has asked us to find "
+             "his daughter and bring her home."},
+    {'key': 'D2MAG2', 'trigger': ['OR(2)', 'Global("GN041","GLOBAL",10)', 'Global("GN041","GLOBAL",11)'],
+     'section': 'done', 'solves': 'D2MAG1',
+     'text': "Magnolia Freed\n\nWe freed Magnolia from Ptar."},
+    {'key': 'D2ASIM1', 'var': 'GN041', 'value': 21, 'section': 'quest',
+     'text': "Asim Drac\n\nMagnolia says Asim Drac is helping the Draxans. We agreed to find proof for "
+             "the Sultan. She suggested we wear Draxan clothes and wait for Asim in their camp."},
+    {'key': 'D2ASIM2', 'trigger': ['OR(2)', 'Global("GN041","GLOBAL",22)', 'Global("GN041","GLOBAL",30)'],
+     'section': 'done', 'solves': 'D2ASIM1',
+     'text': "Asim Exposed\n\nMagnolia knows what we have done to stop Asim. We should speak to the Sultan."},
     # Humbleton (region 01): the leader (GPL 50@0x136c) asks the party to find the Pool of Heroism or the lost
     # villagers; accepting sets bit 64 of gnum[42] (GPL 50@0x2117 friends, @0x220d pool; the dying elder, GPL
     # 49@0x0c06 "Save Humbleton", sets it too). Any of the three deeds below also opens the quest, in case the

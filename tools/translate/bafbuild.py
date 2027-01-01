@@ -778,7 +778,8 @@ class InitBuilder:
         if '_mode' in env or not self.handler or self.side_ret is not None or not C.reads_mode(ins):
             return False
         return (self.click_owner is not None and (C.GAME, key[1]) in C.MODE_CHUNKS) \
-            or (not self.sight and (C.GAME, key[1], ins.addr) in C.MODE_SITES)
+            or (not self.sight and ((C.GAME, key[1], ins.addr) in C.MODE_SITES
+                                   or (key[0] == 'GPL ' and (key[1], ins.addr) in C.MODE_REFUSALS[C.GAME])))
 
     def actor_reads(self, key, addr, stack):
         """core.actor_reads of the code from here on, once per place."""
@@ -871,6 +872,9 @@ class InitBuilder:
                     self.tells_copy = True
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
+        # The nest's reward page calls GPL 3 and then GPL 24 with the clicked object still in gname[7].
+        if C.GAME == 'ds2' and env.get('_click_owner') == 3308 and key[1] == 1:
+            regs['_click_owner'] = 3308
         if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
             regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
@@ -3523,26 +3527,33 @@ def merge_paths(paths):
 
 # BitGlobal (a USEWITH registration's bit, actions.usewith_bit) is a write too: it reads only its own variable
 _SET = re.compile(r'(Set|Increment|Bit)Global\("([^"]+)","([^"]+)",-?\d+(?:,\d+)?\)')
+_LOCAL_ROLL = re.compile(r'SetGlobalRandom\("(L\d{3}[FNB]\d{2})","GLOBAL",-?\d+,-?\d+\)$')
 
 
 def drop_dead_sets(acts):
     """Drop a SetGlobal that a later SetGlobal of the same variable overwrites, when only writes of other
     variables (or comments) come between: no action can read the first value. An init path re-arms the same
     trigger handlers once per registration: D1RG0B set 1996 of its 12184 actions twice."""
+    def overwritten(i, m):
+        for b in acts[i + 1:]:
+            if b.startswith('//'):
+                continue
+            if n := _SET.match(b):
+                if n.group(2, 3) == m.group(2, 3):
+                    return n[1] == 'Set'
+            elif _RESET.match(acts[i]) and (roll := _LOCAL_ROLL.match(b)):
+                # GPL 27 body loot. A constant-range roll reads no local. Keep the roll itself.
+                if roll[1] == m[2]:
+                    return True
+            else:
+                return False
+        return False
+
     out = []
     for i, a in enumerate(acts):
         m = _SET.match(a)
-        if m and m.group(1) == 'Set':
-            for b in acts[i + 1:]:
-                if b.startswith('//'):
-                    continue
-                n = _SET.match(b)
-                if not n or n.group(2, 3) == m.group(2, 3):
-                    break
-            else:
-                n = None
-            if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
-                continue
+        if m and m[1] == 'Set' and overwritten(i, m):
+            continue
         out.append(a)
     return C.drop_dead_other1(out)
 
@@ -4660,7 +4671,7 @@ def write_item_uses(ctx, bin_override):
     rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
     rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
     os.makedirs(bin_override, exist_ok=True)
-    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(rows) + '\n')
     return len(uses)
 
 
@@ -5152,7 +5163,8 @@ def scenery_ids(ctx, rid):
 
 
 def bottle_wind(ctx):
-    """S0170660 requests the wind at the nearest 1106 (GPL 17@04b0)."""
+    """Play the wind and remove that copy of 1106 (GPL 17@04b0, 04be)."""
+    import doors
     area = ctx.areas[0x1d]
     geom = areaproj.of(area, ctx.scale)
     cells = placed_cells(area, 1106)
@@ -5171,7 +5183,9 @@ def bottle_wind(ctx):
     for cell, bounds in boxes.items():
         near = C.in_boxes('Player1', bounds.values(), geom)
         _, x, y = ctx.point(0x1d, *cell)
-        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])']))
+        picture = doors.picture_name(1106, cells.index(cell))
+        paths.append((near, [f'CreateVisualEffect("D1E08006",[{x}.{y}])',
+                             f'AmbientActivate("{picture}",0)']))
     return blocks_baf(paths, ['Global("DS1WIND","GLOBAL",1)'], tail=['SetGlobal("DS1WIND","GLOBAL",0)'])
 
 
@@ -6093,6 +6107,21 @@ REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine m
 REST_CURE_LEVEL = 5
 
 
+def device_trips(ctx):
+    """Clear busy, visible members only after GPL 47 chose a teleport."""
+    from translate import submaps
+    out = []
+    for (tx, ty), trip in A.DEVICE_TRIPS.items():
+        area, x, y = ctx.point(0x27, tx, ty)
+        test = f'Global("DS47TRIP","MYAREA",{trip})'
+        out.append(submaps.clear_for_travel([test]))
+        out.append(f'IF\n  {test}\nTHEN\n  RESPONSE #100\n    SetGlobal("DS47TRIP","MYAREA",0)\n')
+        out.extend(f'    ActionOverride(Player{k},LeaveAreaLUA("{area}","",[{x}.{y}],0))\n'
+                   for k in range(1, 7))
+        out.append('END\n\n')
+    return ''.join(out)
+
+
 def rest_cure_blocks():
     """Global-script blocks: after a rest, each living party member who is a cleric or druid of REST_CURE_LEVEL+
     casts the rest cures on every party slot (DS1 takes the best level of the standing members; a second healer
@@ -6712,6 +6741,18 @@ def translate_inits(ctx, regions, src_dir):
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
                                      arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
+                    if (rid, ch, off, corpse) == (0x43, 5, 0x01b7, '"DS401"'):
+                        # TN3258's patrol shares one script name. GETXY(gname[6]) must use the
+                        # dying Feyr itself, even when a later spawn is alive across the map.
+                        # Keep the area handler's bookkeeping once per death (including forwarded
+                        # numbered deaths). lostpass also replays this block at a missed corpse.
+                        drop = 'CreateCreatureObjectOffset("D1I03017","DS401",[0.0])'
+                        if drop in text:
+                            text = text.replace(f'    {drop}\n', '')
+                            own = drop.replace('"DS401"', 'Myself')
+                            add(blocks, ('actor', owner), (-8,
+                                f'IF\n  Die()\n  Global("DS_AREA","GLOBAL",{1000 + rid})\n  {var}\n'
+                                f'THEN\n  RESPONSE #100\n    {own}\n    Continue()\nEND\n'))
                     add(blocks, ('area', rid), (0.5, text))
                     for t in h.todo:
                         add(todo, rid, (where, t))
@@ -7197,6 +7238,8 @@ def translate_inits(ctx, regions, src_dir):
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra + area_last.get(rid, ''))
+        if ctx.game == 'ds1' and rid == 0x27:
+            song += device_trips(ctx)
         if ctx.game == 'ds1' and rid == 0x28:
             # The area can run before the slimes execute their queued increments.
             # End this pass before TN1373 can read GF429 and disarm itself.

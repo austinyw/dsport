@@ -131,7 +131,8 @@ def Abilities(btn=None):
 	if not spells and not stealth:
 		print("[DSActionBar] no special abilities")
 	f = deck.GetFrame()
-	n = max(1, len(spells) + stealth)
+	# Allow an extra row for Pick Lock so thieves retain all nine innate slots.
+	n = max(1, len(spells) + 2 * stealth)
 	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
 	if psp:
 		cols = max(cols, 2)   # room for the "PSP cur/max" line
@@ -143,16 +144,21 @@ def Abilities(btn=None):
 	DSUIMix.Frame(win)
 	if stealth:
 		# first slot: the stealth toggle (button id COLS * ROWS, past the innates' ids)
-		b = DSUIMix.LabelledBox(win, COLS * ROWS, BOX_BASE + COLS * ROWS, PAD, PAD, ICON, ICON, "STEALTH")
+		b = DSUIMix.LabelledBox(win, COLS * ROWS, BOX_BASE + COLS * ROWS, PAD, PAD + top, ICON, ICON, "STEALTH")
 		b.SetTooltip(STEALTH_TIP)
 		b.OnPress(lambda btn: Stealth())
+		pick = COLS * ROWS + 1
+		b = DSUIMix.LabelledBox(win, pick, BOX_BASE + pick, PAD + ICON + GAP, PAD + top, ICON, ICON, "PICK")
+		b.SetTooltip("Pick Lock: click a locked door or container")
+		b.OnPress(PickLock)
 	if psp:
 		win.CreateLabel(PSP_ID, PAD, PAD - 4, w - 2 * PAD, PSP_H, "NORMAL", "PSP %d/%d" % psp,
 		                IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
 	Shown.clear()
 	for i, spell in enumerate(spells):
 		i += stealth
-		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + top + (i // COLS) * (ICON + GAP)
+		slot = i + stealth  # leave the spell control ids unchanged
+		x, y = PAD + (slot % COLS) * (ICON + GAP), PAD + top + (slot // COLS) * (ICON + GAP)
 		name = GemRB.GetString(spell['SpellName'])
 		icon = spell.get('SpellbookIcon')
 		if icon and GemRB.HasResource(icon, RES_BAM):
@@ -221,6 +227,13 @@ def IsThief(pc):
 	"""-> 1 when party member pc has thief levels (single, multi or dual class), else 0. The thief skill
 	stats alone don't tell: every actor gets the DEX and race bonuses (.okf/decisions/skill-checks.md)."""
 	return int(bool(GemRB.EvaluateString("LevelInClassGT(Player%d,0,4)" % pc)))
+
+
+def PickLock(btn=None):
+	GemRB.SetTimer(CloseAbilities, 1, 0)
+	pc = _pc()
+	if pc and IsThief(pc):
+		GemRB.GameControlSetTargetMode(TARGET_MODE_PICK, GA_NO_DEAD | GA_NO_HIDDEN)
 
 
 def Stealth(pc=None):
