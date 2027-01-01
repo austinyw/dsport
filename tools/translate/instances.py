@@ -917,9 +917,34 @@ def walker_copies(text, stem, placed, made):
     return ''.join(x if x.endswith('\n') else x + '\n' for x in out), walkers
 
 
+def _grate_attack(text, actor):
+    """GPL 313@0988. Only the attacked grate can resume the roll. On death
+    its area inherits that copy's pending work, including its picture target.
+    lostpass converts the dying actor's Name test to the corpse index."""
+    def split(m):
+        block = m[0]
+        if '"PA5870_1' not in block and '"F7_5870"' not in block:
+            return block
+        blocks = []
+        for k in range(1, 7):
+            name = _name(5870, k)
+            copy = block.replace('PA5870_1', f'PA5870_1C{k}').replace('F7_5870', 'F7_' + name[2:])
+            if actor:
+                copy = copy.replace('IF\n', f'IF\n  Name("{name}",Myself)\n', 1)
+            else:
+                # Already targeted, like the RANGE in GPL 319 (expand_line).
+                copy = copy.replace('ChangeStat("DS5870",205,-32768,1)',
+                                    f'ChangeStat("{name}",205,-32768,1) // range target')
+            blocks.append(copy)
+        return '\n\n'.join(blocks)
+    return LOOP_BLOCK.sub(split, text)
+
+
 def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None):
     """facts: the script's area's (tested, made) from area_facts; without them this text's own. names: oid -> the
     most instance names an area has of it, for visit_copies (None: not in this game)."""
+    if core.GAME == 'ds2' and kind == 'baf' and stem in ('DS5870', 'D2RG34', 'D23401'):
+        text = _grate_attack(text, stem == 'DS5870')
     if kind == 'baf' and placed is not None:
         tested, made = facts or (frozenset(), copies_made(text))
         here = local_counts(counts, placed, made)
