@@ -145,5 +145,5 @@ def write(bino, baf_dir):
         if save_bonus(bonus):
             blocks += [fx(op, save_bonus(bonus), 0, TIMING_AFTER_BONUSES) for op in FX_SAVES]
         open(os.path.join(bino, s + '.SPL'), 'wb').write(write_spl(blocks))
-    open(os.path.join(baf_dir, SCRIPT + '.baf'), 'w', newline='\n').write(write_baf())
-    open(os.path.join(bino, 'difflvls.2da'), 'w', newline='\n').write(write_2da())
+    open(os.path.join(baf_dir, SCRIPT + '.baf'), 'w', encoding='utf-8', newline='\n').write(write_baf())
+    open(os.path.join(bino, 'difflvls.2da'), 'w', encoding='utf-8', newline='\n').write(write_2da())

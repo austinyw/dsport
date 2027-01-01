@@ -1606,7 +1606,7 @@ def award_counters(ctx, chunk):
 def write_xplist(ovr, game):
     """xplist.2da with a row XP<n> per PARTY_AWARDS value, read by AddXP2DA (column "0")."""
     rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in PARTY_AWARDS[game]]
-    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
 
 
@@ -2214,6 +2214,11 @@ def _installed_flis():
     return fli2mve.installed(paths.DS2_DATA)
 
 
+# DS1 GPL 47: the device's tenth roll and the successful leap through the
+# flames. The area script consumes the selected destination once.
+DEVICE_TRIPS = {(90, 70): 1, (17, 46): 2}
+
+
 def map_action(ins, env, chunk, ctx):
     from translate import renameloop
     group = renameloop.orders(ins, chunk, ctx)
@@ -2458,6 +2463,10 @@ def _map_action(ins, env, chunk, ctx):
         # execution at FIGHT.
         return [], None
     if n == 'TELEPORT':
+        if (C.GAME, chunk, ins.addr) == ('ds2', 101, 0x058B) and env.get('_usewith_item') == 3222:
+            # The pedestal's TAKE at 057e already consumed the carried bust. Only the ground placement
+            # path (GPL 99@007c) needs to remove a pile. A live DS3222 mark here belongs to another bust.
+            return [], None
         if C.GAME == 'ds2' and (chunk, ins.addr) in TAKEN:
             return [f'SetGlobal("{taken_var(TAKEN[chunk, ins.addr])}","GLOBAL",1)'], None
         who, reg, x, y = ins.args[:4]
@@ -2497,6 +2506,8 @@ def _map_action(ins, env, chunk, ctx):
                 # from it: on one point GemRB pushes the last one aside, Player1 into the box, and its question opens
                 _a, fx, fy = ctx.point(r, *movelatch.clear_of(ctx.g, ctx.game, r, tx, ty))
                 env.pop(C.BOX_CELLS, None)            # no longer in the box that started the dialog
+                if C.GAME == 'ds1' and chunk == 47 and r == 0x27 and (tx, ty) in DEVICE_TRIPS:
+                    return [f'SetGlobal("DS47TRIP","MYAREA",{DEVICE_TRIPS[tx, ty]})'], None
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{x}.{y}],0))'
                         for i, x, y in [(1, px, py)] + [(i, fx, fy) for i in range(2, 7)]], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
@@ -2603,6 +2614,10 @@ def _map_action(ins, env, chunk, ctx):
                     env['_voucher_to'] = who        # GPL 76@0x1d98 sets the quantity of this copy next
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+        if acts and (C.GAME, chunk, oid) == ('ds1', 1010, 259):
+            # MAS 10 replaces the Fields serf. His old FOLLOW would block the new
+            # copy's NOORDERS farewell (GPL 130@04ca) in White Sands.
+            acts.insert(0, f'SetGlobal("{C.order_var(oid)}","GLOBAL",0)')
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
@@ -2937,7 +2952,8 @@ def _map_action(ins, env, chunk, ctx):
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
             # across the area change (only ambients reset), over the new region rather than blocking it.
             line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
-            if isinstance(line, int) and 0 < line < 50:
+            # Lines with a fallback page need the same resource check as rolled lines (DSExpr._intr).
+            if isinstance(line, int) and 0 < line < 50 and not (C.GAME == 'ds2' and line <= 38):
                 return [f'PlaySoundNotRanged("INTR{line}")'], None
             from translate import fields
             acts = len(ins.args) > 3 and fields.transition_line(ins.args[3], env, chunk, ctx)
@@ -3141,12 +3157,19 @@ def flee_actions(who, *, distant=False):
 # it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
 BOUT_VAR = 'DSBOUT'
 BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+BOUT_SPAWNS = ((BOUT_CELGOR, -3, 18),) + BOUT_FOES
+BOUT_CRE = {oid: f'DBT{oid:05d}' for oid, _, _ in BOUT_SPAWNS}
 
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
-            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    acts = []
+    for oid, dx, dy in BOUT_SPAWNS:
+        ref = ctx.creature(oid)  # register the ordinary template even when spawning its bout copy
+        if C.GAME == 'ds1':
+            ref = BOUT_CRE[oid]
+        x, y = cell_offset(ctx, dx, dy)
+        acts.append(f'CreateCreatureObjectOffset("{ref}",Player1,[{x}.{y}])')
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)

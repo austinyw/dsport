@@ -49,18 +49,18 @@ class Ctx:
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
-        recs = json.load(open(recs)) if os.path.exists(recs) else []
+        recs = json.load(open(recs, encoding='utf-8')) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         C.ITEM_VALUES = {r['rdff']: r['value'] for r in recs if r.get('value')}
         mons = os.path.join(records, 'monsters.json')
-        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
+        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons, encoding='utf-8'))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
-        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
+        self.hostile_records = {m['rdff_id'] for m in json.load(open(mons, encoding='utf-8')) if m.get('allegiance') == 2} \
             if game == 'ds1' and os.path.exists(mons) else set()
-        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
+        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons, encoding='utf-8'))}
                            if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft, {r: {abs(p[4]) for p in a.region.etab} for r, a in areas.items()
                                                          if hasattr(a, 'region')})       # object -> items it reacts to (USEWITH)
@@ -604,6 +604,13 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
     if C.GAME == 'ds1' and b.name == 'S0170660':
         _bottle_wind(out)
+    if C.GAME == 'ds1' and b.name == 'S06238BE':
+        # GPL 62@0x1691 follows DSCIN100. All four farewells must run their
+        # cleanup after the party receives XP and Dragonsbane, before quitting.
+        for state in out:
+            for transition in state['trans']:
+                if transition['next'] is None:
+                    transition['actions'].append('TextScreen("DSEND")')
     return out
 
 
@@ -653,6 +660,38 @@ def _thin_other1(states):
                 t['actions'] = C.drop_dead_other1(t['actions'])
 
 
+def share_pages(states):
+    """Share identical high-fanout pages. Keep entry points and their order.
+
+    A helper's pass marker depends on its incoming actions (compile_d).
+    Compare that too, before redirecting any edges. Equal pages have the
+    same outgoing edges, so removing a copy cannot change another marker.
+    """
+    # Focus on unrolled branches, limiting trace renumbering in small dialogs.
+    candidates = [s for s in states if not s.get('trigger') and len(s['trans']) >= 16]
+    if len(candidates) < 2:
+        return states
+    helpers = {s['label'] for s in candidates if s['text'] == dsrc.HELPER}
+    late = {t['next'] for s in states for t in s['trans']
+            if t['next'] in helpers and not dsrc.quick(dsrc._lines(t.get('actions')))}
+    first, redirect = {}, {}
+    for s in candidates:
+        key = (s['text'], s['label'] in late,
+               tuple((tuple(dsrc._lines(t.get('trigger'))), dsrc._merge_key(t)) for t in s['trans']))
+        label = s['label']
+        target = first.setdefault(key, label)
+        if target != label:
+            redirect[label] = target
+    if not redirect:
+        return states
+    kept = [s for s in states if s['label'] not in redirect]
+    labels = {s['label']: f's{i}' for i, s in enumerate(kept)}
+    labels.update({old: labels[new] for old, new in redirect.items()})
+    return [dict(s, label=labels[s['label']],
+                 trans=[dict(t, next=labels[t['next']]) if t['next'] is not None else t
+                        for t in s['trans']]) for s in kept]
+
+
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
     states = states or dialog_source(b)
@@ -660,7 +699,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(b.name, states, ctx.tra, head)
+    text = dsrc.write_d(b.name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
@@ -1713,7 +1752,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
     foldarith.fold_states(states, ctx.tra)
-    text = dsrc.write_d(name, states, ctx.tra, head)
+    text = dsrc.write_d(name, states, ctx.tra, head, share_pages=share_pages)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:

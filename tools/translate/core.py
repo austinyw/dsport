@@ -167,8 +167,14 @@ def away_name(oid):
 
 def away_guard(oid, handlers):
     """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
-    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
-    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
+    from translate import actions
+    # The rename protects the handoff before ActionOverride runs. Storage
+    # restores the CRE name, but preserves the copy's no-orders registration.
+    keys = [actions.own_key(ch, off) for ch, off, rng, *_ in handlers.get(('N', oid), ()) if rng == AWAY]
+    if not keys:
+        return []
+    return [f'!Name("{away_name(oid)}",Myself)',
+            *(f'!Global("{actions.own_var("N")}","LOCALS",{key})' for key in keys)]
 
 
 def resolve_aliases(acts):
@@ -945,6 +951,50 @@ MODE_SITES = {('ds1', 17, 0x09db),    # the hunter 160 or 260 at the end of his 
               ('ds1', 93, 0x1221),    # One-Eye, called into a fight, goes back to his post
               ('ds2', 7, 0x0075),     # the beaten captive 200 gives up
               ('ds2', 8, 0x03ca)}     # the Lord Warrior is gone: his guards attack
+
+# GPL reads with a spoken refusal (combat-mode-register-sites, "A line instead
+# of the talk or the use"). Other reads in the same chunk can be silent exits.
+MODE_REFUSALS = {
+    'ds1': {
+        (5, 0x03a6), (6, 0x001f), (15, 0x03ca), (17, 0x0853), (22, 0x00ce), (23, 0x0001),
+        (25, 0x0001), (27, 0x0001), (29, 0x0001), (30, 0x00ec), (31, 0x0001), (32, 0x0001),
+        (33, 0x0001), (33, 0x0059), (34, 0x0001), (35, 0x0001), (36, 0x0001), (49, 0x0026),
+        (49, 0x004a), (52, 0x1f8a), (64, 0x0001), (66, 0x007c), (66, 0x0c35), (71, 0x0054),
+        (72, 0x0005), (93, 0x0fb9), (94, 0x000c), (108, 0x0001), (108, 0x014e), (109, 0x0784),
+        (116, 0x0050), (117, 0x0013), (119, 0x0013), (120, 0x000a), (121, 0x0014), (123, 0x000e),
+        (124, 0x08e1), (124, 0x0ded), (126, 0x0001), (127, 0x0010), (128, 0x00e2), (128, 0x06f0),
+        (132, 0x0045), (135, 0x000b), (137, 0x0168), (137, 0x029b), (137, 0x0df0), (142, 0x0012),
+        (142, 0x10e7), (144, 0x0097), (144, 0x0c93), (151, 0x0001), (151, 0x019c), (153, 0x0063),
+        (157, 0x0001), (160, 0x00d9), (168, 0x0012), (170, 0x0001), (170, 0x0067), (177, 0x059a),
+        (187, 0x0198), (190, 0x0001), (192, 0x0001), (194, 0x00dc), (201, 0x0010), (205, 0x0724),
+        (208, 0x00cc), (211, 0x0001),
+    },
+    'ds2': {
+        (1, 0x00e8), (1, 0x04b6), (1, 0x0674), (2, 0x0001), (3, 0x0001), (6, 0x0001),
+        (9, 0x03be), (10, 0x0005), (16, 0x005b), (16, 0x0669), (16, 0x0b96), (18, 0x0002),
+        (20, 0x0001), (20, 0x012d), (20, 0x03d7), (26, 0x0002), (31, 0x0032), (34, 0x0004),
+        (35, 0x000a), (36, 0x0004), (37, 0x0004), (37, 0x0a77), (40, 0x01c4), (41, 0x0004),
+        (42, 0x0c57), (43, 0x001d), (43, 0x0834), (49, 0x0004), (51, 0x1712), (52, 0x09f6),
+        (54, 0x1a1f), (54, 0x1a4b), (56, 0x0065), (56, 0x00f0), (56, 0x0a98), (57, 0x000c),
+        (61, 0x0004), (64, 0x0004), (65, 0x0004), (68, 0x0008), (69, 0x001a), (71, 0x0004),
+        (73, 0x0004), (73, 0x06b9), (73, 0x0ac9), (78, 0x00f1), (79, 0x07aa), (79, 0x0ab5),
+        (79, 0x0ec7), (79, 0x129f), (80, 0x133e), (86, 0x0001), (86, 0x0fb4), (87, 0x0002),
+        (91, 0x0048), (91, 0x0248), (92, 0x014e), (93, 0x033e), (94, 0x01bc), (104, 0x00da),
+        (107, 0x0004), (112, 0x0016), (112, 0x0696), (112, 0x077f), (113, 0x0012), (118, 0x0004),
+        (120, 0x0004), (121, 0x0004), (122, 0x0004), (124, 0x0001), (124, 0x004a), (124, 0x02c1),
+        (125, 0x0001), (128, 0x0001), (131, 0x0001), (134, 0x0156), (136, 0x0004), (137, 0x05aa),
+        (140, 0x0030), (143, 0x00c7), (145, 0x029a), (146, 0x053b), (148, 0x0097), (148, 0x028f),
+        (148, 0x094c), (150, 0x0001), (155, 0x0051), (158, 0x0001), (159, 0x0001), (159, 0x0638),
+        (159, 0x0b85), (161, 0x0001), (161, 0x006f), (163, 0x05f5), (163, 0x0fa0), (175, 0x021a),
+        (184, 0x0001), (185, 0x0655), (188, 0x02ce), (200, 0x0e7f), (209, 0x0004), (226, 0x004e),
+        (227, 0x1644), (240, 0x0007), (243, 0x13ec), (247, 0x0004), (248, 0x0008), (250, 0x001e),
+        (251, 0x007c), (254, 0x0008), (257, 0x0004), (258, 0x0004), (268, 0x0ba6), (274, 0x018c),
+        (275, 0x0001), (276, 0x000a), (279, 0x0001), (283, 0x0001), (284, 0x000a), (285, 0x000a),
+        (297, 0x02f1), (300, 0x033d), (307, 0x005a), (313, 0x01e4), (313, 0x17c5), (323, 0x03c5),
+        (324, 0x01fe), (324, 0x0969), (325, 0x01f0), (328, 0x1ae4), (330, 0x0004), (330, 0x1b75),
+    },
+}
+
 REG_REGION = 4                    # gname[4],the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
@@ -1445,6 +1495,11 @@ def static(e, env, chunk):
             except TypeError:
                 acc = int(acc == rhs) if op == '==' else int(acc != rhs) if op == '!=' else UNKNOWN
         return acc
+    # GPL 15's LOOK and GPL 1's nest reward call a talk with an info point as target.
+    # GET_FIELD returns 0x270f for a field absent from the record (DS2 ovr35+0x2327).
+    if GAME == 'ds2' and chunk == 24 and t == 'call' and e[1].name == 'REQUEST' and e[1].addr == 7 \
+            and env.get('_click_owner') in (2994, 3308):
+        return 9999
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         if is_used_id(e) and env and env.get('_click_gname7') \
@@ -4929,6 +4984,12 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    # Halla's talk selects her via SET_OTHER or a nearby lookup (240@20c3).
+    # Surrakina's (254) reads OTHER1 without setting it. Use the speaker there.
+    if GAME == 'ds2' and chunk in (240, 254) and l[1] == ('special', 0x20 + REG_OTHER1) \
+            and path == ('ds2', 77) and op == '==' and r == ('num', 7):
+        speaker = '"DS95"' if chunk == 240 else '"DS10"'
+        return ('lit', f'Specifics({speaker},7)')
     if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
         f = other1_formula(l, op, r, env, chunk)
         if f is not None:
@@ -7051,7 +7112,7 @@ def write_counts(ovr):
     rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       MAX       ITEMS']
     rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{AMOUNT_CAPS.get(f, "-"):<10}{",".join(f[0])}'
              for f in COUNT_AMOUNTS]
-    with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
+    with open(os.path.join(ovr, 'dscount.2da'), 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(rows) + '\n')
 
 

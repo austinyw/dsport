@@ -18,8 +18,7 @@ earlier spell. The script does this natively, in one script pass (all actions in
       and GLOBAL DSCnnn += 1 (casts of nnn by all creatures, for scenarios: creature_spell_pick).
 Then the plain attack. An area spell rolls only with no other creature of the caster's side within its reach of
 the target (CONE_AIM, area_conds; creature-spell-area-score): presence, not DS's scoring (cells within 2 of the
-target, the most enemy HP less friendly HP). Not ported: stepping back before a cast, and the per-spell range
-(SpellRES walks).
+target, the most enemy HP less friendly HP). See range_conds and step_blocks for range and movement.
 DS2 gets its own script, gemrb/baf_ds2/DSCOMBAT.baf (the DS2 build compiles it over DS1's): DS2's weights and
 set spells (SPIN ids differ, DSSP<DS2 id>), and DS2's pick floor (a roll of 0 is never cast; DS2_WEIGHTS).
 
@@ -106,8 +105,8 @@ def touch_checks(enemy, iso_areas):
 # only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
 # NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
 # NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
-# The caster itself is spared (every area PRO has PSF_IGNORE_CENTER; a cone never hits its caster), so with the
-# caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
+# Aim ignores the caster even for DS1 bursts and lines that can hit it (ds1-area-aim-caster). With the caster
+# within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
 # 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy, 'O' never cast (any_side_buff). Range(o,n) is true within n + 1
@@ -271,7 +270,8 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 // A creature with a missile weapon shoots while its nearest enemy is far and fights in melee up close
 // (tools/dscombat.py missile_blocks).
-// Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
+// Casters step back before non-touch spells within five cells on every difficulty.
+// Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
 // tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
 // range, skip a spell the target already suffers; on Hideous also use a heal item, finish the helpless, guard a
@@ -295,16 +295,15 @@ HEAD_DS2 = '''//
 SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'
 
 # Difficulty tactics (task difficulty-tactical-ai-build; the user's picks of 2026-12-11 in difficulty-tactical-ai).
-# Easy and Balanced run the script as before: every new block starts with a Difficulty trigger (Hard = slider 3 =
+# Except for tactic 3, each tactic starts with a Difficulty trigger (Hard = slider 3 =
 # Difficulty(4), Hideous = slider 4 = Difficulty(5)). New behaviour, by level:
 #   1 focus the wounded (Hard, Hideous): attack and cast single-target spells at the nearest of the 5 nearest
 #     enemies in sight below WOUNDED_PCT % HP, not just the nearest.
 #   2 go for casters (Hideous): failing that, at the nearest of the 5 nearest enemies within CASTER_REACH that has
 #     a preserver, cleric, druid or psionicist level (LevelInClassGT, multi-classes included; class ids as in
 #     skill-checks.md), so a monster does not cross the map past fighters.
-#   3 casters keep their distance (Hard, Hideous): with a non-touch spell picked and an enemy within STEP_RANGE,
-#     run from it for STEP_TIME s, then cast (DS1 steps back within 5 cells on
-#     every difficulty; creature-step-back-all-difficulties asks the user).
+#   3 casters keep their distance (all difficulties): with a non-touch spell picked and an enemy within
+#     STEP_RANGE, run from it for STEP_TIME s, then cast (creature-step-back-all-difficulties).
 #   4 retreat when badly hurt (Hideous): below RETREAT_PCT % HP with one of its side within RETREAT_ALLIES, run
 #     from the nearest enemy for RETREAT_TIME s, once per creature (LOCALS DSFLED), then fight on.
 #   5 aim area spells (Hideous): cast at the nearest of the 5 nearest enemies with two, else one, of its own side
@@ -320,7 +319,8 @@ HARD_UP, HIDEOUS = 'DifficultyGT(3)', 'Difficulty(5)'
 WOUNDED_PCT = 35
 CASTER_CLASSES = (1, 3, 11, 22)             # Preserver (MAGE), Cleric, Druid, Psionicist
 CASTER_REACH = 24                           # Range units (16 px): about 8 DS cells
-STEP_RANGE, STEP_TIME = 6, 2                # about 2 DS cells; seconds
+STEP_RANGE, STEP_TIME = 15, 2               # DS1 StepBackRange = 5 cells (240 px); seconds
+ARCHER_RANGE = 6                            # about 2 DS cells
 RETREAT_PCT, RETREAT_TIME, RETREAT_ALLIES = 25, 4, 20
 NEAREST = 'NearestEnemyOf(Myself)'
 AWAY_TICKS = 15                             # step_away's RunAwayFrom: one second
@@ -343,7 +343,7 @@ SIDES = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]', '[GOODCUTOFF]'),
 #   10 finish the helpless (Hideous): an enemy asleep, stunned, helpless or held (StateCheck HELPLESS_STATES, stat
 #     IE_HELD) is the target before tactic 1's wounded.
 #   11 archers keep range (Hard, Hideous): with a ranged weapon equipped (IsWeaponRanged) and an enemy within
-#     STEP_RANGE, run from it for STEP_TIME s, then shoot; again at most every ARCHER_WAIT s.
+#     ARCHER_RANGE, run from it for STEP_TIME s, then shoot; again at most every ARCHER_WAIT s.
 #   12 guard the caster (Hideous): one of its side within GUARD_REACH is casting (monsters have no class levels,
 #     so the cast stance marks a caster) and an enemy is within GUARD_CLOSE of it: attack that enemy.
 #   13 skip wasted spells (Hard, Hideous): a disabling spell (WASTED) does not roll, or is not cast at a picked
@@ -357,9 +357,9 @@ CAST_STANCE = 2                             # IE_ANI_CAST (CharAnimations.h): th
 SHOUT_ID = 77                               # Heard() id of tactic 8 (no other script shouts)
 POTION_PCT = 35
 # items.heal_item's fruit and potions, strongest first (--selftest compares them with the item records):
-# DS1 Pears (Cure Serious, Cure Light); DS2 Heal potion, Cure Critical potion and fruit, Cure Serious potion and fruit, Cure Light potion and fruit
-HEAL_ITEMS = {'ds1': ('DI31021', 'DI31030'),
-              'ds2': ('DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
+# Full heal fruit first, then DS1 Pears (Serious, Light) or DS2 Heal and Critical, Serious, Light cures.
+HEAL_ITEMS = {'ds1': ('DI31028', 'DI31021', 'DI31030'),
+              'ds2': ('DI31990', 'DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
 # Hideous fruit (task difficulty-hideous-enemy-fruit): on Hideous every enemy person (CRE GENERAL HUMANOID, which
 # actors.cre_general gives people: humans, elves, dwarves, muls, half-giants, ...; animals, monsters and undead carry
 # no food) that carries no heal item of its own is given one Cure Light fruit, once (LOCALS DSFRUIT), so tactic 9 has
@@ -605,7 +605,7 @@ def archer_blocks(gate):
     """Tactic 11: a ranged weapon equipped and an enemy close: run from it for STEP_TIME s, at most every
     STEP_TIME + ARCHER_WAIT s."""
     enemy = 'NearestEnemyOf(Myself)'
-    return [block([HARD_UP, *gate, 'IsWeaponRanged(Myself)', SEE_ENEMY, f'Range({enemy},{STEP_RANGE})',
+    return [block([HARD_UP, *gate, 'IsWeaponRanged(Myself)', SEE_ENEMY, f'Range({enemy},{ARCHER_RANGE})',
                    '!GlobalTimerNotExpired("DSARCW","LOCALS")'],
                   [f'SetGlobalTimer("DSARCW","LOCALS",{STEP_TIME + ARCHER_WAIT})',
                    f'SetGlobalTimer("DSARCT","LOCALS",{STEP_TIME})', 'IncrementGlobal("DSTARC","GLOBAL",1)',
@@ -656,11 +656,11 @@ def wasted_blocks(s, game, aimed):
 def step_blocks(sids, game):
     """Tactic 3: with a non-touch spell picked and an enemy close, step back STEP_TIME s before the cast."""
     far = [s for s in sids if not touch(s, game)]
-    return [block([HARD_UP, 'Global("DSSTEP","LOCALS",0)', f'Range(NearestEnemyOf(Myself),{STEP_RANGE})',
+    return [block(['Global("DSSTEP","LOCALS",0)', f'Range(NearestEnemyOf(Myself),{STEP_RANGE})',
                    f'OR({len(far)})'] + [f'  Global("DSPICK","LOCALS",{s})' for s in far],
                   ['SetGlobal("DSSTEP","LOCALS",1)', f'SetGlobalTimer("DSSTPT","LOCALS",{STEP_TIME})',
                    'IncrementGlobal("DSTSTP","GLOBAL",1)', 'Continue()']),
-            block([HARD_UP, 'Global("DSSTEP","LOCALS",1)', 'GlobalTimerNotExpired("DSSTPT","LOCALS")',
+            block(['Global("DSSTEP","LOCALS",1)', 'GlobalTimerNotExpired("DSSTPT","LOCALS")',
                    'GlobalGT("DSPICK","LOCALS",0)', SEE_ENEMY],
                   step_away())]
 
@@ -1113,16 +1113,19 @@ def selftest():
             finally:
                 DS2_ORDER.pop()
                 del DS2_PORT_WEIGHTS[30]
-        # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
+        # Only the caster's step back applies on Easy and Balanced too.
+        steps = [b for b in text.split('END\n') if 'DSSTPT' in b]
+        assert len(steps) == 2 and all('Difficulty' not in b for b in steps)
+        assert 'Range(NearestEnemyOf(Myself),15)' in steps[0]
         for b in text.split('END\n'):
-            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK', 'DSTINT', 'DSTHLP',
+            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSTAIM', 'DSTATK', 'DSTINT', 'DSTHLP',
                                     'DSSHOUT', 'DSTHRD', 'DSANSWER', 'DSPOT', 'DSARC', 'DSTGRD', 'DSTWST', 'DSTSPR',
                                     'AnimState', 'Heard(', 'IsWeaponRanged')) or \
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
         # missile weapons: the slots tested are where actors.carried_items puts them (CRE word i = slottype.2da row i + 1)
-        rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da')).read().splitlines()[3:]]
+        rows = [ln.split() for ln in open(os.path.join(paths.SRC, 'override', 'slottype.2da'), encoding='utf-8').read().splitlines()[3:]]
         slot = lambda w: int(rows[w + 1][0])
         assert (slot(items.LAUNCHER_WORD), slot(items.THROWN_WORD)) == (LAUNCHER_SLOT, THROWN_SLOT) and \
             tuple(map(slot, items.QUIVER_WORDS)) == QUIVER_SLOTS
@@ -1142,9 +1145,11 @@ def selftest():
         recs = os.path.join(paths.DS2_RECORDS if game == 'ds2' else paths.RECORDS, 'item_records.json')
         if os.path.exists(recs):
             heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
-                     for r in json.load(open(recs)) if items.heal_item(r, game == 'ds2') is not None}
+                     for r in json.load(open(recs, encoding='utf-8')) if items.heal_item(r, game == 'ds2') is not None}
             assert set(heals) == set(HEAL_ITEMS[game]), heals
-            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
+            first, *leveled = HEAL_ITEMS[game]
+            assert heals[first] == items.FULL_HEAL_FRUIT[game == 'ds2'], heals
+            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in leveled]
             assert lv == sorted(lv, reverse=True), lv
             # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
             assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)
