@@ -232,6 +232,29 @@ def _impossible_hunt(part):
     return bool(required & opposite) or any(opposite.issuperset(c) for c in clauses)
 
 
+def _tyr_followers(part):
+    """The Tyr init, move trigger and patrol leaders can issue FOLLOW before
+    GPL 305 creates DS365's group. Their tests are stable across Continue.
+    Keep the globals unconditional and leave stops after same-pass creates
+    inline, since Exists would run before the queued creates."""
+    if part[0] != 'block':
+        yield part
+        return
+    kind, trig, resp, acts, end = part
+    if '  Global("GF690","GLOBAL",0)' not in trig or any('CreateCreature("D1C00514"' in a for a in acts):
+        yield part
+        return
+    remaining = []
+    for line in acts:
+        m = re.fullmatch(r'\s*ActionOverride\("(DS514|DS504|DS509)",StopMoving\(\)\)', line)
+        if m:
+            guarded = trig[:-1] + [f'  Exists("{m.group(1)}")', trig[-1]]
+            yield kind, guarded, resp, [line, '    Continue()'], end
+        else:
+            remaining.append(line)
+    yield kind, trig, resp, remaining, end
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -273,6 +296,8 @@ def _factor_baf(text, counts, stem):
         parts = [p for p in parts if not _impossible_hunt(p)]
     if stem in ONE_PASS_AREAS:
         parts = [q for part in parts for q in _removals_apart(part, counts, stem)]
+    if core.GAME == 'ds2' and stem in ('D2RG34', 'D2RG3400', 'DS365', 'DS366', 'DS496', 'DS501', 'DS502', 'DS503'):
+        parts = [q for part in parts for q in _tyr_followers(part)]
     if stem == 'D2RG01':
         # GPL 48 also stores a returning encounter copy. After the DestroySelf
         # removals split off, its two orders share a Continue block of their own.
