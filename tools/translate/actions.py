@@ -986,6 +986,9 @@ def _register(ins, env, chunk, ctx):
     if oid is None or not isinstance(off, int) or not isinstance(ch, int) or (irng is not None and not isinstance(rng, int)):
         return [], f'{ins.name} with a computed object/handler'
     if ch == 0:                                            # GPL file 0 = no script: the trigger is cleared
+        if (C.GAME, chunk, ins.addr, letter, oid) == ('ds1', 193, 0x0604, 'N', 53):
+            # GPL 203's converts still dispatch through TN147 after the id stamp.
+            return ['SetGlobal("TN53","GLOBAL",0)', 'SetGlobal("DSSTOP53","GLOBAL",1)'], None
         return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",0)'], None
     if ch not in ctx.g.types.get('GPL ', {}):
         return [], f'{ins.name}: GPL file {ch} does not exist'
@@ -999,6 +1002,8 @@ def _register(ins, env, chunk, ctx):
     if letter == 'P' and C.GAME == 'ds2' and C.item_res(oid) is None:
         letter = 'U'        # no item (the cart's tapestry 2984, the egg 1703): a click takes it, and the handler gives one
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
+    if (C.GAME, chunk, ins.addr, letter, oid) == ('ds1', 203, 0x01d5, 'N', 147):
+        return ['SetGlobal("DSSTOP53","GLOBAL",0)', f'SetGlobal("TN147","GLOBAL",{k})'], None
     if letter == 'W':                                      # one bit per registration: they all stay live
         if k > USEWITH_BITS:
             return [], f'{ins.name}: object {oid} has more than {USEWITH_BITS} USEWITH handlers'
