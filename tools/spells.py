@@ -415,8 +415,9 @@ DS2_HIT_FX = {
     54: (8213, 62), 55: (8419, 135), 56: (8420, 208), 57: (8302, 12), 58: (8300, 219),
     59: (8420, 110), 60: (8300, 12), 61: (8308, 8), 62: (8302, 12), 63: (8302, 63),
     64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8), 69: (None, 223),
-    70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108), 84: (8405, 110), 85: (None, 190),
-    91: (8422, 124), 94: (8427, 8), 100: (8300, 180), 101: (8415, 12), 105: (8219, 183), 106: (8209, 8),
+    70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108), 82: (8300, 8), 84: (8405, 110),
+    85: (None, 190), 91: (8422, 124), 94: (8427, 8), 97: (8300, 219), 100: (8300, 180),
+    101: (8415, 12), 105: (8219, 183), 106: (8209, 8), 107: (8300, 219),
     116: (8301, 9),
     117: (8305, 110), 118: (8309, 59), 119: (8300, 110), 120: (8308, 219), 121: (8301, None),
     122: (8204, 62), 123: (8301, 9), 124: (8308, 9), 125: (8302, 110), 126: (8301, 9),
@@ -667,11 +668,16 @@ def vampiric_touch(L):
 # DSUN 0x86820 rolls 1d4, jump table 0x86930. Keep the probability bands on
 # CastSpell, not SummonCreature (the unsummon copies and rerolls them, see summon).
 DS2_ELEMENTALS = (422, 424, 425, 423)
+# DSUN 0x86715 starts with SI=414. Neither 96 nor 106 matches the switch
+# at 0x86968, so both take that default to the single spawn at 0x868CB.
+# Case 81 rolls independently at 0x8683F, jump table 0x86928.
+DS2_DEFAULT_SUMMON = 414  # Magma Golem
+DS2_GREATER_ELEMENTALS = (426, 428, 429, 427)
 
 
-def ds2_conjure(L):
+def ds2_conjure(L, prefix='D2EL'):
     return rolled(4, lambda k: dict(op=146, p1=0, p2=1, timing=1, dur=0,
-                                    res=f'D2EL{L:02d}{k}', resist=NO_RESIST))
+                                    res=f'{prefix}{L:02d}{k}', resist=NO_RESIST))
 
 
 # Opcode 282 indices. The weapon marks its wielder, Shell marks its caster,
@@ -708,8 +714,9 @@ def ds2_subs():
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
     for L in range(1, DS2_MAX_LEVEL + 1):
         out[f'D2CRMB{L}'] = [dmg(L, 6)]
-        for k, oid in enumerate(DS2_ELEMENTALS, 1):
-            out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
+        for prefix, choices in (('D2EL', DS2_ELEMENTALS), ('D2GE', DS2_GREATER_ELEMENTALS)):
+            for k, oid in enumerate(choices, 1):
+                out[f'{prefix}{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
         for ally, by in ((True, 1), (False, -1)):
             out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
     for v in STR_RANGE:
@@ -750,9 +757,12 @@ DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
 DS2_SPELLS = {
     # Charged items. DS2 SPIN 85 has 2d8+1 fire damage even on a successful save vs death.
     73: ('Disintegrate', WIZARD, 6, 0, True, lambda L: [dmg(0, 0, 10000, save='spells', half=False)]),
+    82: ('Conjure Greater Elemental', WIZARD, 7, 90, True, lambda L: ds2_conjure(L, 'D2GE')),
     85: ('Finger of Death', WIZARD, 7, 240, False,
          lambda L: [dmg(0, 0, 10000, save='spells', half=False), dmg(2, 8, 1, 'fire')]),
+    97: ('Monster Summoning VI', WIZARD, 8, 960, True, lambda L: [summon_fx(DS2_DEFAULT_SUMMON, (7 + L) * ROUND)]),
     100: ('Power Word Blind', WIZARD, 8, 0, True, lambda L: [cond(74, 0, None, timing=1)]),
+    107: ('Monster Summoning VII', WIZARD, 9, 1080, True, lambda L: [summon_fx(DS2_DEFAULT_SUMMON, (8 + L) * ROUND)]),
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
     # p263). fx_set_charmed_state skips a target whose GENERAL is not param1: HUMANOID, which actors.cre_general
@@ -1586,7 +1596,7 @@ DS2_EFF.update({5: 69, 6: 32, 7: 84, 10: 89, 19: 1, 20: 46, 21: 48, 22: 35, 26: 
                 32: 69, 35: 88, 36: 47, 38: 94, 41: 21, 42: 35, 45: 53, 46: 55, 47: 85, 50: 69, 51: 66,
                 53: 96, 57: 21, 62: 20, 65: 61, 168: 18, 169: 36, 176: 41, 179: -71, 180: 71, 183: 76,
                 184: 78, 197: 47, 198: 28, 200: 35, 201: 57, 203: 66})
-DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 197, *DS2_SUMMONS})
+DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 82, 97, 107, 197, *DS2_SUMMONS})
 DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
@@ -2440,7 +2450,7 @@ def selftest_ds2():
                 bad.append(f'ds2 {sid}: damage exceeds level 10')
             for L, head in enumerate(heads, 1):
                 for fx in head[2]:
-                    if fx['res'].startswith(('D2EL', 'D2CRMB', 'DSPRAY', 'DSVAMP')) and fx['res'] not in subs:
+                    if fx['res'].startswith(('D2EL', 'D2GE', 'D2CRMB', 'DSPRAY', 'DSVAMP')) and fx['res'] not in subs:
                         bad.append(f'ds2 {sid} level {L}: missing {fx["res"]}')
         if sid in expected and any([(e['op'], e['res']) for e in h[5]] != expected[sid] for h in heads):
             bad.append(f'ds2 {name}: wrong hit visual or sound')
@@ -2472,7 +2482,7 @@ def selftest_ds2():
         want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS | set(ds1import.SPELLS.values())
         want.update(DS2_PRIEST_BOOK)
         want.add(69)  # preserver Training, page six
-        want |= {73, 85, 100}  # charged items
+        want |= {73, 82, 85, 97, 100, 107}  # charged items
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
