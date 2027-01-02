@@ -282,6 +282,8 @@ def remote_hosts(env=None, hosts=None, now=None):
     if (os.name != 'nt' and hosts is None) or env.strip() == '0':
         return []
     if hosts is None:
+        if not os.path.isfile(os.path.join(os.path.dirname(__file__), 'remote_build.py')):
+            return []  # public source and installer have only the local build slot
         try:
             import remote_build
             hosts = remote_build.load_hosts()
