@@ -247,6 +247,12 @@ MAX_STATES_DS2 = 6000
 WIDEN = 3          # variants per location before the static environment is dropped
 MAX_RUNS = 100000  # work budget per dialog
 MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
+# Estimated payload retained by one try. G2090001 can fill the initial allowance
+# in nine states. Productive walks (G1200001, G0140001, S12798E1, S25425C5)
+# need more space. DS1's GPL 125 packs over a million actions into just
+# 53 states, so count progress in completed transitions too.
+MEMO_BASE = 256 << 20
+MAX_MEMO_BYTES = 2 << 30
 MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
@@ -353,6 +359,10 @@ WITHOUT_LEGCRUSHER = {
                   "He's not too bright, but he's good with monsters.",
     (139, 0x218): "Kurzak's looking for you. You better go fight before he comes down here himself.",
 }
+
+
+def memo_limit(states, actions):
+    return min(MAX_MEMO_BYTES, max(MEMO_BASE, states * (8 << 20), actions * 1024))
 
 
 class Alt:
@@ -474,6 +484,7 @@ class DialogBuilder:
         self.memo = {}
         self.shop_hours = {}
         self.run_memo = {}          # see _memo_run
+        self.memo_bytes = 0
         self.waits = 0              # pages that wait (computed)
         self.exact = set()          # self.depth of runs in progress whose result holds for these pending actions only
         self.todo = []
@@ -827,6 +838,15 @@ class DialogBuilder:
             outer = self.depth in self.exact
             self.exact.discard(self.depth)
             alts = self._run(chunk, addr, stack, env, actions)
+            # A miss retains every path, even if no later run copies it. Charge the
+            # condition, fixed overhead and action slots (also copied by _added).
+            self.memo_bytes += sum(192 + len(C.formula_text(a.cond)) + 16 * len(a.actions) for a in alts)
+            if self.memo_bytes > MEMO_BASE and self.memo_bytes > memo_limit(len(self.states), self.actions_made):
+                # As with the CNF budget, retry without the cell tests that
+                # multiplied these paths before giving up on precise branches.
+                if self.cells and C.CELL_TESTS:
+                    raise CellsTooBig(self.name)
+                raise TooBig(self.name)
             added = None if self.depth in self.exact else _added(alts, list(actions))
             self.run_memo[same if added is None else key] = (alts, added)
             if outer or added is None:
