@@ -113,9 +113,14 @@ def _cells(row):
 	return [tuple(int(v) for v in c.split(".")) for c in _row(row).split(",") if c]
 
 
-def _in_cells(p, x0, y0, scale):
+def _in_cells(p, x0, y0, scale, iso_height=None):
 	"""Area pixels -> DS cell. The table goes first: the expression has the area it was translated for, while a dialog
 	can run in others and a sub-area has its own corner."""
+	if iso_height is not None:
+		# areaproj.Proj.from_px for the Queen's fixed area, before the flat AT override.
+		diff = p[0] - iso_height * scale
+		total = 2 * p[1]
+		return ((total + diff) // (2 * scale) + x0) // CELL, ((total - diff) // (2 * scale) + y0) // CELL
 	at = _row("AT")
 	if at:
 		x0, y0, scale = (int(v) for v in at.split("."))

@@ -5,6 +5,7 @@ that saw or was hurt becomes a B, and the orders to B behind the loop go to all 
 the loop is one Python call (DSExpr._each) that gives those copies the orders. `ORDERS` has what the code behind each
 loop orders B to do; the creature itself is renamed before the loop and gets them from that code.
 """
+import areaproj
 import gplir
 import objid
 from translate import core as C
@@ -167,7 +168,11 @@ def spiders(ch, env, ctx):
         slot = enc.point(f'"{name}"')
         copies.append(f'o({slot},{name})')
     queen = enc.point('"DS40"')
-    walk = f'do(spiders(35,of({queen}),of({",".join(copies)}),{enc.geometry()}))'
+    # This encounter stays in 1E. Include the diamond's horizontal offset for the iso trial.
+    p = areaproj.of(ctx.areas[ctx.region], ctx.scale)
+    x0, y0, _, y1 = p.crop
+    geometry = f'{x0},{y0},{p.scale},{y1 - y0}' if p.iso else enc.geometry()
+    walk = f'do(spiders(35,of({queen}),of({",".join(copies)}),{geometry}))'
     C.set_register(env, C.REG_OTHER, '"DS147"', 147)
     triggers = []
     for addr in (0x01d5, 0x01dc):
