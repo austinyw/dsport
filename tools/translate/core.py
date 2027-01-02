@@ -3055,8 +3055,10 @@ def range_formula(ins, op, n, env, chunk):
         return ('const', True)       # 38@0x051f: the clicked chest is here, but has no actor for InMyArea
     if script and (GAME, chunk, ins.addr) == ('ds1', 137, 0x0f8e) and env.get('_actor') in ('attacker', 'attacked') \
             and env.get(f'_reg{REG_OTHER1}') == 'Myself':
-        # SET_OTHER(gname[7]) at 137@0x0f34, the only way here: gname[12] is the creature hit (kept by bafbuild.cut)
-        regs = [6, 7]
+        # The other conjunct requires a dead victim. Only the victim can measure
+        # to the killer, so a dying cut carries the answer into the area script.
+        if not area_host and (op, n) == ('>', 4):
+            return alarm_far(env)
     if script and 7 in regs and op in _RANGE_OPS and env.get('_usewith_item') is not None \
             and env['_usewith_item'] != (env.get('_owner') or (None,))[0]:
         # USEWITH with the item first: gname[7] is the item in the pack, which stands nowhere in the region. GPL
@@ -3224,6 +3226,12 @@ def nextto_formula(ins, env, chunk):
         if (is_party(a) and is_owner(b)) or (is_owner(a) and is_party(b)):
             return ('const', True)
     return range_formula(ins, '<=', 1, env, chunk)
+
+
+def alarm_far(env):
+    """137@0f8e, four cells from the victim SET_OTHER saved at 0f34."""
+    unit = (env.get('_geom') or areaproj.SHARED).range_units()
+    return ('not', ('lit', f'Range({KILLER},{4 * unit})'))
 
 
 def alarm_sight(ch, k, env, condition):
@@ -6670,14 +6678,17 @@ def follow_var(oid):
 
 
 def follow_walk(tgt, *, walking=False):
-    """Walk one leg of FOLLOW to the leader's current position. On 0.9.6 a moving
+    """Walk one leg of FOLLOW toward the leader. On 0.9.6 a moving
     target makes MoveToObjectFollow repath every other tick, taking the walker
     back to the centre of its own cell at corners. MoveToObjectCore with
     int0=1 releases the action after one request, leaving the path running.
     Leave a walking actor on its path through a corner. A stationary actor
     already spent ticks setting up passage and may need a fresh attempt
     on the next script pass if the sampled destination was blocked."""
-    return f'MoveToObjectOffset({tgt},[0.0],1)\n    SmallWait({12 if walking else 4})'
+    # Start two search cells east of the occupied centre to avoid a full
+    # map search. Renewals need the exact target to get around corners.
+    offset = '[0.0]' if walking else '[32.0]'
+    return f'MoveToObjectOffset({tgt},{offset},1)\n    SmallWait({20 if walking else 4})'
 
 
 def follow_walk_var(oid):
