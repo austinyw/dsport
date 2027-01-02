@@ -703,6 +703,9 @@ def ds2_subs():
     # Spend the cloak on its wearer at cast time, even if the hitter saves.
     out['D2FRIGHT'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP169')), cond(24, 3 * ROUND)]
     out['D2END198'] = [on_caster(dict(buff(321, 0, timing=1), res='DSSP198'))]
+    # Replace only the last pulse, leaving an independent Protection from Evil intact.
+    out['D2WARD'] = [dict(buff(321, 0, timing=1), res='D2WARD')] + [
+        dict(e, dur=ROUND) for e in protection_from_evil(1)]
     out['D2SUNRAY'] = [dmg(8, 6, save='spells')]
     for k in range(1, 6 * (DS2_MAX_LEVEL // 2) + 1):
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
@@ -1562,7 +1565,10 @@ DS2_IMPORT = {
     179: ('Neutralize Poison', PRIEST, 4, -2, False, ITEM_SPELLS['ds2'][179][1]),
     180: ('Poison', PRIEST, 4, -2, False, lambda L: [dict(e, save='poison') for e in DS2_SCRIPT_COND[71][0]]),
     183: ('Protection from Evil 10', PRIEST, 4, -2, True,
-          lambda L: [dict(e, dur=L * TURN) for e in protection_from_evil(L)]),
+          # DS2 0x82008: condition 76 renews 75 around its bearer. First burst now,
+          # then CastSpellOnCondition(Myself, EveryRound) fires the same ally PRO.
+          lambda L: [on_caster(dict(buff(232, L * TURN, p2=10), res='D2PULSE')),
+                     apply_if(SPLPROT_ANY, 0, 'D2WARD')]),
     184: ('Protection from Lightning', PRIEST, 4, -2, True, ITEM_SPELLS['ds2'][184][1]),
     190: ('Conjure Air Elemental', PRIEST, 5, 90, True, lambda L: [summon_fx(DS2_SUMMONS[190], (10 + L) * ROUND)]),
     191: ('Conjure Fire Elemental', PRIEST, 5, 90, True, lambda L: [summon_fx(DS2_SUMMONS[191], (10 + L) * ROUND)]),
@@ -2129,6 +2135,8 @@ def write(ovr, strref, game='ds1'):
                     open(os.path.join(ovr, summon_sub(oid) + '.SPL'), 'wb').write(
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
     elif game == 'ds2':
+        pulse = sub_spl(-1, [apply_if(SPLPROT_ANY, 0, 'D2WARD')], 4, projectile_value(183, 1, 'ds2'))
+        open(os.path.join(ovr, 'D2PULSE.SPL'), 'wb').write(pulse)
         for name, fx in {**cond_spls(), **ds2_subs(), **request_subs()}.items():
             reach = 100 if name == 'D2FRIGHT' else None
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1, hit_range=reach))
