@@ -120,7 +120,7 @@ WIZARD_SCROLL = 96
 # DS2 OBJEX row 77, RDFF 31000..31199. Names from SPIN for books still lacking a SPL.
 DS2_BOOK_NAMES = {
     48: "Otiluke's Resilient Sphere", 49: "Psionic Damper", 78: "Reincarnation",
-    81: "Tenser's Transformation", 87: "Mass Invisibility", 89: "Mordenkainen's Sword",
+    81: "Tenser's Transformation", 89: "Mordenkainen's Sword",
 }
 # DS1 psionic power items (task psionics-power-items; psionics.md "Items", 91F7:03D0): IT1R row 99, special 6, the
 # quantity is the power's SPIN id (11 records 1419-1430). Read, one teaches its power at rank 1 or raises a known one
