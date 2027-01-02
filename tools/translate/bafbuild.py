@@ -6328,6 +6328,35 @@ def rest_baf(ctx, src_dir, extra=''):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
     out += rest_cure_blocks()
+    if ctx.game == 'ds2':
+        # DS2 ovr26+0x14D5 sweeps all combat objects once at combat end.
+        # Rest visits party slots only. Neither path runs on timer expiry.
+        out.append('''IF
+  CombatCounterGT(0)
+  Global("D2STONED","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("D2STONED","GLOBAL",1)
+    Continue()
+END
+IF
+  CombatCounter(0)
+  Global("D2STONED","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("D2STONED","GLOBAL",0)
+    ApplySpellRES("D2STONE",Player1)
+    ApplySpellRES("D2UNSTON",Player1)
+    Continue()
+END
+IF
+  PartyRested()
+THEN
+  RESPONSE #100
+    ApplySpellRES("D2UNSTON",Player1)
+    Continue()
+END
+''')
     _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])
                                                                  + ([charges_block()] if ctx.game == 'ds2' else [])))
     return len(timers)
