@@ -722,17 +722,50 @@ def heal_blocks():
     return out
 
 
+MONS_SPENT = {289, 290, 291, 293, 27}  # codes 1-4 (4 unused), 6 and 17
+
+
+def mons_attempt(pid, ready):
+    """Return attempt blocks and the additional cast tests for one eligible target.
+
+    A miss leaves DSCASTRD free for normal spells. Cache the decision until the next
+    round so an attack or a change of aim cannot buy a fresh roll. The phase is local
+    to the creature, advancing on eligible turns (DS2's shared cycle runs 0..10).
+    """
+    if pid in MONS_SPENT or pid == 304:  # HP gate only, or code 15 always tries
+        return [], []
+    due = ready + ['!GlobalTimerNotExpired("DSMONRD","LOCALS")']
+    timer = f'SetGlobalTimer("DSMONRD","LOCALS",{ROUND})'
+    roll = 'SetGlobalRandom("DSMOND","LOCALS",1,4,1)'  # 1d4 + 1
+    passed = ['Global("DSMOND","LOCALS",5)']
+    if pid not in (298, 300):
+        return [block(due, [timer, roll])], passed
+
+    # Record the decision before advancing. IncrementGlobal queues, so evaluate
+    # the cast on the next script pass, after the response has completed.
+    phase = 4 if pid == 298 else 0
+    advance = 'IncrementGlobal("DSMONPH","LOCALS",1)'
+    ordinary = 'SetGlobal("DSMOND","LOCALS",0)' if pid == 298 else roll
+    return [
+        block(due + [f'Global("DSMONPH","LOCALS",{phase})'],
+              [timer, 'SetGlobal("DSMOND","LOCALS",5)', advance]),
+        block(due + ['Global("DSMONPH","LOCALS",10)'],
+              [timer, ordinary, 'SetGlobal("DSMONPH","LOCALS",0)']),
+        block(due, [timer, ordinary, advance]),
+    ], passed
+
+
 def mons_blocks(gate, iso_areas=()):
     """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
     creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
     spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
     check as area spells, a power centred on the caster with an enemy inside it. DS2.EXE ovr29+0x41D and
-    +0x549 gate and consume codes 1-4, 6 and 17. Other powers still use one copy (monster-defenses.md)."""
+    +0x549 gate and consume codes 1-4, 6 and 17. Other powers keep their memorised copy."""
     enemy, out = 'NearestEnemyOf(Myself)', []
     for pid in sorted(set(spells.MONS_OWN.values())):
         r = spells.mons_resref(pid)
         base = gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HaveSpellRES("{r}")']
-        if pid in (289, 290, 291, 293, 27):
+        if pid in MONS_SPENT:
             base.append('HPPercentLT(Myself,50)')
         if pid in spells.MONS_SELF:
             who, aims = 'Myself', [[f'Range({enemy},{area_reach(pid, "mons")})']]
@@ -741,15 +774,19 @@ def mons_blocks(gate, iso_areas=()):
             if spells.MONS[pid][3] < 0:
                 base.extend(touch_checks(enemy, iso_areas))
         for aim in aims:
+            attempts, tests = mons_attempt(pid, base + aim)
+            out.extend(attempts)
+            cast = base + aim + tests
             start = [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'StopMoving()']
             count = [f'IncrementGlobal("DSM{pid:03d}","GLOBAL",1)']
             if pid in spells.MONS_PSI:
-                # Zero always resists. Spend the one memorised Blast and cast its mark-only version.
-                out.append(block(base + aim + ['Global("DSPSLAST","GLOBAL",0)'], start + [
-                    'ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)', f'RemoveSpellRES("{r}")',
+                # Zero always resists. Cast the mark-only version and keep Blast.
+                out.append(block(cast + ['Global("DSPSLAST","GLOBAL",0)'], start + [
+                    'ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)',
                     f'SpellNoDecRES("{r}Z",{who})'] + count))
                 start.append('ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)')
-            out.append(block(base + aim, start + [f'SpellRES("{r}",{who})'] + count))
+            action = 'SpellRES' if pid in MONS_SPENT else 'SpellNoDecRES'
+            out.append(block(cast, start + [f'{action}("{r}",{who})'] + count))
     return out
 
 
@@ -1130,7 +1167,10 @@ def selftest():
         text = baf(game)
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
         powers = mons_blocks(PARTY_GATE) if game == 'ds2' else []
-        assert game == 'ds1' or all(f'SpellRES("{spells.mons_resref(p)}"' in text for p in spells.MONS_OWN.values())
+        if game == 'ds2':
+            for pid in spells.MONS_OWN.values():
+                action = 'SpellRES' if pid in MONS_SPENT else 'SpellNoDecRES'
+                assert f'{action}("{spells.mons_resref(pid)}"' in text
         shots = missile_blocks(PARTY_GATE if game == 'ds2' else [])
         for b in powers + shots:    # the spell checks below count the spell blocks only
             assert b in text
