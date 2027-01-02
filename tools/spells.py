@@ -801,11 +801,11 @@ DS2_SPELLS = {
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
     # Condition 70 uses DSCA070's hold. Opcode 134 would permanently eject a PC.
     91: ('Prismatic Spray', WIZARD, 7, 0, True,       # timer 0 expires at the round poll, approximated by one round
-         lambda L: [dmg(1, 4), cond(109, ROUND)]),
+         lambda L: [dmg(1, 4), *ds2_stone(ROUND)]),
     94: ('Incendiary Cloud', WIZARD, 8, 360, False,   # a cloud of 80: 1d4 fire each round for 5d2 rounds
          lambda L: [dmg(1, 4, kind='fire', save='spells')]),
     101: ('Prismatic Wall', WIZARD, 8, 120, True,     # a wall of 1 + 160/level for L turns: Petrified
-           lambda L: [cond(109, L * TURN)]),
+           lambda L: ds2_stone(L * TURN)),
     105: ('Level Drain', WIZARD, 9, -2, False, lambda L: [cond(216, 0, None, p1=2, timing=1)]),   # 2 levels (2e)
     106: ('Meteor Swarm', WIZARD, 9, 480, False, lambda L: [dmg(10, 4, kind='fire', save='spells')]),
     116: ('Bless', PRIEST, 1, 180, False, bless),                                         # allies in the area
@@ -995,6 +995,16 @@ RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.
 BLINK_OP = 0x1B1        # IWD2's Blink; gemrb/override/effects.ids (BG2's) names it for the darksun game type
 TRANSFER_HP_OP = 0x1B2  # PST's TransferHP (PSTOpcodes fx_transfer_hp), named the same way: Lend Health
 DS2_NO_TIMER_CHARGES = 15
+STONE_STATE = 152
+
+
+def ds2_stone(seconds):
+    # Same save and lifetime for the hold and its identifier. At combat end
+    # require both, since protection from paralysis can block opcode 109.
+    hold = cond(109, seconds) if seconds else buff(109, 0, timing=1)
+    return [hold, dict(hold, op=STATE_SET_OP, p2=STONE_STATE, special=1)]
+
+
 DS2_SCRIPT_COND = {
     # Acid (GPL 89's poisoned soup) and Burning: 2d4 acid / 2d4 fire at each combat turn of the creature (ovr26+0x5C4,
     # +0x61D), nothing outside a fight. GemRB has no combat turns, and 15 rounds of it in real time would kill the
@@ -1008,7 +1018,7 @@ DS2_SCRIPT_COND = {
     # Petrified: held as 69 (STATE_HELPLESS), not opcode 134: GemRB's petrification takes a PC out of the party
     # (LeaveParty, a died trigger, the death window when all are stone), and GPL 99 frees its member later.
     # HAS_CONDITION 70 is then true for a 69 hold too; DSCR070 takes off only DSCA070's own hold (321)
-    70: ([cond(109, 0, None, timing=1)], [], 0x20),
+    70: (ds2_stone(0), [], 0x20),
     71: ([cond(25, DS2_NO_TIMER_CHARGES * ROUND, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),   # Poisoned; STATE_POISONED
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
@@ -1051,6 +1061,13 @@ def cond_spls():
             [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
     burn_cure = dict(buff(REMOVE_BY_RES, 0, timing=1), res='DSMN297B')
     out[cond_res(19, False)].append(burn_cure)
+    # BALDUR applies these once per combat end or rest. Target 3 is
+    # the party, 5 the area's nonparty actors. Death runs 2976 handlers.
+    out['D2UNSTON'] = [dict(buff(REMOVE_BY_RES, 0, timing=1), res=r, tgt=3, resist=NO_RESIST)
+                       for r in (cond_res(70, True), resref(91), resref(101))]
+    out['D2STONE'] = [dict(apply_if(SPLPROT_SPELLSTATE, STONE_STATE, 'D2STHELD'), tgt=5, resist=NO_RESIST)]
+    out['D2STHELD'] = [dict(apply_if(169, 0x20, 'D2STDEAD'), resist=NO_RESIST)]  # STATE_HELPLESS
+    out['D2STDEAD'] = [dict(buff(13, 0, p2=4, timing=1), resist=NO_RESIST)]
     gone = [resref(s) for s, c in DS2_EFF.items() if c in DS2_AILMENTS]
     gone += [mons_resref(p) for p in DS2_PARALYSIS_MONS] + [cond_res(c, True) for c in DS2_AILMENTS if c in DS2_SCRIPT_COND]
     out[cond_res(DS2_AILMENTS_CODE, False)] = [buff(op, 0, timing=1) for op in DS2_AILMENT_CURES] + \
