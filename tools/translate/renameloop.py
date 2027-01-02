@@ -5,6 +5,7 @@ that saw or was hurt becomes a B, and the orders to B behind the loop go to all 
 the loop is one Python call (DSExpr._each) that gives those copies the orders. `ORDERS` has what the code behind each
 loop orders B to do; the creature itself is renamed before the loop and gets them from that code.
 """
+import areaproj
 import gplir
 import objid
 from translate import core as C
@@ -178,6 +179,36 @@ def alarm(ch, k, env, chunk, ctx):
 # Castle 1D places four wyverns and GPL 17@0a70/0a81 can add two on the terrace.
 # Their script names stay distinct even when lever 2268 converts every 260 to 160.
 WYVERNS = ['DS260'] + [f'DS260_{n}' for n in range(2, 7)]
+
+
+def spiders(ch, env, ctx):
+    """GPL 203@01aa. Capture all five placements before any of them starts moving."""
+    from actors import instance_name
+    from translate import actions as A
+    enc = R._Encoder(env, 203, ctx)
+    copies = []
+    for i in range(1, 6):
+        name = instance_name(147, i)
+        slot = enc.point(f'"{name}"')
+        copies.append(f'o({slot},{name})')
+    queen = enc.point('"DS40"')
+    # This encounter stays in 1E. Include the diamond's horizontal offset for the iso trial.
+    p = areaproj.of(ctx.areas[ctx.region], ctx.scale)
+    x0, y0, _, y1 = p.crop
+    geometry = f'{x0},{y0},{p.scale},{y1 - y0}' if p.iso else enc.geometry()
+    walk = f'do(spiders(35,of({queen}),of({",".join(copies)}),{geometry}))'
+    C.set_register(env, C.REG_OTHER, '"DS147"', 147)
+    triggers = []
+    for addr in (0x01d5, 0x01dc):
+        acts, why = A.map_action(ch.ins[ch.index(addr)], env, 203, ctx)
+        assert not why, why
+        triggers.extend(acts)
+    C.set_register(env, C.REG_OTHER, None)
+    near = ['ChangeEnemyAlly([@],29)', *A.flee_actions('[@]')]
+    far = ['ActionOverride([@],DestroySelf())']
+    orders = R._call(enc, '|'.join([walk, '#1', *near, '#2', *far, '#3', C.order_set(147, 'FLEE'), *triggers]), ctx)
+    # Every pick gets the id. Keep this in BAF for instance expansion and objid.write's spell scan.
+    return orders + [A._stamp(53, '"DS147"')]
 
 
 def wyvern_alarm(ctx):

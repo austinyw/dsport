@@ -1278,8 +1278,9 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
     b = _start_try(ctx, name, t, holder)
     try:
         built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
-        if fits and (b.runs == hint[2] or tryhints.KEEP) and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
-            if b.runs != hint[2]:
+        matches = tryhints.matches_runs(ctx.game, item, C.REGION_AREAS, hint[2], b.runs)
+        if fits and (matches or tryhints.KEEP) and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
+            if not matches:
                 tryhints.note(ctx.game, item, True, b.settings, tryhints.MIN_RUNS, b.runs)
             return True, built
     except CellsTooBig:

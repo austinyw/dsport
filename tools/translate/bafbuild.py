@@ -2859,6 +2859,12 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'WHILE' and (C.GAME, cid, addr) == ('ds1', 203, 0x01aa):
+                    # Keep the dialog cut. DS40 runs the walk once the dialog releases the actors.
+                    self.flush(env, actions)
+                    actions.extend(renameloop.spiders(ch, env, self.ctx))
+                    addr = tgt
+                    continue
                 if n == 'WHILE' and (got := renameloop.translate(ch, k, env, cid, self.ctx)) is not None:
                     self.flush(env, actions); actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and self.rename_loop(ch, nxt):
@@ -6328,6 +6334,35 @@ def rest_baf(ctx, src_dir, extra=''):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
     out += rest_cure_blocks()
+    if ctx.game == 'ds2':
+        # DS2 ovr26+0x14D5 sweeps all combat objects once at combat end.
+        # Rest visits party slots only. Neither path runs on timer expiry.
+        out.append('''IF
+  CombatCounterGT(0)
+  Global("D2STONED","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("D2STONED","GLOBAL",1)
+    Continue()
+END
+IF
+  CombatCounter(0)
+  Global("D2STONED","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("D2STONED","GLOBAL",0)
+    ApplySpellRES("D2STONE",Player1)
+    ApplySpellRES("D2UNSTON",Player1)
+    Continue()
+END
+IF
+  PartyRested()
+THEN
+  RESPONSE #100
+    ApplySpellRES("D2UNSTON",Player1)
+    Continue()
+END
+''')
     _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])
                                                                  + ([charges_block()] if ctx.game == 'ds2' else [])))
     return len(timers)
