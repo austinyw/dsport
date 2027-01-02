@@ -1732,11 +1732,28 @@ IF
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HaveSpellRES("DSMN288")
   Range(NearestEnemyOf(Myself),4)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN288")
+  Range(NearestEnemyOf(Myself),4)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN288",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN288",NearestEnemyOf(Myself))
     IncrementGlobal("DSM288","GLOBAL",1)
 END
 
@@ -1890,11 +1907,31 @@ IF
   Range(NearestEnemyOf(Myself),30)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),30)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN295")
+  Range(NearestEnemyOf(Myself),4)
+  Range(NearestEnemyOf(Myself),30)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),30)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN295",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN295",NearestEnemyOf(Myself))
     IncrementGlobal("DSM295","GLOBAL",1)
 END
 
@@ -1910,11 +1947,31 @@ IF
   !Range(NearestEnemyOf(Myself),30)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),30)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN295")
+  Range(NearestEnemyOf(Myself),4)
+  !Range(NearestEnemyOf(Myself),30)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),30)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN295",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN295",NearestEnemyOf(Myself))
     IncrementGlobal("DSM295","GLOBAL",1)
 END
 
@@ -1926,11 +1983,62 @@ IF
   Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HaveSpellRES("DSMN298")
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",4)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobal("DSMOND","LOCALS",5)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN298")
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",10)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobal("DSMOND","LOCALS",0)
+    SetGlobal("DSMONPH","LOCALS",0)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN298")
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobal("DSMOND","LOCALS",0)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN298")
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN298",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN298",NearestEnemyOf(Myself))
     IncrementGlobal("DSM298","GLOBAL",1)
 END
 
@@ -1945,13 +2053,72 @@ IF
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobal("DSMOND","LOCALS",5)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",10)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+    SetGlobal("DSMONPH","LOCALS",0)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+  Global("DSMOND","LOCALS",5)
   Global("DSPSLAST","GLOBAL",0)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)
-    RemoveSpellRES("DSMN300")
     SpellNoDecRES("DSMN300Z",NearestEnemyOf(Myself))
     IncrementGlobal("DSM300","GLOBAL",1)
 END
@@ -1967,12 +2134,13 @@ IF
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)
-    SpellRES("DSMN300",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN300",NearestEnemyOf(Myself))
     IncrementGlobal("DSM300","GLOBAL",1)
 END
 
@@ -1987,13 +2155,72 @@ IF
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobal("DSMOND","LOCALS",5)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+  Global("DSMONPH","LOCALS",10)
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+    SetGlobal("DSMONPH","LOCALS",0)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+    IncrementGlobal("DSMONPH","LOCALS",1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN300")
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+  Global("DSMOND","LOCALS",5)
   Global("DSPSLAST","GLOBAL",0)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)
-    RemoveSpellRES("DSMN300")
     SpellNoDecRES("DSMN300Z",NearestEnemyOf(Myself))
     IncrementGlobal("DSM300","GLOBAL",1)
 END
@@ -2009,12 +2236,13 @@ IF
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
     ChangeStatGlobal(Myself,"GLOBALDSPSLAST",163,0)
-    SpellRES("DSMN300",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN300",NearestEnemyOf(Myself))
     IncrementGlobal("DSM300","GLOBAL",1)
 END
 
@@ -2030,7 +2258,7 @@ THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN304",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN304",NearestEnemyOf(Myself))
     IncrementGlobal("DSM304","GLOBAL",1)
 END
 
@@ -2043,11 +2271,28 @@ IF
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HaveSpellRES("DSMN319")
   Range(NearestEnemyOf(Myself),4)
+  !GlobalTimerNotExpired("DSMONRD","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSMONRD","LOCALS",6)
+    SetGlobalRandom("DSMOND","LOCALS",1,4,1)
+END
+
+IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSCASTRD","LOCALS")
+  HaveSpellRES("DSMN319")
+  Range(NearestEnemyOf(Myself),4)
+  Global("DSMOND","LOCALS",5)
 THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     StopMoving()
-    SpellRES("DSMN319",NearestEnemyOf(Myself))
+    SpellNoDecRES("DSMN319",NearestEnemyOf(Myself))
     IncrementGlobal("DSM319","GLOBAL",1)
 END
 
