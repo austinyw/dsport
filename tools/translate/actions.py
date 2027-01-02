@@ -501,7 +501,13 @@ def ds2_missile(ins, env, chunk, ctx):
         aimed, harm = True, wall
     if harm:
         blast = [f'ActionOverride("{spells.MISSILE_CASTER}",ReallyForceSpellPointRES("{harm}",[@]))']
-        acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
+        if aimed and sid in spells.FIREBALL_MISSILES and src == MISSILE_POINT + 'S' and tgt == MISSILE_POINT:
+            # Two DSExpr calls prepend the shot ahead of its caster. Submit both
+            # points together so _execute can reverse the whole pair (GPL 176).
+            create = helper[0].replace('[@]', '[@DSMISSS]')
+            acts += _at(tgt, [create, *blast], ctx)
+        else:
+            acts += _at(src, helper, ctx) + _at(tgt, blast, ctx) if aimed and src else _at(tgt, helper + blast, ctx)
     if not acts:
         return [], f'MISSILE of spell {b % 1000}: ' + (
             'no effect objects' if not (cast or missile) else 'at an unknown object' if at_object else 'no target cell')
@@ -986,6 +992,9 @@ def _register(ins, env, chunk, ctx):
     if oid is None or not isinstance(off, int) or not isinstance(ch, int) or (irng is not None and not isinstance(rng, int)):
         return [], f'{ins.name} with a computed object/handler'
     if ch == 0:                                            # GPL file 0 = no script: the trigger is cleared
+        if (C.GAME, chunk, ins.addr, letter, oid) == ('ds1', 193, 0x0604, 'N', 53):
+            # GPL 203's converts still dispatch through TN147 after the id stamp.
+            return ['SetGlobal("TN53","GLOBAL",0)', 'SetGlobal("DSSTOP53","GLOBAL",1)'], None
         return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",0)'], None
     if ch not in ctx.g.types.get('GPL ', {}):
         return [], f'{ins.name}: GPL file {ch} does not exist'
@@ -999,6 +1008,8 @@ def _register(ins, env, chunk, ctx):
     if letter == 'P' and C.GAME == 'ds2' and C.item_res(oid) is None:
         letter = 'U'        # no item (the cart's tapestry 2984, the egg 1703): a click takes it, and the handler gives one
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
+    if (C.GAME, chunk, ins.addr, letter, oid) == ('ds1', 203, 0x01d5, 'N', 147):
+        return ['SetGlobal("DSSTOP53","GLOBAL",0)', f'SetGlobal("TN147","GLOBAL",{k})'], None
     if letter == 'W':                                      # one bit per registration: they all stay live
         if k > USEWITH_BITS:
             return [], f'{ins.name}: object {oid} has more than {USEWITH_BITS} USEWITH handlers'
@@ -2731,6 +2742,10 @@ def _map_action(ins, env, chunk, ctx):
                 ref = fields.ref_of(enc, ('var', 'gname', 5))
                 if ref is not None:
                     return R._call(enc, f'snap({fields.doer(enc, ref)},3)', ctx), None
+            if (C.GAME, chunk, ins.addr) == ('ds2', 46, 0x052e):
+                # The dialog call starts inside RANGE(..., 3510) < 900 (0x051e).
+                # OTHER is the rock, even when the area script only inherited Ptar as owner.
+                C.set_register(env, C.REG_OTHER, '"DS3510"', 3510)
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if (C.GAME, chunk, ins.addr) == ('ds2', 91, 0x0a65):
                 return [f'SetGlobal("{NICHE}","GLOBAL",0)', f'AddGlobals("{NICHE}","{C.var_name("lnum", 1, chunk)}")'], None

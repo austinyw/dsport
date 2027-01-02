@@ -66,6 +66,7 @@ NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 
              'tools/translate/tryhints_data.py',
              # data files only non-build tools read (buildstamp-tools-data-inputs): area_scene_parts.py (art tool),
              # gemrb_build.py (GemRB's own build), release/make_release.py, and a vendored licence text
+             'tools/area_scales.json',  # Games 3-7 painting measurements for offline map drafts
              'tools/area_scene_parts_names.json', 'tools/gemrb_live_tests.cmake', 'tools/release/README-player.md',
              'tools/vendor/LICENSE.yuan-ti',
              'tools/tracy/', 'tools/lib_ticks/')
@@ -846,7 +847,8 @@ def selftest():
                        ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
                        ('tools/partialstage.py', {}), ('tools/remote_hosts.json', {}),
-                       ('tools/area_scene_parts_names.json', {}), ('tools/gemrb_live_tests.cmake', {}),
+                       ('tools/area_scales.json', {}), ('tools/area_scene_parts_names.json', {}),
+                       ('tools/gemrb_live_tests.cmake', {}),
                        ('tools/release/README-player.md', {}), ('tools/vendor/LICENSE.yuan-ti', {}),
                        ('tools/translate/tryhints_data.py', {}), ('tools/translate/tryhints.py', a),
                        ('tools/ie/gsflags.json', b),

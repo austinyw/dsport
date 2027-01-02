@@ -17,6 +17,7 @@ import functools, glob, json, os, shutil, subprocess, sys, threading
 import buildlock, paths, worker_run
 
 GB = 1024 ** 3
+RESERVE_CAP = 20.0  # GiB per drive across all other reservations
 # what a stage writes, in GB (measured 2026-12-17)
 SRC = {'ds1': 1.7, 'ds2': 1.1}
 GAME = {'ds1': 1.6, 'ds2': 1.6}
@@ -105,7 +106,7 @@ def shortage(needs, reserved=None):
         drives[drive] = (first, total + gb)
     errors = []
     for drive, (p, gb) in drives.items():
-        held = (reserved or {}).get(drive, 0)
+        held = min(RESERVE_CAP, (reserved or {}).get(drive, 0))
         total = held + gb + MARGIN
         have = free(p)
         if have < total:
@@ -317,6 +318,12 @@ def _reservation_checks(tmp, ok):
     me = sys.modules[__name__]
     a, b = [os.path.join(tmp, name) for name in ('one', 'two')]
     runs = [p + '.run' for p in (a, b)]
+    held = {_drive(tmp): 76.0}
+    with patch.object(me, 'free', return_value=80.5):
+        ok('busy workers share a capped reserve', not shortage([(tmp, 5.1)], held))
+    with patch.object(me, 'free', return_value=26.0):
+        ok('cap preserves request and margin', not shortage([(tmp, 5)], held)
+           and '20.0 reserved + 5.1 requested + 1.0 margin' in shortage([(tmp, 5.1)], held))
     for run in runs:
         worker_run.begin(run)
     with patch.object(me, 'free', lambda p: WORKTREE + MARGIN):

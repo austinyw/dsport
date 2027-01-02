@@ -415,8 +415,9 @@ DS2_HIT_FX = {
     54: (8213, 62), 55: (8419, 135), 56: (8420, 208), 57: (8302, 12), 58: (8300, 219),
     59: (8420, 110), 60: (8300, 12), 61: (8308, 8), 62: (8302, 12), 63: (8302, 63),
     64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8), 69: (None, 223),
-    70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108), 84: (8405, 110), 85: (None, 190),
-    91: (8422, 124), 94: (8427, 8), 100: (8300, 180), 101: (8415, 12), 105: (8219, 183), 106: (8209, 8),
+    70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108), 82: (8300, 8), 84: (8405, 110),
+    85: (None, 190), 91: (8422, 124), 94: (8427, 8), 97: (8300, 219), 100: (8300, 180),
+    101: (8415, 12), 105: (8219, 183), 106: (8209, 8), 107: (8300, 219),
     116: (8301, 9),
     117: (8305, 110), 118: (8309, 59), 119: (8300, 110), 120: (8308, 219), 121: (8301, None),
     122: (8204, 62), 123: (8301, 9), 124: (8308, 9), 125: (8302, 110), 126: (8301, 9),
@@ -667,11 +668,16 @@ def vampiric_touch(L):
 # DSUN 0x86820 rolls 1d4, jump table 0x86930. Keep the probability bands on
 # CastSpell, not SummonCreature (the unsummon copies and rerolls them, see summon).
 DS2_ELEMENTALS = (422, 424, 425, 423)
+# DSUN 0x86715 starts with SI=414. Neither 96 nor 106 matches the switch
+# at 0x86968, so both take that default to the single spawn at 0x868CB.
+# Case 81 rolls independently at 0x8683F, jump table 0x86928.
+DS2_DEFAULT_SUMMON = 414  # Magma Golem
+DS2_GREATER_ELEMENTALS = (426, 428, 429, 427)
 
 
-def ds2_conjure(L):
+def ds2_conjure(L, prefix='D2EL'):
     return rolled(4, lambda k: dict(op=146, p1=0, p2=1, timing=1, dur=0,
-                                    res=f'D2EL{L:02d}{k}', resist=NO_RESIST))
+                                    res=f'{prefix}{L:02d}{k}', resist=NO_RESIST))
 
 
 # Opcode 282 indices. The weapon marks its wielder, Shell marks its caster,
@@ -708,8 +714,9 @@ def ds2_subs():
         out[f'DSVAMP{k}'] = [on_caster(buff(18, TURN, p1=k))]  # 0x862C0: 600 DS2 ticks
     for L in range(1, DS2_MAX_LEVEL + 1):
         out[f'D2CRMB{L}'] = [dmg(L, 6)]
-        for k, oid in enumerate(DS2_ELEMENTALS, 1):
-            out[f'D2EL{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
+        for prefix, choices in (('D2EL', DS2_ELEMENTALS), ('D2GE', DS2_GREATER_ELEMENTALS)):
+            for k, oid in enumerate(choices, 1):
+                out[f'{prefix}{L:02d}{k}'] = [summon_fx(oid, L * TURN)]
         for ally, by in ((True, 1), (False, -1)):
             out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
     for v in STR_RANGE:
@@ -750,9 +757,12 @@ DS2_PRIEST_BOOK = dict(enumerate(DS2_SPHERES, 116))
 DS2_SPELLS = {
     # Charged items. DS2 SPIN 85 has 2d8+1 fire damage even on a successful save vs death.
     73: ('Disintegrate', WIZARD, 6, 0, True, lambda L: [dmg(0, 0, 10000, save='spells', half=False)]),
+    82: ('Conjure Greater Elemental', WIZARD, 7, 90, True, lambda L: ds2_conjure(L, 'D2GE')),
     85: ('Finger of Death', WIZARD, 7, 240, False,
          lambda L: [dmg(0, 0, 10000, save='spells', half=False), dmg(2, 8, 1, 'fire')]),
+    97: ('Monster Summoning VI', WIZARD, 8, 960, True, lambda L: [summon_fx(DS2_DEFAULT_SUMMON, (7 + L) * ROUND)]),
     100: ('Power Word Blind', WIZARD, 8, 0, True, lambda L: [cond(74, 0, None, timing=1)]),
+    107: ('Monster Summoning VII', WIZARD, 9, 1080, True, lambda L: [summon_fx(DS2_DEFAULT_SUMMON, (8 + L) * ROUND)]),
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
     # p263). fx_set_charmed_state skips a target whose GENERAL is not param1: HUMANOID, which actors.cre_general
@@ -791,11 +801,11 @@ DS2_SPELLS = {
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
     # Condition 70 uses DSCA070's hold. Opcode 134 would permanently eject a PC.
     91: ('Prismatic Spray', WIZARD, 7, 0, True,       # timer 0 expires at the round poll, approximated by one round
-         lambda L: [dmg(1, 4), cond(109, ROUND)]),
+         lambda L: [dmg(1, 4), *ds2_stone(ROUND)]),
     94: ('Incendiary Cloud', WIZARD, 8, 360, False,   # a cloud of 80: 1d4 fire each round for 5d2 rounds
          lambda L: [dmg(1, 4, kind='fire', save='spells')]),
     101: ('Prismatic Wall', WIZARD, 8, 120, True,     # a wall of 1 + 160/level for L turns: Petrified
-           lambda L: [cond(109, L * TURN)]),
+           lambda L: ds2_stone(L * TURN)),
     105: ('Level Drain', WIZARD, 9, -2, False, lambda L: [cond(216, 0, None, p1=2, timing=1)]),   # 2 levels (2e)
     106: ('Meteor Swarm', WIZARD, 9, 480, False, lambda L: [dmg(10, 4, kind='fire', save='spells')]),
     116: ('Bless', PRIEST, 1, 180, False, bless),                                         # allies in the area
@@ -985,6 +995,16 @@ RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.
 BLINK_OP = 0x1B1        # IWD2's Blink; gemrb/override/effects.ids (BG2's) names it for the darksun game type
 TRANSFER_HP_OP = 0x1B2  # PST's TransferHP (PSTOpcodes fx_transfer_hp), named the same way: Lend Health
 DS2_NO_TIMER_CHARGES = 15
+STONE_STATE = 152
+
+
+def ds2_stone(seconds):
+    # Same save and lifetime for the hold and its identifier. At combat end
+    # require both, since protection from paralysis can block opcode 109.
+    hold = cond(109, seconds) if seconds else buff(109, 0, timing=1)
+    return [hold, dict(hold, op=STATE_SET_OP, p2=STONE_STATE, special=1)]
+
+
 DS2_SCRIPT_COND = {
     # Acid (GPL 89's poisoned soup) and Burning: 2d4 acid / 2d4 fire at each combat turn of the creature (ovr26+0x5C4,
     # +0x61D), nothing outside a fight. GemRB has no combat turns, and 15 rounds of it in real time would kill the
@@ -998,7 +1018,7 @@ DS2_SCRIPT_COND = {
     # Petrified: held as 69 (STATE_HELPLESS), not opcode 134: GemRB's petrification takes a PC out of the party
     # (LeaveParty, a died trigger, the death window when all are stone), and GPL 99 frees its member later.
     # HAS_CONDITION 70 is then true for a 69 hold too; DSCR070 takes off only DSCA070's own hold (321)
-    70: ([cond(109, 0, None, timing=1)], [], 0x20),
+    70: (ds2_stone(0), [], 0x20),
     71: ([cond(25, DS2_NO_TIMER_CHARGES * ROUND, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),   # Poisoned; STATE_POISONED
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
@@ -1041,6 +1061,13 @@ def cond_spls():
             [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
     burn_cure = dict(buff(REMOVE_BY_RES, 0, timing=1), res='DSMN297B')
     out[cond_res(19, False)].append(burn_cure)
+    # BALDUR applies these once per combat end or rest. Target 3 is
+    # the party, 5 the area's nonparty actors. Death runs 2976 handlers.
+    out['D2UNSTON'] = [dict(buff(REMOVE_BY_RES, 0, timing=1), res=r, tgt=3, resist=NO_RESIST)
+                       for r in (cond_res(70, True), resref(91), resref(101))]
+    out['D2STONE'] = [dict(apply_if(SPLPROT_SPELLSTATE, STONE_STATE, 'D2STHELD'), tgt=5, resist=NO_RESIST)]
+    out['D2STHELD'] = [dict(apply_if(169, 0x20, 'D2STDEAD'), resist=NO_RESIST)]  # STATE_HELPLESS
+    out['D2STDEAD'] = [dict(buff(13, 0, p2=4, timing=1), resist=NO_RESIST)]
     gone = [resref(s) for s, c in DS2_EFF.items() if c in DS2_AILMENTS]
     gone += [mons_resref(p) for p in DS2_PARALYSIS_MONS] + [cond_res(c, True) for c in DS2_AILMENTS if c in DS2_SCRIPT_COND]
     out[cond_res(DS2_AILMENTS_CODE, False)] = [buff(op, 0, timing=1) for op in DS2_AILMENT_CURES] + \
@@ -1586,7 +1613,7 @@ DS2_EFF.update({5: 69, 6: 32, 7: 84, 10: 89, 19: 1, 20: 46, 21: 48, 22: 35, 26: 
                 32: 69, 35: 88, 36: 47, 38: 94, 41: 21, 42: 35, 45: 53, 46: 55, 47: 85, 50: 69, 51: 66,
                 53: 96, 57: 21, 62: 20, 65: 61, 168: 18, 169: 36, 176: 41, 179: -71, 180: 71, 183: 76,
                 184: 78, 197: 47, 198: 28, 200: 35, 201: 57, 203: 66})
-DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 197, *DS2_SUMMONS})
+DS2_SELF.update({10, 20, 26, 38, 46, 47, 60, 82, 97, 107, 197, *DS2_SUMMONS})
 DS2_RANGE_PER_LEVEL.update({6: 15, 22: 10, 56: 20, 57: 15, 62: 20, 68: 15})
 DS2_AREA.update({2: ('C', 40), 5: ('C', 160), 15: ('B', 20), 16: ('B', 120), 22: ('B', 60),
                  27: ('B', 120), 35: ('E', 80), 41: ('B', 240), 42: ('C', 480), 50: ('B', 120),
@@ -2440,7 +2467,7 @@ def selftest_ds2():
                 bad.append(f'ds2 {sid}: damage exceeds level 10')
             for L, head in enumerate(heads, 1):
                 for fx in head[2]:
-                    if fx['res'].startswith(('D2EL', 'D2CRMB', 'DSPRAY', 'DSVAMP')) and fx['res'] not in subs:
+                    if fx['res'].startswith(('D2EL', 'D2GE', 'D2CRMB', 'DSPRAY', 'DSVAMP')) and fx['res'] not in subs:
                         bad.append(f'ds2 {sid} level {L}: missing {fx["res"]}')
         if sid in expected and any([(e['op'], e['res']) for e in h[5]] != expected[sid] for h in heads):
             bad.append(f'ds2 {name}: wrong hit visual or sound')
@@ -2472,7 +2499,7 @@ def selftest_ds2():
         want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK | DS2_TRAP_SPELLS | set(ds1import.SPELLS.values())
         want.update(DS2_PRIEST_BOOK)
         want.add(69)  # preserver Training, page six
-        want |= {73, 85, 100}  # charged items
+        want |= {73, 82, 85, 97, 100, 107}  # charged items
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
