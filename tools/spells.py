@@ -2534,6 +2534,15 @@ def selftest_ds2():
     if len(sh2) != DS2_MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
                                         [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
         bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
+    # Check the emitted protections as well as whether their handlers return effects.
+    gaze = parse(spl(7, 1, 2, 'ds2'))[2]
+    if any([(e['op'], e['res'], e['dur']) for e in fx] != [(207, 'DSMN319', (2 + L) * ROUND)]
+           for L, _, fx, *_ in gaze):
+        bad.append('ds2 Gaze Reflection 7: want opcode 207 against DSMN319 for 2+L rounds')
+    turning = parse(spl(47, 1, 2, 'ds2'))[2]
+    if any([(e['op'], e['p1'], e['p2'], e['dur']) for e in fx] != [(228, 1, TURNABLE_SECTYPE, FIGHT)]
+           for _, _, fx, *_ in turning):
+        bad.append('ds2 Minor Spell Turning 47: want one opcode 228 charge for turnable spells')
     # Imports with unported handlers.
     stubs = {sid for sid, r in DS2_SPELLS.items() if not r[5](5)}
     if stubs != {6, 16, 56, 61, 67, 68}:
