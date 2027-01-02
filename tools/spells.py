@@ -417,7 +417,7 @@ DS2_HIT_FX = {
     64: (8302, 223), 65: (8300, 222), 66: (8300, 132), 67: (8408, 10), 68: (8417, 8), 69: (None, 223),
     70: (8210, 110), 73: (8426, 182), 74: (8410, 10), 76: (8308, 108),
     81: (8216, 9), 82: (8300, 8), 84: (8405, 110),
-    85: (None, 190), 91: (8422, 124), 94: (8427, 8), 97: (8300, 219), 100: (8300, 180),
+    85: (None, 190), 87: (8305, 59), 91: (8422, 124), 94: (8427, 8), 97: (8300, 219), 100: (8300, 180),
     101: (8415, 12), 105: (8219, 183), 106: (8209, 8), 107: (8300, 219),
     116: (8301, 9),
     117: (8305, 110), 118: (8309, 59), 119: (8300, 110), 120: (8308, 219), 121: (8301, None),
@@ -806,6 +806,8 @@ DS2_SPELLS = {
     81: ("Tenser's Transformation", WIZARD, 6, -1, True,
          lambda L: [buff(18, L * ROUND, 200, 2), buff(38, L * ROUND)]),
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
+    # RESOURCE.GFF says the whole party, broken by attacking. Ordinary invisibility as for 18.
+    87: ('Mass Invisibility', WIZARD, 7, 0, False, lambda L: [dict(buff(20, HOUR), tgt=TARGET_PARTY)]),
     # Condition 70 uses DSCA070's hold. Opcode 134 would permanently eject a PC.
     91: ('Prismatic Spray', WIZARD, 7, 0, True,       # timer 0 expires at the round poll, approximated by one round
          lambda L: [dmg(1, 4), *ds2_stone(ROUND)]),
@@ -967,8 +969,7 @@ DS2_SPELLS = {
           lambda L: [cond(74, 7 * ROUND), apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, 'D2SUNRAY')]),
 }
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
-DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 69: 4, 74: 55, 91: 70,
-           81: 102,
+DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 69: 4, 74: 55, 81: 102, 87: 53, 91: 70,
            100: 10,
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
@@ -1123,11 +1124,11 @@ DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 131: lambda L: 3,
 DS2_LASTING.update({206: lambda L: 3 * L, 207: lambda L: 10 * (7 + L), 215: lambda L: 10 * L,
                     222: lambda L: 4 * L, 224: lambda L: 1 + L, 227: lambda L: 30, 228: lambda L: 2 + L})
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 69, 74, 81, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
+DS2_SELF = {13, 14, 43, 69, 74, 81, 87, 127, 133, 134, 135, 142, 145, 153, 163, 164, 178, 202, 213}
 DS2_SELF_AREA = {183, 187}   # an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
-                       64: 15, 70: 60, 73: 60, 76: 120, 84: 120, 91: 20, 100: 60, 106: 120, 146: 120, 160: 120,
+                       64: 15, 70: 60, 73: 60, 76: 120, 84: 120, 87: 120, 91: 20, 100: 60, 106: 120, 146: 120, 160: 120,
                        194: 120, 214: 10, 227: 120, 228: 120}
 DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power records (opends extract-catalogue)
 
@@ -2515,6 +2516,7 @@ def selftest_ds2():
         want.update(DS2_PRIEST_BOOK)
         want.add(69)  # preserver Training, page six
         want.add(81)  # Tenser's Transformation, Spellbook 31047
+        want.add(87)  # Spellbook 31060
         want |= {73, 82, 85, 97, 100, 107}  # charged items
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
