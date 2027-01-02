@@ -1108,6 +1108,17 @@ class World:
 
             own = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
 
+            # Wyrmias moves from the mayor's house to the well. Both area scripts
+            # run cell_blocks, so measure him locally and never mail a stale value.
+            # His LOCALS travel with him, unlike the receiving area's last reading.
+            if self.game == 'ds1' and who == 'D1RG03' and 'ActionOverride("DS32",SetGlobal("DSCM' in m[2]:
+                (_, place), = ctx
+                cell = self.local(3, place, '\n  '.join(own[1:]))
+                changed = own[0].replace('DSC32', 'DSCM').replace('"MYAREA"', '"LOCALS"')
+                tests = f'InMyArea("DS32")\n  {cell}\n  NextTriggerObject("DS32")\n  {changed}'
+                out.append(f'IF\n  {tests}\nTHEN\n{m[2]}\nEND{m[3]}')
+                continue
+
             idle = not re.sub(r'(?m)^  RESPONSE #\d+$', '', m[2]).strip()
 
             def work(ps):
