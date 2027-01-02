@@ -1402,6 +1402,13 @@ def _orders(value, actions):
 	"""Have the area run `actions` with the point `value` for their [@]."""
 	if value == -1:
 		return
+	# DS2 Fireball orders need both the saved launch cell and the destination.
+	if actions and "[@DSMISSS]" in actions[0]:
+		source = Global("DSMISSS")
+		if source == -1:
+			return
+		origin = "[%d.%d]" % (source & 0xFFFF, (source >> 16) & 0xFFFF)
+		actions[0] = actions[0].replace("[@DSMISSS]", origin)
 	value &= 0xFFFFFFFF
 	at = "[%d.%d]" % (value & 0xFFFF, value >> 16)
 	_execute([a.replace("[@]", at) for a in actions])
