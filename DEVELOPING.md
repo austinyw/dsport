@@ -4,7 +4,7 @@ dsport ports SSI's *Dark Sun: Shattered Lands* and *Dark Sun: Wake of the Ravage
 
 ## Build from source
 
-For the player installer and launcher on each OS, see [Install and play](.okf/project/platform-support.md#install-and-play). The commands below build a Windows development tree.
+For the player installer and launcher, see [Install and play](README.md#install-and-play). The commands below build a Windows development tree.
 
 You need your own copy of *Shattered Lands* or *Wake of the Ravager* (the GOG releases are tested), [GemRB](https://gemrb.org/) 0.9.6 or newer (the installer downloads 0.9.6 if it finds none; there is no Intel Mac download) and Python 3.
 
@@ -35,6 +35,8 @@ For General MIDI music, the Windows build downloads FluidSynth automatically. On
 
 ## Player release
 
+Packaging requires the separate approved artwork listed in [shipped_art.py](tools/release/shipped_art.py). Place those folders under `art/` before packaging. The public source repository excludes this artwork.
+
 To package the installer for your platform, run this in `dsport` with your version number.
 
 ```powershell
@@ -45,7 +47,7 @@ The archive `build/release/dsport-<version>-<platform>.zip` includes the install
 
 ## Repository layout
 
-- `tools/`: extraction, conversion, GPL-to-DLG/BCS translation, build, and play-test harness scripts.
+- `tools/`: extraction, conversion, GPL-to-DLG/BCS translation, build, and installation.
 - `gemrb/override/`: hand-written and generated GemRB override tables and UI assets for the `darksun` game type.
 - `gemrb/GUIScripts/darksun/`: custom GemRB GUIScripts for `darksun`.
-- `tests/`: automated play-test scenarios and test BAF scripts.
+- `tools/release/`: installer and release packaging.

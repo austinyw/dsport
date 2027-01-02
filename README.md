@@ -32,7 +32,7 @@ Everything the installer writes goes to one per-user folder: `%LOCALAPPDATA%\Dar
 
 ## Contributing
 
-Building from source, the tools, tests and how the port works: see [DEVELOPING.md](DEVELOPING.md).
+See [DEVELOPING.md](DEVELOPING.md) for building from source and packaging the installer.
 
 ## Licensing
 
