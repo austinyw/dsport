@@ -658,8 +658,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 spawnpal.ds1_tints(ctx, ab, pals, homes, hosts, obj_scripts, src)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
-            else:              # DS2's Dustdevil and the imported summoning spells
-                for oid in (spells.DS2_DUST_DEVIL, *spells.DS2_SUMMONS.values()):
+            else:              # DS2 summons, including charged items outside the creatures' home regions
+                for oid in (spells.DS2_DUST_DEVIL, *spells.DS2_SUMMONS.values(),
+                            spells.DS2_DEFAULT_SUMMON, *spells.DS2_GREATER_ELEMENTALS):
                     ab.build(oid)
             n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
             print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
