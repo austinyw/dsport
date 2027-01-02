@@ -970,6 +970,7 @@ class _RecordCtx:
         self.region = region
         self._reads = reads = dialogcache.Reads()      # checked before the result is used (_holds)
         self._owner = snap['owner']
+        self.seeded = snap.get('seeded', False)
         self.in_dialog = True
         self._snap = snap
         self.reset()
@@ -1267,10 +1268,10 @@ def _start_try(ctx, name, t, holder):
     return b
 
 
-def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
+def _build_hinted(ctx, name, item, ch, off, stack, seed, holder, key):
     """(True, build()'s result) of the try tryhints names for this dialog, or (False, None) when there is none or it
     no longer ends as it did when the hints were made; the last try's TooBig when the hint says none fits."""
-    hint = tryhints.find(ctx.game, item)
+    hint = tryhints.find(ctx.game, key)
     if hint is None:
         return False, None
     fits, t = hint[0], Try(*hint[1])
@@ -1278,10 +1279,10 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
     b = _start_try(ctx, name, t, holder)
     try:
         built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
-        matches = tryhints.matches_runs(ctx.game, item, C.REGION_AREAS, hint[2], b.runs)
+        matches = b.runs == hint[2]
         if fits and (matches or tryhints.KEEP) and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
             if not matches:
-                tryhints.note(ctx.game, item, True, b.settings, tryhints.MIN_RUNS, b.runs)
+                tryhints.note(ctx.game, key, True, b.settings, tryhints.MIN_RUNS, b.runs)
             return True, built
     except CellsTooBig:
         pass
@@ -1290,24 +1291,25 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
             raise
     finally:
         C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
-    tryhints.stale(f'dialog {name}', 'tries', ctx.game, tryhints.key(item))
+    tryhints.stale(f'dialog {name}', 'tries', ctx.game, key)
     return False, None
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    done, built = _build_hinted(ctx, name, item, ch, off, stack, seed, holder)
+    key = tryhints.start_key(ctx.game, item, C.REGION_AREAS, getattr(ctx, 'seeded', False))
+    done, built = _build_hinted(ctx, name, item, ch, off, stack, seed, holder, key)
     if done:
         return built
     runs = [0]                       # GPL runs of the tries that did not fit: what a hint saves
     try:
         built = _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs)
     except TooBig:
-        tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0], holder[-1].runs)
+        tryhints.note(ctx.game, key, False, holder[-1].settings, runs[0], holder[-1].runs)
         raise
     b = holder[-1]
     if built and b.saw_conds and b.settings.conds and not b.collapse and _big_conditions(b):
         built = _try_computed(ctx, name, item, ch, off, stack, seed, holder, runs)
-    tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0], holder[-1].runs)
+    tryhints.note(ctx.game, key, True, holder[-1].settings, runs[0], holder[-1].runs)
     return built
 
 
@@ -1615,6 +1617,7 @@ def open_cache(ctx):
 def _snapshot(ctx):
     return {
         'owner': ctx.owner,
+        'seeded': hasattr(ctx, 'foreign_handlers'),  # set only by crossregion.preload, even when empty
         'handlers': {k: list(v) for k, v in ctx.handlers.items()},
         'followers': {k: list(v) for k, v in getattr(ctx, 'followers', {}).items()},
         'dialog_walks': {k: list(v) for k, v in getattr(ctx, 'dialog_walks', {}).items()},

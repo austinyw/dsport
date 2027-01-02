@@ -37,25 +37,29 @@ def key(item):
     return 'S%03d%04X-%08X' % (chunk, off, zlib.crc32(dialogcache.canon((stack, gname, region, seed)).encode()))
 
 
-def find(game, item):
+FRESH_GUARD = '-fresh-32-3E'
+
+
+def start_key(game, item, regions, seeded):
+    """Use the same context key for lookup, stale notices and search records."""
+    k = key(item)
+    if (game == 'ds2' and item in ((209, 1), (216, 1)) and not seeded
+            and regions.keys() == {0x32, 0x3E}):
+        return k + FRESH_GUARD
+    return k
+
+
+def find(game, k):
     """(does a try fit, the values of driver.Try, its GPL runs) or None."""
-    return None if OFF else HINTS.get(game, {}).get(key(item))
+    return None if OFF else HINTS.get(game, {}).get(k)
 
 
-def matches_runs(game, item, regions, expected, runs):
-    """Check the successful try without recording a partial count over the full hint."""
-    # Without cross_region facts the 32+3E build takes 269 runs with G2090001's
-    # usual settings. Searching again expands a multi-GB uncollapsed dialog.
-    return runs == expected or (game == 'ds2' and item == (209, 1) and regions.keys() == {0x32, 0x3E}
-                                and expected == 277 and runs == 269)
-
-
-def note(game, item, fits, settings, failed, runs):
+def note(game, k, fits, settings, failed, runs):
     """`failed`: the GPL runs of the tries before the last, `runs`: of the last one."""
     if OUT and failed >= MIN_RUNS:
         t = tuple(None if v is None else tuple(sorted(v)) if isinstance(v, (set, frozenset)) else v for v in settings)
         with open(OUT, 'a', encoding='utf-8') as f:
-            f.write(f'{("tries", game, key(item), (fits, t, runs))!r}\n')
+            f.write(f'{("tries", game, k, (fits, t, runs))!r}\n')
 
 
 def _join_key(job):
