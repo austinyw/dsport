@@ -125,9 +125,33 @@ def translate(ch, k, env, chunk, ctx):
     return out + _end(ch, k, env, chunk)
 
 
+# GPL 324: caller SET, WHILE, REQUEST, HUNT, old and new id.
+SIGHT = (
+    (0x127e, 0x12c8, 0x12f2, 0x12fc, 403, 563),
+    (0x1290, 0x1307, 0x1331, 0x133b, 401, 564),
+    (0x12a2, 0x1346, 0x1370, 0x137a, 556, 565),
+    (0x12b4, 0x1385, 0x13af, 0x13b9, 521, 568),
+)
+SIGHT_CALLERS = {row[0]: row[-1] for row in SIGHT}
+
+
 def alarm(ch, k, env, chunk, ctx):
     """The actions of a loop of ALARMS, or None."""
     at = (chunk, ch.ins[k].addr)
+    if chunk == 324:
+        for _, loop, _, _, old, new in SIGHT:
+            if at[1] != loop:
+                continue
+            from translate import actions as A
+            enc = R._Encoder(env, chunk, ctx)
+            me = enc.point('Myself')
+            # GPL 325/326 can make both shared and numbered 556s (see GPL 327 recall).
+            placed, shared = (6, 5) if old == 556 else (ctx.times_placed(ctx.region, old), 1)
+            copies = enc.copies(old, placed, shared, True)
+            enc.post = []  # DSExpr restores the names after issuing the orders
+            text = f'recruit({old},{new},10,of({me}),{copies},{enc.geometry()})'
+            acts = [A._stamp(new, '[@]'), 'ChangeEnemyAlly([@],255)', 'ChangeSpecifics([@],7)', ATTACK]
+            return R._call(enc, '|'.join([text, *acts]), ctx) + _end(ch, k, env, chunk)
     if at not in ALARMS:
         return None
     oids, reach, acts = ALARMS[at]
@@ -197,6 +221,10 @@ def wyvern_alarm(ctx):
 def orders(ins, chunk, ctx):
     """The actions of a statement of BEHIND or LATER, or None for any other."""
     at = (chunk, ins.addr)
+    if C.GAME == 'ds2' and chunk == 324:
+        for _, _, request, hunt, _, new in SIGHT:
+            if ins.addr in (request, hunt):
+                return [] if ins.addr == request else [C.order_set(new, 'HUNT')]
     if C.GAME == 'ds2' and at == (21, 0x08b1) and ins.name == 'TELEPORT':
         # GPL 5 stamps the sender and listeners but leaves their script names intact.
         # As in alarm(), peel the shared names until DSExpr has issued all orders.

@@ -540,6 +540,26 @@ def _spiders(r, queen, copies, *geometry):
 	return 0
 
 
+def _recruit(old, new, r, me, copies, *geometry):
+	"""GPL 324 measures every GET_LOS from the caller. The final orders also address earlier converts."""
+	_given_back.extend(c[1][1] for c in copies[1] if "_P" in c[1][1])
+	start = _objects(me, *geometry)
+	if not start:
+		return 0
+	origin, blocked = start[0][0], _blocked()
+	for c in copies[1]:
+		name = c[1][1]
+		at = _objects(("of", [c]), *geometry)
+		if not at:
+			continue
+		cell = at[0][0]
+		if _is('CheckStat("%s",%d,179)' % (name, new)) or (
+				_is('CheckStat("%s",%d,179)' % (name, old)) and
+				_distance(origin, cell) <= r and _clear(origin, cell, blocked)):
+			_each_names.append(name)
+	return len(_each_names)
+
+
 def _alarm(r, me, copies, *geometry):
 	"""The living `copies` (as in _each, by id) that the alarm of `me` reaches: the nearest of the first id within less
 	than r cells of `me`, the next one within r cells of that one, and so on; then the next id, from the last one
@@ -1370,6 +1390,7 @@ def _walk(point):
 
 
 FUNCS = {
+	"recruit": _recruit,
 	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name, "total": _total, "member": _member,
 	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
 	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
@@ -1458,7 +1479,7 @@ def Run(text):
 			_execute(_queue)
 		if text.startswith("rise("):
 			_execute([a.replace("[@]", at) for at in _each_names for a in actions])
-		elif text.startswith(("each(", "chain(", "called(", "alarm(")):
+		elif text.startswith(("each(", "chain(", "called(", "alarm(", "recruit(")):
 			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
 		elif actions and actions[0][0] == "#":
 			_case(value, actions)

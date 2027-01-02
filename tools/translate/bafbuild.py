@@ -1092,10 +1092,12 @@ class InitBuilder:
     def redials(self, oid, ins, env, cid):
         """A handler's CREATE_TALKTO_TRIGGER for a placed object must be written: its ARE dialog need not be this one,
         because the game's scripts give it several (DS2 GPL 288@0x0063: the miners 274 to 276 once their gate opened).
-        DS2 only: DS1's (GPL 19@0x0e04, 0x159c, 0x1604) are task ds1-talk-by-branch."""
+        In DS1 handle GPL 19 (Loweman and Nnamdi). Other handlers need their own talk checks."""
+        if self.ctx.game == 'ds1' and cid != 19:
+            return False
         from translate import driver
         o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
-        if self.ctx.game != 'ds2' or oid not in self.mas_talkers() or not isinstance(o, int) or not isinstance(c, int) \
+        if oid not in self.mas_talkers() or not isinstance(o, int) or not isinstance(c, int) \
                 or len(driver.talk_choices(self.ctx.g, oid)) < 2:
             return False
         self.ctx.later_dialogs.setdefault(oid, set()).add(C.dlg_name(c, o))
@@ -3502,6 +3504,11 @@ class InitBuilder:
         acts = C.field86_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
+        if C.GAME == 'ds2' and cid == 324 and ins.addr in renameloop.SIGHT_CALLERS:
+            # Stamp the actual caller even when another copy shares its name.
+            # objid.write also needs this literal in the BAF to build the recruits' spell.
+            actions.append(A._stamp(renameloop.SIGHT_CALLERS[ins.addr], 'Myself'))
+            return
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
@@ -5728,6 +5735,7 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
 
 
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
+FOLLOW_REPATH_RANGE = 53                       # include the westward turn in ds2_follow_corner
 
 
 def follow_ghost(on):
@@ -5747,24 +5755,41 @@ def follow_solid(oid, fw):
             f'    SetGlobal("{fw}","LOCALS",0)\n{follow_ghost(0)}END\n')
 
 
-def replacement_escort(registration):
+def replacement_selection(text, names):
+    """GPL 123@02d9 asks whether any escort survives. Bind the stamp to the
+    first match. Each response consumes the same DS406 death counter."""
+    def expand(match):
+        block = match[0]
+        absent = '  OR(2)\n  !InMyArea("DS407")\n  StateCheck("DS407",2048)\n'
+        if 'InMyArea("DS407")' in block:
+            def copies(part):
+                return ''.join(part.replace('"DS407"', f'"{name}"') for name in names)
+            if absent in block:
+                return block.replace(absent, copies(absent))
+            return copies(block)
+        return block
+    return _BLOCK.sub(expand, text)
+
+
+def replacement_escort(registration, leader):
     """Region 44 followers share the patrol registration but never advance its counter."""
     return f'''
 IF
   AreaCheck("D2RG44")
   {registration}
-  !Name("DS407",Myself)
+  !CheckStat(Myself,406,{objid.STAT})
   !Global("OR407","GLOBAL",18)
-  InMyArea("DS407")
-  !StateCheck("DS407",2048)
-  !Range("DS407",{FOLLOW_RANGE})
+  InMyArea("{leader}")
+  CheckStat("{leader}",406,{objid.STAT})
+  !StateCheck("{leader}",2048)
+  !Range("{leader}",{FOLLOW_RANGE})
   OR(2)
   ActionListEmpty()
   Global("FW407","LOCALS",1)
 THEN
   RESPONSE #100
     SetGlobal("FW407","LOCALS",1)
-{follow_ghost(1)}    MoveToObjectFollow("DS407") // range target
+{follow_ghost(1)}    MoveToObjectFollow("{leader}") // range target
 END
 '''
 
@@ -5805,8 +5830,12 @@ def follow_blocks(ctx, oid):
             if not mates:
                 # Already walking through others. Jumping to our own spot again
                 # interrupts the old path before the next search can replace it.
-                out += (f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\nTHEN\n'
-                        f'  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
+                moving = f'IF\n{test}  Global("{fw}","LOCALS",1)\n  AnimState(Myself,10)\n'
+                # A distant walker can finish its current leg. Closer in,
+                # renew before a turn leaves it stuck at the old destination.
+                out += (f'{moving}  !Range({tgt},{FOLLOW_REPATH_RANGE})\nTHEN\n'
+                        '  RESPONSE #100\n    SmallWait(4)\nEND\n'
+                        f'{moving}THEN\n  RESPONSE #100\n    {C.follow_walk(tgt, walking=True)}\nEND\n')
             out += (f'IF\n{lane}{test}  OR(2)\n  ActionListEmpty()\n  Global("{fw}","LOCALS",1)\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{fw}","LOCALS",1)\n{ghost}    {walk}\nEND\n')
     if out and not mates:
@@ -6866,6 +6895,8 @@ def translate_inits(ctx, regions, src_dir):
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                     text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
                                      arm_out=arm_blocks.setdefault(('area', rid), []), counting=h.counting())
+                    if (C.GAME, rid, ch, off, corpse) == ('ds2', 0x44, 123, 0x02a9, '"DS406"'):
+                        text = replacement_selection(text, death_names(a, 407))
                     if (rid, ch, off, corpse) == (0x43, 5, 0x01b7, '"DS401"'):
                         # TN3258's patrol shares one script name. GETXY(gname[6]) must use the
                         # dying Feyr itself, even when a later spawn is alive across the map.
@@ -6972,6 +7003,9 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 geom = areaproj.of(a, ctx.scale) if a is not None and hasattr(a, 'crop') else areaproj.SHARED
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight, geom)
+                if (C.GAME, letter, oid, ch, off) == ('ds1', 'N', 147, 200, 1):
+                    # The cliff exit cancels only the spiders renamed to 53.
+                    guard = guard + ['OR(2)', 'Global("DSSTOP53","GLOBAL",0)', '!CheckStat(Myself,53,179)']
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
                 if letter == 'L' and (C.GAME, oid, ch, off) in WALKS_THEN_IDLE:
@@ -7085,11 +7119,12 @@ def translate_inits(ctx, regions, src_dir):
                 if letter == 'N':
                     guard = guard + S.arrival_guard(ch, off, oid, ctx)
                     if (C.GAME, oid, ch, off) == ('ds2', 407, 126, 0x01ce):
-                        # 123@02e9 stamps DS407 as the replacement for DS406.
+                        # 123@02e9 stamps one surviving 407 as the replacement for DS406.
                         # Only that copy patrols. The others retain 126@0262's
                         # FOLLOW, now targeting the living leader by its old name.
-                        guard = guard + ['Name("DS407",Myself)']
-                        add(blocks, hkey, (-0.45, replacement_escort(var)))
+                        guard = guard + [f'CheckStat(Myself,406,{objid.STAT})']
+                        for leader in death_names(a, 407):
+                            add(blocks, hkey, (-0.45, replacement_escort(var, leader)))
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
