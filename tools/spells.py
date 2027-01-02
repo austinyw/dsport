@@ -917,7 +917,7 @@ DS2_SPELLS = {
     185: ('Protection from Weather', PRIEST, 4, -2, True,
           lambda L: [buff(459, 6 * L * TURN, p1=6, p2=WEATHER_SCHOOL)]),
     186: ('Intensification of Weather', PRIEST, 4, -2, True,
-          lambda L: [cond(459, 6 * L * TURN, p1=-100, p2=WEATHER_SCHOOL)]),
+          lambda L: [cond(459, 6 * L * TURN, p1=-20, p2=WEATHER_SCHOOL)]),
     188: ('Soothe', PRIEST, 4, -2, False,
           lambda L: [hp(0, 0, 1), buff(54, ROUND, p1=-1)]),
     194: ('Crumble', PRIEST, 5, 0, True,
@@ -1922,10 +1922,10 @@ def feature(e, level):
                        special)
 
 
-# Private primary type for saves against magical storms and winds. Secondary
-# type remains available for spell turning and scripted missiles.
+# DS2 DSUN.EXE 0x8369C compares zero-based DATA ids before testing 80/107.
+# Use the primary type so spell turning and missiles keep the secondary type.
 WEATHER_SCHOOL = 10
-DS2_WEATHER = {44, 174, 206, 223, 224, 227}
+DS2_WEATHER = {33, 70, 59, 94}  # Lightning Bolt, Chain Lightning, Cone of Cold, Incendiary Cloud
 
 
 def spl(sid, name_ref, desc_ref, game='ds1', build=None, at=None, *, shrapnel=False, resisted=False):
@@ -2468,6 +2468,8 @@ def selftest_ds2():
     for sid, (name, kind, level, rng, levelled, effects) in DS2_SPELLS.items():
         b = spl(sid, 1, 2, 'ds2')
         k, lv, heads = parse(b)
+        if (struct.unpack_from('<H', b, 0x25)[0] == WEATHER_SCHOOL) != (sid - 1 in (0x20, 0x45, 0x3a, 0x5d)):
+            bad.append(f'ds2 {sid}: wrong weather save school')
         if levelled or sid in DS2_RANGE_PER_LEVEL:
             if [(h[0], h[1]) for h in heads] != [(L, ie_range(sid, L, 'ds2')) for L in range(1, DS2_MAX_LEVEL + 1)]:
                 bad.append(f'ds2 {sid}: wrong caster levels or ranges')
