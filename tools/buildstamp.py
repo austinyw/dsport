@@ -70,9 +70,6 @@ NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 
              'tools/area_scene_parts_names.json', 'tools/gemrb_live_tests.cmake', 'tools/release/README-player.md',
              'tools/vendor/LICENSE.yuan-ti',
              'tools/tracy/', 'tools/lib_ticks/')
-# Non-.py files under tools/ that only Stage B reads (the rest count for Stage A): plain/baf.py's flag table, read
-# when compile_game() compiles the BAF scripts
-STAGE_B_DATA = ('tools/ie/gsflags.json',)
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GAME_ENTRY = {'ds1': 'tools/build_game.py', 'ds2': 'tools/build_ds2.py'}   # build_ds2 imports build_game
@@ -255,8 +252,9 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
 def stage_a_modules(lay=None, tree=None, cwd=None):
     """Repo paths of the tools/*.py files Stage A (`extract()`) imports for `lay` (DS1, DS2, or both when None).
     Walks only functions/classes reachable from `extract` in the entry script(s), skipping `__main__` guards and
-    `selftest()` helpers, so Stage B-only compilers (plain/baf.py, check_anims.py, resolution.py, pregens.py) and
-    the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules)."""
+    `selftest()` helpers, so Stage B-only modules (check_anims.py, resolution.py, pregens.py) and
+    the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules).
+    Shared helpers count whole for both games, including items.write_detonate's DS1-only import of plain.baf."""
     import ast
     exists, read, not_build = _tree_reader(tree, cwd)
     fn_queue = []
@@ -377,7 +375,8 @@ def dependencies(path, bmap=None, rules=None, deleted=False):
             return dict.fromkeys(GAME_ENTRY, 'a')
         bmap = build_map() if bmap is None else bmap
         return {g: 'a' if path in mods_a else 'b' for g, (mods, mods_a) in bmap.items() if path in mods}
-    stage = 'a' if path.startswith(('tools/',) + STAGE_A_DATA) and not path.startswith(STAGE_B_DATA) else 'b'
+    # tools/ includes ie/gsflags.json, read by baf.Compiler during Stage A item conversion.
+    stage = 'a' if path.startswith(('tools/',) + STAGE_A_DATA) else 'b'
     return dict.fromkeys(path_games(path, {g: () for g in GAME_ENTRY}, rules), stage)
 
 
@@ -844,14 +843,14 @@ def selftest():
     a, b = dict.fromkeys(both, 'a'), dict.fromkeys(both, 'b')
     for path, want in (('tools/build_game.py', a), ('tools/build_ds2.py', {'ds2': 'a'}), ('tools/ds2music.py', {'ds2': 'a'}),
                        ('tools/items.py', a), ('tools/translate/driver.py', a), ('tools/portrait_genders.txt', a),
-                       ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
+                       ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', a),
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
                        ('tools/partialstage.py', {}), ('tools/remote_hosts.json', {}),
                        ('tools/area_scales.json', {}), ('tools/area_scene_parts_names.json', {}),
                        ('tools/gemrb_live_tests.cmake', {}),
                        ('tools/release/README-player.md', {}), ('tools/vendor/LICENSE.yuan-ti', {}),
                        ('tools/translate/tryhints_data.py', {}), ('tools/translate/tryhints.py', a),
-                       ('tools/ie/gsflags.json', b),
+                       ('tools/ie/gsflags.json', a),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
                        ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
@@ -864,7 +863,7 @@ def selftest():
         case(f'dependencies({path})', dependencies(path, bmap), want)
     case('a deleted tools module counts for everything', dependencies('tools/gone.py', bmap, deleted=True), a)
     borrow_art()                          # git ignores the art/ folders the rules name
-    missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA + STAGE_B_DATA + NOT_BUILD
+    missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA + NOT_BUILD
                if not p.startswith('patches/ds2/') and not os.path.exists(os.path.join(paths.CHECKOUT, p))]
     case('every rule names a path that exists', missing, [])
     old = {'tools/ds2music.py': '1', 'tools/pregens.py': '1', 'gemrb/baf_ds2/DSCOMBAT.baf': '1', 'tools/items.py': '1'}
